@@ -212,7 +212,7 @@ std::string NML::Dump(void) const
   {
     if (isMenu())
     {
-      sprintf(buf,
+      snprintf(buf, sizeof(buf),
               "Link #%d [%04x] %s\n",
               i,
               GetLinkId(i),
@@ -220,14 +220,14 @@ std::string NML::Dump(void) const
     }
     else
     {
-      sprintf(buf, "Item #%d is\n", i);
+      snprintf(buf, sizeof(buf), "Item #%d is\n", i);
     }
     items += buf;
     items += HexDump(GetItemText(i).c_str(),
                      GetItemText(i).size());
   }
 
-  sprintf(buf,
+  snprintf(buf, sizeof(buf),
           "object_id=%04x, object_type: %s(%d), static_flag=%1x,\n"
           "revision=%d,extended_header_len=%d,nr_of_items=%d\n",
           GetObjectId(),
