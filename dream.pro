@@ -177,7 +177,7 @@ unix {
     INSTALLS += target
     CONFIG += link_pkgconfig
     vendored-fdk {
-        include(libs/fdk-aac/fdk-aac.pri)
+        include(libs/fdk-aac.pri)
         CONFIG += fdk-aac fdk-xhe-aac
     } else {
         CONFIG += fdk-aac
@@ -260,7 +260,7 @@ packagesExist(SoapySDR) | exists(include/SoapySDR) {
 }
 win32 {
   vendored-fdk {
-    include(libs/fdk-aac/fdk-aac.pri)
+    include(libs/fdk-aac.pri)
     CONFIG += fdk-aac fdk-xhe-aac
   } else {
     CONFIG += fdk-aac

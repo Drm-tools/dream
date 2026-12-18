@@ -1,4 +1,4 @@
 fdk-xhe-aac-low-bitrate.patch lowers the minimum xHE-AAC bit rates (mono 6 kbit/s, stereo
-12 kbit/s) of a stock fdk-aac 3.0.0. It is only needed with a system fdk-aac: the vendored
-copy in `../fdk-aac` (https://github.com/Drm-tools/fdk-aac_drm, `main`)
+12 kbit/s) of a stock fdk-aac 3.0.0. It is only needed with a system fdk-aac: the submodule
+in `../fdk-aac` (https://github.com/Drm-tools/fdk-aac_drm, `main`)
 already contains it, and the DRM HE-AAC encoder as well.

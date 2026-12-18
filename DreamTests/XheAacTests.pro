@@ -19,7 +19,7 @@ system-fdk {
         DEFINES += HAVE_LIBFDK_XHE_AAC
     }
 } else {
-    include(../libs/fdk-aac/fdk-aac.pri)
+    include(../libs/fdk-aac.pri)
     DEFINES += HAVE_LIBFDK_AAC HAVE_USAC HAVE_LIBFDK_XHE_AAC
 }
 contains(DEFINES, HAVE_LIBFDK_AAC) {

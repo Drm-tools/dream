@@ -1,5 +1,5 @@
 # Tests for the DRM AAC / HE-AAC encoder (DRM object types of the fork of fdk-aac).
-# Uses the vendored fdk-aac (libs/fdk-aac) by default; qmake CONFIG+=system-fdk uses
+# Uses the fdk-aac submodule (libs/fdk-aac) by default; qmake CONFIG+=system-fdk uses
 # the one found by pkg-config, which must have the DRM encoder.
 QT += testlib
 QT -= gui
@@ -14,7 +14,7 @@ DEFINES += HAVE_LIBFDK_AAC HAVE_USAC
 system-fdk {
     PKGCONFIG += fdk-aac
 } else {
-    include(../libs/fdk-aac/fdk-aac.pri)
+    include(../libs/fdk-aac.pri)
 }
 packagesExist(opus) {
     PKGCONFIG += opus
