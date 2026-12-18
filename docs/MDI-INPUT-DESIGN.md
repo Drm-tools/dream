@@ -18,8 +18,8 @@ Implementation notes:
 
 Dream's transmitter builds one service on one stream from local audio. Multi-service, audio plus
 data (slideshow) and stream splits are the job of a content server. We use the open source BBC
-content server (`git@github.com:rafael2k/wscs.git`, `mdigen`), and Dream takes its multiplex over
-MDI and only does the modulation:
+content server (<https://github.com/Drm-tools/wscs>, branch `rafael2k-main`, `mdigen`), and Dream
+takes its multiplex over MDI and only does the modulation:
 
     mdigen (content server)  --MDI/DCP (PFT/AF over UDP, TCP or file)-->  dream --mdiin  -->  OFDM out
 

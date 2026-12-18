@@ -1,7 +1,7 @@
 /******************************************************************************\
  * Description:
  *  DRM AAC encoder (AAC, HE-AAC, HE-AAC v2) using the DRM object types of
- *  the encoder of rafael2k's fdk-aac (https://github.com/rafael2k/fdk-aac, vendored in
+ *  our fdk-aac fork (https://github.com/Drm-tools/fdk-aac_drm, vendored in
  *  libs/fdk-aac, see its README.DRM.md). Decoding is done by FdkAacCodec.
  *
  *  CanEncode() asks the linked library whether it has those object types, so with a

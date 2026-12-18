@@ -12,7 +12,7 @@ and links `libfdk-aac` and `libfdk-xhe-aac` statically. The codecs appear in
 the GUI (Transmit dialog) and the console transmitter when the library
 provides them.
 
-The fork (github.com/rafael2k/fdk-aac, `master`) adds the DRM AAC / HE-AAC
+The fork (github.com/Drm-tools/fdk-aac_drm, `main`) adds the DRM AAC / HE-AAC
 encoder (AOT 143/144/145, 960-sample transform, HCR) and lower xHE-AAC bit
 rates. See `libs/fdk-aac/README.dream.md` and `README.DRM.md`.
 
@@ -56,7 +56,8 @@ stereo, HE-AAC v2. Unit tests: `DreamTests/XheAacTests.pro` (12),
 
 Instead of encoding local audio, the transmitter can take its multiplex (FAC, SDC and MSC) from a
 content server over MDI (DCP, AF/PFT over UDP, TCP or a file) and only do the channel coding and the
-modulation. The content server of the BBC (https://github.com/rafael2k/wscs, `mdigen`) can produce
+modulation. The content server of the BBC (`mdigen` in https://github.com/Drm-tools/wscs, branch
+`rafael2k-main`) can produce
 DRM AAC, HE-AAC, HE-AAC v2 and xHE-AAC, several services and data (MOT slideshow).
 
     dream --mdiin dump.mdi -O -            # console (no X needed), raw s16le stereo on stdout
