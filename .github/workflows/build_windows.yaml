@@ -1,6 +1,7 @@
 name: Build Windows
 
 permissions:
+  contents: write # attach the packages to a release
   packages: write
 
 on:
@@ -114,9 +115,23 @@ jobs:
         copy lib/*.dll release
         copy $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll release
         copy hamlib-w64-4.6.5/bin/*.dll release
+        copy COPYING release/COPYING.txt
+        copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
+        Remove-Item release/*.cpp, release/*.obj, release/*.h -ErrorAction SilentlyContinue
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
         name: dream-windows
         path: release/*
+
+    - name: Upload release binaries
+      if: ${{ github.event_name == 'release' }}
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $name = "dream-$Env:GITHUB_REF_NAME-windows-x64"
+        Rename-Item release $name
+        Compress-Archive -Path $name -DestinationPath "$name.zip"
+        gh release upload "$Env:GITHUB_REF_NAME" "$name.zip" --clobber

@@ -1,6 +1,7 @@
 name: Build Linux
 
 permissions:
+  contents: write # attach the packages to a release
   packages: write
 
 on:
@@ -43,7 +44,18 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         TAGS=`gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'`
-        if [ -n "$TAGS" ]; then
+        if [ "$GITHUB_EVENT_NAME" = release ]; then
+          # the version is the tag of this release, 2.4.0pre1 as 2.4.0~pre1 so that 2.4.0 is newer
+          VERSION=`echo "$GITHUB_REF_NAME" | sed -E 's/^v//; s/[-~]?(alpha|beta|pre|rc)/~\1/'`
+          echo RELEASE_TAG=$VERSION >> $GITHUB_ENV
+          {
+            echo "dream ($VERSION) unstable; urgency=medium"
+            echo
+            echo "  * Release $GITHUB_REF_NAME"
+            echo
+            git log -1 --format=' -- %an <%ae>  %aD'
+          } > debian/changelog
+        elif [ -n "$TAGS" ]; then
           echo RELEASE_TAG=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'` >> $GITHUB_ENV
           truncate -s 0 debian/changelog
           for r in $TAGS
@@ -81,9 +93,9 @@ jobs:
     
     - name: Upload release binaries
       if: ${{ github.event_name == 'release' }}
-      uses: svenstaro/upload-release-action@v2
-      with:
-        repo_token: ${{ secrets.GITHUB_TOKEN }}
-        file: artifacts/*
-        file_glob: true
-        tag: ${{ github.ref }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        DEB=dream_${GITHUB_REF_NAME}_${ARCH}_${{ matrix.os }}.deb
+        mv artifacts/*.deb "$DEB"
+        gh release upload "$GITHUB_REF_NAME" "$DEB" --clobber
