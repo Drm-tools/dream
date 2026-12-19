@@ -52,6 +52,22 @@ static const char* FaadLibNames[] = { "libfaad_drm.dylib", nullptr };
 # else
 static const char* FaadLibNames[] = { "libfaad_drm.so.2", "libfaad_drm.so", nullptr };
 # endif
+/* FAAD2 2.12.0 is a layer over FAAD3: it still installs libfaad_drm, but its
+   NeAACDecInitDRM always fails. Only the original decoder, up to 2.11.4, has DRM. */
+static bool FaadCheckCallback()
+{
+    bool bLibOk = false;
+    NeAACDecHandle hDecoder = NeAACDecOpen();
+    if (hDecoder != nullptr)
+    {
+        bLibOk = NeAACDecInitDRM(&hDecoder, 12000, DRMCH_MONO) == 0;
+        if (hDecoder != nullptr)
+            NeAACDecClose(hDecoder);
+    }
+    if (!bLibOk)
+        cerr << "FAAD2 library without DRM support, not used (DRM needs FAAD2 2.11.4 or older)" << endl;
+    return bLibOk;
+}
 #endif
 
 
@@ -105,7 +121,7 @@ AacCodec::AacCodec() :
 #ifndef USE_FAAD2_LIBRARY
     if (hFaadLib == nullptr)
     {
-        hFaadLib = CLibraryLoader::Load(FaadLibNames, FaadLibFuncs);
+        hFaadLib = CLibraryLoader::Load(FaadLibNames, FaadLibFuncs, FaadCheckCallback);
         if (!hFaadLib)
             cerr << "No usable FAAD2 aac decoder library found" << endl;
         else
@@ -152,6 +168,10 @@ bool
 AacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
 {
     int iAACSampleRate = 12000;
+#ifndef USE_FAAD2_LIBRARY
+    if (hFaadLib == nullptr)
+        return false;
+#endif
     if (hFaadDecoder == nullptr)
         hFaadDecoder = NeAACDecOpen();
     if (hFaadDecoder != nullptr)
@@ -193,8 +213,12 @@ AacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
                 iDRMchanMode = DRMCH_STEREO;
             break;
         }
-        NeAACDecInitDRM(&hFaadDecoder, iAACSampleRate,
-                        (unsigned char)iDRMchanMode);
+        if (NeAACDecInitDRM(&hFaadDecoder, iAACSampleRate,
+                            (unsigned char)iDRMchanMode) != 0)
+        {
+            cerr << "FAAD2: can not start DRM decoding" << endl;
+            DecClose();
+        }
     }
     /* In case of SBR, AAC sample rate is half the total sample rate.
        Length of output is doubled if SBR is used */
