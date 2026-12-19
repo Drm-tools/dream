@@ -1,15 +1,17 @@
 name: Build Windows
 
 permissions:
-  contents: write # attach the packages to a release
+  contents: write # draft release with the packages
   packages: write
 
 on:
   workflow_dispatch:
   push:
     branches: [ '*' ]
-  release:
-    branches: [ main ]
+    # A release: push its tag (git tag 2.4.0 && git push <remote> 2.4.0). The packages are
+    # attached to a draft release, to be checked and published by hand. Published releases
+    # are immutable in this repository: nothing can be attached to them.
+    tags: [ '[0-9]*' ]
 
 jobs:
   build-windows:
@@ -135,8 +137,8 @@ jobs:
         name: dream-windows
         path: release/*
 
-    - name: Upload release binaries
-      if: ${{ github.event_name == 'release' }}
+    - name: Attach to the draft release
+      if: ${{ github.ref_type == 'tag' }}
       shell: pwsh
       env:
         GH_TOKEN: ${{ github.token }}
@@ -144,4 +146,10 @@ jobs:
         $name = "dream-$Env:GITHUB_REF_NAME-windows-x64"
         Rename-Item release $name
         Compress-Archive -Path $name -DestinationPath "$name.zip"
+        # the Linux workflow makes the draft
+        foreach ($i in 1..30) {
+          gh release view "$Env:GITHUB_REF_NAME" *> $null
+          if ($LASTEXITCODE -eq 0) { break }
+          Start-Sleep 20
+        }
         gh release upload "$Env:GITHUB_REF_NAME" "$name.zip" --clobber
