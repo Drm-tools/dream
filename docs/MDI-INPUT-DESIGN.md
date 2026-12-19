@@ -92,6 +92,11 @@ disturbed start and was wrong.)
 
 What the transmitter does (`CMDIFeeder`, `CTransmitData`):
 
+- **Lost frames.** A logical frame has its place in the super frame of three. Frames which are
+  missing (counter `dlfc`, FAC identity) are replaced by the last FAC and SDC of that place and an
+  empty MSC, so only the lost part is silent and what follows stays in step.
+- **Start.** The SDC does not always carry the multiplex description (some servers send it in every
+  second super frame): the transmitter waits for one which has it.
 - **Jitter buffer.** It starts only with three logical frames (1.2 s) in hand, so a packet which
   comes a little late does not leave a hole.
 - **Rate lock.** A thread reads the socket every millisecond and timestamps each packet as it

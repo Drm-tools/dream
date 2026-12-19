@@ -118,14 +118,17 @@ class CMDIFeeder
 {
 public:
     CMDIFeeder() : pSource(nullptr), queue(), iBase(0), iPosFAC(0), iPosMSC(0), iPosSDC(0),
-        bHaveFAC(false), iFramesSent(0), iUnderruns(0), iBufferFrames(3), bLatency(false),
+        iFramesSent(0), iUnderruns(0), iBufferFrames(3), bLatency(false),
         rLatency(0), rLatencyFilt(0), rIntegral(0), rRateOffset(0) {}
     void SetSource(CMDISource* p) { pSource = p; }
     CMDISource* Source() { return pSource; }
 
-    /* Wait for the frame to start with (the first of a super frame, which carries the SDC) */
-    bool Prepare();
-    void Rewind() { queue.clear(); iBase = iPosFAC = iPosMSC = iPosSDC = 0; bHaveFAC = false;
+    /* Wait for the frame to start with (the first of a super frame, which carries the SDC).
+       accept() looks at the FAC and the SDC which the source has now and says if the
+       transmitter can start with them; if not, the next super frame is tried */
+    bool Prepare(std::function<bool()> accept);
+    void Rewind() { queue.clear(); iBase = iPosFAC = iPosMSC = iPosSDC = 0;
+                    bHaveLastFAC[0] = bHaveLastFAC[1] = bHaveLastFAC[2] = bHaveLastSDC = false;
                     bLatency = false; rLatency = rLatencyFilt = rIntegral = rRateOffset = 0; }
 
     /* Jitter buffer and rate lock. The transmitter starts with iBufferFrames logical frames
@@ -168,6 +171,10 @@ private:
         std::chrono::steady_clock::time_point tArrived;
     };
     bool Fetch();
+    void PushArrived();
+    void PushFiller();
+    /* the place in the super frame (0, 1, 2) of the next frame of the queue */
+    int NextPhase() const { return int((iBase + queue.size()) % 3); }
     void UpdateRate(const Frame& f);
     Frame& Get(size_t iIndex);
     void Trim();
@@ -176,9 +183,14 @@ private:
     std::deque<Frame> queue;
     size_t iBase;      /* the number of the first frame in the queue */
     size_t iPosFAC, iPosMSC, iPosSDC;
-    bool bHaveFAC;
     unsigned long iFramesSent, iUnderruns;
-    CVector<_BINARY> vecbiLastFAC;
+    /* the last FAC of each frame of the super frame and the last SDC, for the frames which
+       are missing */
+    CVector<_BINARY> vecbiLastFAC[3];
+    bool bHaveLastFAC[3] = { false, false, false };
+    CVector<_BINARY> vecbiLastSDC;
+    bool bHaveLastSDC = false;
+    bool bStarved = false; /* nothing came in time for the last frame */
     int iBufferFrames;
     std::function<_REAL()> outputBacklog;
     bool bLatency;

@@ -228,38 +228,80 @@ bool CMDISource::NextFrame()
 
 /* CMDIFeeder ****************************************************************/
 
-bool CMDIFeeder::Fetch()
+/* The frame which the source has now */
+void CMDIFeeder::PushArrived()
 {
+    const int iPhase = NextPhase();
     Frame f;
-    f.bHasFAC = f.bHasSDC = false;
+    f.bArrived = true;
+    f.tArrived = pSource->Arrived();
+    f.bHasFAC = pSource->HasFAC();
+    if (f.bHasFAC) {
+        CopyBits(f.vecbiFAC, pSource->FAC());
+        CopyBits(vecbiLastFAC[iPhase], f.vecbiFAC);
+        bHaveLastFAC[iPhase] = true;
+    }
+    f.bHasSDC = pSource->HasSDC();
+    if (f.bHasSDC) {
+        CopyBits(f.vecbiSDC, pSource->SDC());
+        CopyBits(vecbiLastSDC, f.vecbiSDC);
+        bHaveLastSDC = true;
+    }
+    for (int s = 0; s < MAX_NUM_STREAMS; s++) {
+        f.iStreamBits[s] = pSource->NumStreamBits(s);
+        if (f.iStreamBits[s] > 0)
+            CopyBits(f.vecbiStream[s], pSource->Stream(s));
+    }
+    queue.push_back(f);
+}
+
+/* A frame in the place of one which is missing: the FAC and the SDC which were sent last at
+   this place of the super frame, and an empty MSC */
+void CMDIFeeder::PushFiller()
+{
+    const int iPhase = NextPhase();
+    Frame f;
+    f.bArrived = false;
     for (int i = 0; i < MAX_NUM_STREAMS; i++)
         f.iStreamBits[i] = 0;
-    f.bArrived = false;
-    if (pSource->NextFrame()) {
-        f.bArrived = true;
-        f.tArrived = pSource->Arrived();
-        f.bHasFAC = pSource->HasFAC();
-        if (f.bHasFAC)
-            CopyBits(f.vecbiFAC, pSource->FAC());
-        f.bHasSDC = pSource->HasSDC();
-        if (f.bHasSDC)
-            CopyBits(f.vecbiSDC, pSource->SDC());
-        for (int s = 0; s < MAX_NUM_STREAMS; s++) {
-            f.iStreamBits[s] = pSource->NumStreamBits(s);
-            if (f.iStreamBits[s] > 0)
-                CopyBits(f.vecbiStream[s], pSource->Stream(s));
-        }
-        queue.push_back(f);
-        return true;
-    }
-    /* nothing arrived in time: keep the transmitter going with the last FAC and an empty MSC */
-    iUnderruns++;
-    cerr << "MDI: no frame from the content server, underrun " << iUnderruns << " (frame " << (iBase + queue.size()) << ")" << endl;
-    f.bHasFAC = bHaveFAC;
-    if (bHaveFAC)
-        CopyBits(f.vecbiFAC, vecbiLastFAC);
+    f.bHasFAC = bHaveLastFAC[iPhase];
+    if (f.bHasFAC)
+        CopyBits(f.vecbiFAC, vecbiLastFAC[iPhase]);
+    f.bHasSDC = iPhase == 0 && bHaveLastSDC;
+    if (f.bHasSDC)
+        CopyBits(f.vecbiSDC, vecbiLastSDC);
     queue.push_back(f);
-    return false;
+}
+
+bool CMDIFeeder::Fetch()
+{
+    const unsigned long ulLostBefore = pSource->Lost();
+    if (!pSource->NextFrame()) {
+        /* nothing arrived in time: keep the transmitter going */
+        iUnderruns++;
+        bStarved = true;
+        cerr << "MDI: no frame from the content server, underrun " << iUnderruns << " (frame " << (iBase + queue.size()) << ")" << endl;
+        PushFiller();
+        return false;
+    }
+    /* Every logical frame has its place in the super frame of three. Without something in the
+       place of a lost one all which follow would be sent at the wrong place, for ever, and no
+       receiver could decode them. The counter of the content server tells how many are lost.
+       After a pause the transmitter has sent its own frames already, and after a restart of
+       the content server the counter says nothing: then only the place is put right. */
+    const unsigned long ulLost = pSource->Lost() - ulLostBefore;
+    if (!bStarved && ulLost <= 15)
+        for (unsigned long i = 0; i < ulLost; i++)
+            PushFiller();
+    bStarved = false;
+    if (pSource->HasFAC()) {
+        /* identity 0 and 3: first frame, 1: second, 2: third */
+        const int iIdentity = (pSource->FAC()[1] ? 2 : 0) + (pSource->FAC()[2] ? 1 : 0);
+        while (NextPhase() != iIdentity % 3)
+            PushFiller();
+    }
+    PushArrived();
+    return true;
 }
 
 CMDIFeeder::Frame& CMDIFeeder::Get(size_t iIndex)
@@ -280,7 +322,7 @@ void CMDIFeeder::Trim()
     }
 }
 
-bool CMDIFeeder::Prepare()
+bool CMDIFeeder::Prepare(std::function<bool()> accept)
 {
     Rewind();
     /* the transmitter starts a super frame with the FAC and the SDC of the first frame: wait for
@@ -288,22 +330,9 @@ bool CMDIFeeder::Prepare()
     for (int i = 0; i < 60; i++) {
         if (!pSource->NextFrame())
             continue;
-        if (pSource->HasFAC() && pSource->HasSDC()) {
-            Frame f;
-            f.bHasFAC = true;
-            CopyBits(f.vecbiFAC, pSource->FAC());
-            f.bHasSDC = true;
-            CopyBits(f.vecbiSDC, pSource->SDC());
-            for (int s = 0; s < MAX_NUM_STREAMS; s++) {
-                f.iStreamBits[s] = pSource->NumStreamBits(s);
-                if (f.iStreamBits[s] > 0)
-                    CopyBits(f.vecbiStream[s], pSource->Stream(s));
-            }
-            f.bArrived = true;
-            f.tArrived = pSource->Arrived();
-            queue.push_back(f);
-            CopyBits(vecbiLastFAC, f.vecbiFAC);
-            bHaveFAC = true;
+        if (pSource->HasFAC() && pSource->HasSDC() && accept()) {
+            PushArrived();
+            bStarved = false;
             /* the jitter buffer: start with iBufferFrames frames in hand, so a packet which
                comes a little late does not leave a hole in the signal */
             while (int(queue.size()) <= iBufferFrames)
@@ -322,8 +351,6 @@ void CMDIFeeder::GetFAC(CVector<_BINARY>& vecbiOut)
         f.vecbiFAC.ResetBitAccess();
         for (int i = 0; i < NUM_FAC_BITS_PER_BLOCK / SIZEOF__BYTE; i++)
             vecbiOut.Enqueue(f.vecbiFAC.Separate(SIZEOF__BYTE), SIZEOF__BYTE);
-        CopyBits(vecbiLastFAC, f.vecbiFAC);
-        bHaveFAC = true;
     }
     iPosFAC++;
     iFramesSent++;

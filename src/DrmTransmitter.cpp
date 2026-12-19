@@ -267,27 +267,40 @@ void CDRMTransmitter::InitMDI() {
   MDIFeeder.SetSource(&MDISource);
   MDIFeeder.Rewind();
   std::cerr << "MDI input: waiting for " << strMDIIn << std::endl;
-  if (!MDIFeeder.Prepare())
-    throw string("MDI input: no FAC and SDC received from " + strMDIIn);
 
-  CFACReceive FACReceive;
-  CSDCReceive SDCReceive;
-  if (!FACReceive.FACParam(&MDISource.FAC(), Parameters))
-    throw string("MDI input: bad FAC");
-  if (MDISource.HasRobMode())
-    Parameters.SetWaveMode(MDISource.RobMode());
-  /* the SDC block size depends on the mode, the bandwidth and the SDC modulation */
-  Parameters.InitCellMapTable(Parameters.GetWaveMode(), Parameters.GetSpectrumOccup());
-  /* the number of SDC bits per super frame is worked out when the SDC encoder is initialised */
-  OFDMCellMapping.Init(Parameters, CarMapBuf);
-  SDCMLCEncoder.Init(Parameters, SDCMapBuf);
-  const CSDCReceive::ERetStatus eSDC = SDCReceive.SDCParam(&MDISource.SDC(), Parameters);
-  if (eSDC != CSDCReceive::SR_OK)
-    throw string(eSDC == CSDCReceive::SR_BAD_CRC
-                     ? "MDI input: SDC with a bad CRC (the SDC from the content server has " +
-                           std::to_string(MDISource.SDC().Size()) + " bits, this channel needs " +
-                           std::to_string(Parameters.iNumSDCBitsPerSFrame) + ")"
-                     : "MDI input: SDC with data Dream does not accept");
+  /* The SDC does not have to carry everything in every super frame: some content servers send
+     the multiplex description (the lengths of the streams and the protection levels) only in
+     every second one. Nothing can be modulated without it, so go on until it is there. */
+  Parameters.ResetServicesStreams();
+  bool bHaveSDC = false;
+  const bool bReady = MDIFeeder.Prepare([this, &bHaveSDC]() {
+    CFACReceive FACReceive;
+    CSDCReceive SDCReceive;
+    bHaveSDC = true;
+    if (!FACReceive.FACParam(&MDISource.FAC(), Parameters))
+      throw string("MDI input: bad FAC");
+    if (MDISource.HasRobMode())
+      Parameters.SetWaveMode(MDISource.RobMode());
+    /* the SDC block size depends on the mode, the bandwidth and the SDC modulation */
+    Parameters.InitCellMapTable(Parameters.GetWaveMode(), Parameters.GetSpectrumOccup());
+    /* the number of SDC bits per super frame is worked out when the SDC encoder is initialised */
+    OFDMCellMapping.Init(Parameters, CarMapBuf);
+    SDCMLCEncoder.Init(Parameters, SDCMapBuf);
+    const CSDCReceive::ERetStatus eSDC = SDCReceive.SDCParam(&MDISource.SDC(), Parameters);
+    if (eSDC != CSDCReceive::SR_OK)
+      throw string(eSDC == CSDCReceive::SR_BAD_CRC
+                       ? "MDI input: SDC with a bad CRC (the SDC from the content server has " +
+                             std::to_string(MDISource.SDC().Size()) + " bits, this channel needs " +
+                             std::to_string(Parameters.iNumSDCBitsPerSFrame) + ")"
+                       : "MDI input: SDC with data Dream does not accept");
+    for (int i = 0; i < MAX_NUM_STREAMS; i++)
+      if (Parameters.Stream[i].iLenPartA + Parameters.Stream[i].iLenPartB > 0)
+        return true;
+    return false;
+  });
+  if (!bReady)
+    throw string(bHaveSDC ? "MDI input: no multiplex description in the SDC from " + strMDIIn
+                          : "MDI input: no FAC and SDC received from " + strMDIIn);
 
   for (int i = 0; i < MAX_NUM_STREAMS; i++)
     if (Parameters.Stream[i].iLenPartA + Parameters.Stream[i].iLenPartB > 0)
