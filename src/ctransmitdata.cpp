@@ -249,6 +249,7 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     if (pFileTransmitter != nullptr)
     {
         fclose(pFileTransmitter);
+        pFileTransmitter = nullptr;
     }
 
     if (bUseSoundcard)
@@ -256,6 +257,19 @@ void CTransmitData::InitInternal(CParameter& Parameters)
         /* Init sound interface */
         if(pSound!=nullptr) pSound->Init(iSampleRate, iBigBlockSize, true);
         if(pPaceIn!=nullptr) pPaceIn->Init(iSampleRate, iBigBlockSize, true);
+    }
+    else
+    {
+        /* Open file for writing data for transmitting */
+#ifdef FILE_DRM_USING_RAW_DATA
+        pFileTransmitter = fopen(strOutFileName.c_str(), "wb");
+#else
+        pFileTransmitter = fopen(strOutFileName.c_str(), "w");
+#endif
+
+        /* Check for error */
+        if (pFileTransmitter == nullptr)
+            throw CGenErr("The file " + strOutFileName + " cannot be created.");
     }
     bPaceFlush = pPaceIn != nullptr;
     vecsPace.Init(iBigBlockSize);
@@ -274,21 +288,6 @@ void CTransmitData::InitInternal(CParameter& Parameters)
         vecrResOutI.Init(iHalf + iHalf / 100 + 16, 0.0);
         vecrResOutQ.Init(iHalf + iHalf / 100 + 16, 0.0);
     }
-    else
-    {
-
-        /* Open file for writing data for transmitting */
-#ifdef FILE_DRM_USING_RAW_DATA
-        pFileTransmitter = fopen(strOutFileName.c_str(), "wb");
-#else
-        pFileTransmitter = fopen(strOutFileName.c_str(), "w");
-#endif
-
-        /* Check for error */
-        if (pFileTransmitter == nullptr)
-            throw CGenErr("The file " + strOutFileName + " cannot be created.");
-    }
-
 
     /* Init bandpass filter object */
     BPFilter.Init(iSampleRate, iSymbolBlockSize, rDefCarOffset, eSpecOcc, CDRMBandpassFilt::FT_TRANSMITTER);
