@@ -180,11 +180,14 @@ unix {
         include(libs/fdk-aac.pri)
         CONFIG += fdk-aac fdk-xhe-aac
     } else {
-        CONFIG += fdk-aac
-        PKGCONFIG += fdk-aac
-        packagesExist(fdk-xhe-aac) {
-            CONFIG += fdk-xhe-aac
-            PKGCONFIG += fdk-xhe-aac
+        # optional: without it FAAD2 decodes AAC (see the message below)
+        packagesExist(fdk-aac) {
+            CONFIG += fdk-aac
+            PKGCONFIG += fdk-aac
+            packagesExist(fdk-xhe-aac) {
+                CONFIG += fdk-xhe-aac
+                PKGCONFIG += fdk-xhe-aac
+            }
         }
     }
     LIBS += -lfftw3 -lz
@@ -263,7 +266,9 @@ win32 {
     include(libs/fdk-aac.pri)
     CONFIG += fdk-aac fdk-xhe-aac
   } else {
-    CONFIG += fdk-aac
+    exists($$PWD/include/fdk-aac/aacdecoder_lib.h) {
+      CONFIG += fdk-aac
+    }
   }
   LIBS += -lwpcap -lpacket -lmincore -lzlib -lfftw3 -lsetupapi -ldl
   DEFINES += _USE_MATH_DEFINES HAVE_SETUPAPI HAVE_LIBZ _CRT_SECURE_NO_WARNINGS HAVE_LIBZ HAVE_LIBPCAP HAVE_STDINT_H
@@ -311,6 +316,10 @@ fdk-aac {
      HEADERS += src/sourcedecoders/fdk_aac_codec.h src/sourcedecoders/fdk_aac_enc_codec.h
      SOURCES += src/sourcedecoders/fdk_aac_codec.cpp src/sourcedecoders/fdk_aac_enc_codec.cpp
      message("with fdk-aac")
+} else {
+     message("WITHOUT fdk-aac: no xHE-AAC and no AAC transmission. AAC is received with FAAD2, if its")
+     message("DRM library (libfaad_drm, FAAD2 2.11.4 or older) is installed when Dream runs.")
+     message("For all codecs: git submodule update --init, then qmake CONFIG+=vendored-fdk")
 }
 opus {
     DEFINES += HAVE_LIBOPUS USE_OPUS_LIBRARY

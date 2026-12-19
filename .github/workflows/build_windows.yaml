@@ -119,6 +119,16 @@ jobs:
         copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
         Remove-Item release/*.cpp, release/*.obj, release/*.h -ErrorAction SilentlyContinue
 
+    - name: Check that both programs have fdk-aac
+      shell: pwsh
+      run: |
+        foreach ($exe in 'release/dream.exe', 'release/cdream.exe') {
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
+          foreach ($s in 'AAC Decoder Lib', 'AAC Encoder') {
+            if (!$text.Contains($s)) { throw "$exe is built without fdk-aac: no '$s'" }
+          }
+        }
+
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:

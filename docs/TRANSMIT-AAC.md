@@ -20,8 +20,12 @@ asks the linked library at run time whether it has the DRM object types, so with
 stock fdk-aac there is simply no AAC encoder. The source archives that GitHub makes
 do not contain the submodule.
 
-Licence: the Fraunhofer fdk-aac licence is not GPL compatible, so this
-build is optional.
+Licence: the Fraunhofer fdk-aac licence is not GPL compatible, so fdk-aac is
+optional. Without `vendored-fdk` qmake uses a system fdk-aac if there is one, and
+otherwise builds Dream without it and says so. Such a Dream has no xHE-AAC and can
+not transmit AAC; it receives AAC and HE-AAC with FAAD2, if `libfaad_drm` is
+installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
+builds and the Debian package always use `vendored-fdk`, and the CI checks it.
 
 ## Console transmitter
 

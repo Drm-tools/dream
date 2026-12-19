@@ -84,6 +84,12 @@ jobs:
         mkdir artifacts
         mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.os }}.deb
 
+    - name: Check that the package has fdk-aac
+      run: |
+        dpkg-deb -x artifacts/*.deb check
+        grep -a -q "AAC Decoder Lib" check/usr/bin/dream
+        grep -a -q "AAC Encoder" check/usr/bin/dream
+
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       uses: actions/upload-artifact@v4
