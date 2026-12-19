@@ -52,7 +52,7 @@ bool CMDISource::Open(const string& str)
     /* a file first, then a socket, like the receiver does */
     source = new CPacketSourceFile;
     bool bOK = source->SetOrigin(str);
-    if (!bOK) {
+    if (!bOK && !CPacketSourceFile::FileExists(str)) {
         delete source;
         source = new CPacketSocketNative;
         bOK = source->SetOrigin(str);

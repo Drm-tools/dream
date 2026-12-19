@@ -575,7 +575,7 @@ bool CUpstreamDI::SetOrigin(const string& str)
 	source = new CPacketSourceFile;
 	bool bOK = source->SetOrigin(str);
 
-	if(!bOK)
+	if(!bOK && !CPacketSourceFile::FileExists(str))
 	{
 		// try a socket
 		delete source;
