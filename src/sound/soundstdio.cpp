@@ -12,7 +12,10 @@
 #include <vector>
 #include <chrono>
 #include <thread>
-#ifndef _WIN32
+#ifdef _WIN32
+# include <io.h>
+# include <fcntl.h>
+#else
 # include <sys/ioctl.h>
 #endif
 
@@ -45,6 +48,10 @@ void CSoundInStdin::SetItem(string sNewDev)
 
 bool CSoundInStdin::Init(int iNewSampleRate, int iNewBufferSize, bool)
 {
+#ifdef _WIN32
+    /* in text mode a 0x1A byte ends the input and CR LF loses its CR */
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
     iBufferSize = iNewBufferSize;
     if (iNewSampleRate > 0)
         iSampleRate = iNewSampleRate;
@@ -122,6 +129,11 @@ void CSoundOutStdout::SetItem(string sNewDev)
 
 bool CSoundOutStdout::Init(int, int, bool)
 {
+#ifdef _WIN32
+    /* in text mode every 0x0A byte is written as CR LF */
+    fflush(stdout);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     return true;
 }
 
