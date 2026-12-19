@@ -33,6 +33,8 @@
 #include "DABMOT.h"
 
 void mkdirs (const std::string & path);
+/* Make the directory of a local file, with the separators of the system */
+void mkdirsForFile (const std::string & path);
 
 std::string epgFilename (const CDateAndTime & date,
 		    uint32_t sid, int type, bool advanced);

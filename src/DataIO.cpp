@@ -29,6 +29,8 @@
 #include "DataIO.h"
 #include <iomanip>
 #include <ctime>
+#include <iostream>
+#include "datadecoding/epgutil.h"
 
 /* Implementation *************************************************************/
 /******************************************************************************\
@@ -512,8 +514,12 @@ void CWriteIQFile::OpenFile(CParameter& Parameters)
     filename << "-" << setw(2) << setfill('0')<< gmtCur->tm_sec << "_";
     filename << setw(8) << setfill('0') << (iFrequency*1000) << ".iq" << (Parameters.GetSigSampleRate()/1000);
 
+    mkdirsForFile(filename.str()); /* the data directory may not exist yet */
     pFile = fopen(filename.str().c_str(), "wb");
-
+    if (pFile == nullptr)
+        cerr << "I/Q recording: can not write " << filename.str() << endl;
+    else
+        cerr << "I/Q recording to " << filename.str() << endl;
 }
 
 void CWriteIQFile::StopRecording()
@@ -633,6 +639,11 @@ void CWriteIQFile::ProcessDataInternal(CParameter& Parameters)
     if (!pFile)
     {
         OpenFile(Parameters);
+        if (!pFile)
+        {
+            bIsRecording = false;
+            return;
+        }
     }
 
     /* Band-pass filter and mixer ------------------------------------------- */
