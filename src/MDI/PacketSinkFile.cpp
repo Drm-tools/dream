@@ -49,6 +49,9 @@ typedef int SOCKET;
 # include <pcap.h>
 #endif
 
+#include "../datadecoding/epgutil.h"
+#include <iostream>
+
 using namespace std;
 
 CPacketSinkFile::CPacketSinkFile()
@@ -99,13 +102,15 @@ void CPacketSinkFile::SendPacket(const vector<_BYTE>& vecbydata, uint32_t, uint1
 
     if (!pFile) // either wasn't open, or we just closed it
     {
+            mkdirsForFile(strFileName); // the data directory may not exist yet
             open();
             if (!pFile)
-          {
-                    // Failed to open
+            {
+                    cerr << "MDI/RSCI recording: can not write " << strFileName << endl;
                     bIsRecording = false;
                     return;
             }
+            cerr << "MDI/RSCI recording to " << strFileName << endl;
     }
 
 	write(vecbydata);

@@ -3,6 +3,7 @@
 
 #include "ctrx.h"
 #include <QObject>
+#include <atomic>
 
 class CDRMTransmitter;
 
@@ -14,6 +15,17 @@ public:
     virtual ~CTx() override;
     void run() override;
     bool isRunning() { return eRunState != STOPPED; }
+    /* With the window the transmitter thread stays alive and waits for Restart() (the
+       Start button) instead of transmitting as soon as the program starts */
+    void SetWaitForStart(bool b) { bWaitForStart = b; }
+    /* MDI input (modulator mode) */
+    void SetMDIInput(const std::string& s);
+    std::string GetMDIInput();
+    std::string MDIStatus();
+    std::string MDIChannel();
+    std::string GetLastError();
+    /* ask the thread to end (also when it waits for a start) */
+    void Quit() { bQuit = true; }
 
     virtual std::string GetInputDevice();
     virtual std::string GetOutputDevice();
@@ -29,6 +41,8 @@ public:
     virtual bool CanEncode(int);
     virtual _REAL GetCarrierOffset();
     virtual int GetLevelMeter();
+    int GetLevelMeterLeft();
+    int GetLevelMeterRight();
     virtual bool GetTransmissionStatus(std::string, _REAL);
     virtual int GetFrequency() override;
 
@@ -54,8 +68,11 @@ public slots:
     virtual void SetFrequency(int) override;
 private:
     CDRMTransmitter& tx;
-    ERunState eRunState;
+    std::atomic<ERunState> eRunState;
+    std::atomic<bool> bWaitForStart;
+    std::atomic<bool> bQuit;
 signals:
+    void InputDeviceChanged(QString);
     void OutputDeviceChanged(QString);
 };
 

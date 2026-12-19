@@ -1304,7 +1304,13 @@ CDRMReceiver::InitsForDataParam()
     DataDecoder.SetInitFlag();
 }
 
-void CDRMReceiver::SetFrequency(int iNewFreqkHz)
+void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
+{
+    if (pTuner != nullptr)
+        pTuner->GetTunedFrequency(freq, useOffset);
+}
+
+void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
     Parameters.Lock();
     Parameters.SetFrequency(iNewFreqkHz);
@@ -1315,11 +1321,11 @@ void CDRMReceiver::SetFrequency(int iNewFreqkHz)
 
     if (pUpstreamRSCI->GetOutEnabled())
     {
-        pUpstreamRSCI->SetFrequency(iNewFreqkHz);
+        pUpstreamRSCI->SetFrequency(iNewFreqkHz, useOffset);
     }
 
     if(pTuner)
-        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset));
+        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
 #if 0
     {
         FCD_MODE_ENUM fme;
@@ -1377,6 +1383,9 @@ CDRMReceiver::saveSDCtoFile()
 
     if (pFile == nullptr)
         pFile = fopen("test/altfreq.dat", "w");
+
+    if (pFile == nullptr)
+        return; /* no test directory: nothing to write to */
 
     Parameters.Lock();
     size_t inum = Parameters.AltFreqSign.vecMultiplexes.size();
@@ -1563,6 +1572,7 @@ CDRMReceiver::LoadSettings()
 
     /* Mute audio flag */
     WriteData.MuteAudio(s.Get("Receiver", "muteaudio", false));
+    WriteData.SetAudioGainDb(s.Get("Receiver", "audiogain", int(0)));
 
     /* Output to File */
     str = s.Get("command", "writewav");
@@ -1692,6 +1702,7 @@ CDRMReceiver::SaveSettings()
 
     /* Mute audio flag */
     s.Put("Receiver", "muteaudio", WriteData.GetMuteAudio());
+    s.Put("Receiver", "audiogain", int(WriteData.GetAudioGainDb()));
 
     /* Reverberation */
     s.Put("Receiver", "reverb", AudioSourceDecoder.GetReverbEffect());

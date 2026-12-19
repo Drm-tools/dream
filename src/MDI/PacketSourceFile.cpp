@@ -107,7 +107,7 @@ CPacketSourceFile::SetOrigin(const string& origin)
         wanted_dest_port = atoi(str.substr(p+1).c_str());
         str = str.substr(0, p);
     }
-    if(str.rfind(".pcap") == str.length()-5)
+    if(str.length() > 5 && str.compare(str.length()-5, 5, ".pcap") == 0)
     {
 #ifdef HAVE_LIBPCAP
         char errbuf[PCAP_ERRBUF_SIZE];
@@ -120,16 +120,34 @@ CPacketSourceFile::SetOrigin(const string& origin)
         pF = fopen(str.c_str(), "rb");
         if ( pF != nullptr)
         {
-            char c;
-            size_t n = fread(&c, sizeof(c), 1, (FILE *) pF);
-            (void)n;
+            char sync[4] = { 0, 0, 0, 0 };
+            size_t n = fread(sync, 1, sizeof(sync), (FILE *) pF);
             fseek ( (FILE *) pF , 0 , SEEK_SET );
-            if(c=='A') eFileType = af;
-            if(c=='P') eFileType = pf;
-            if(c=='f') eFileType = ff;
+            if(n >= 2 && sync[0] == 'A' && sync[1] == 'F')
+                eFileType = af;
+            else if(n >= 2 && sync[0] == 'P' && sync[1] == 'F')
+                eFileType = pf;
+            else if(n == 4 && string(sync, 4) == "fio_")
+                eFileType = ff;
+            else
+            {
+                cerr << str << ": not an MDI/RSCI file (AF, PFT, file framing or .pcap)" << endl;
+                fclose((FILE *) pF);
+                pF = nullptr;
+            }
         }
     }
     return pF != nullptr;
+}
+
+bool
+CPacketSourceFile::FileExists(const string& origin)
+{
+    FILE* f = fopen(origin.substr(0, origin.find_last_of('#')).c_str(), "rb");
+    if(f == nullptr)
+        return false;
+    fclose(f);
+    return true;
 }
 
 CPacketSourceFile::~CPacketSourceFile()
@@ -163,20 +181,15 @@ void
 CPacketSourceFile::readTagPacketHeader(string& tag, uint32_t& len)
 {
     uint32_t bytes;
-    size_t n;
+    char name[4];
 
     tag = "";
-    for(int i=0; i<4; i++)
-    {
-        char c;
-        n = fread(&c, sizeof(char), 1, (FILE *) pF);
-        tag += c;
-    }
-
-    n = fread(&bytes, sizeof(bytes), 1, (FILE *) pF);
+    len = 0;
+    if(fread(name, sizeof(name), 1, (FILE *) pF) != 1
+            || fread(&bytes, sizeof(bytes), 1, (FILE *) pF) != 1)
+        return; // end of file: an empty tag
+    tag = string(name, sizeof(name));
     len = ntohl(bytes)/8;
-
-    (void)n;
 }
 
 void
@@ -200,6 +213,12 @@ CPacketSourceFile::readFF(vector<_BYTE>& vecbydata, int& interval)
     while(remaining>0)
     {
         readTagPacketHeader(tag, len);
+        if(tag == "") // the file ends inside a packet
+        {
+            fclose((FILE *) pF);
+            pF = 0;
+            return;
+        }
         remaining -= 8; // 4 bytes tag, 4 bytes length;
         remaining -= len;
 
@@ -226,6 +245,8 @@ CPacketSourceFile::readFF(vector<_BYTE>& vecbydata, int& interval)
         if(tag=="afpf")
         {
             uint32_t l = readRawAF(vecbydata, interval);
+            if(pF == nullptr) // not an AF packet, or the end of the file
+                return;
             if(l!=len) {
                 qDebug("why not");
             }
@@ -246,21 +267,21 @@ CPacketSourceFile::readRawAF(vector<_BYTE>& vecbydata, int& interval)
 
     interval = 400;
 
-    size_t n = fread(sync, 2, 1, (FILE *) pF);
-    n = fread(&bytes, 4, 1, (FILE *) pF);
-    fseek((FILE*)pF, -6, SEEK_CUR);
-
-    if (sync[0] != 'A' || sync[1] != 'F')
+    if (fread(sync, 2, 1, (FILE *) pF) != 1 || fread(&bytes, 4, 1, (FILE *) pF) != 1
+            || sync[0] != 'A' || sync[1] != 'F')
     {
         // throw?
         fclose((FILE *) pF);
         pF = 0;
         return 0;
     }
-    // get the length
-    size_t iAFPacketLen = iAFHeaderLen + ntohl(bytes) + iAFCRCLen;
+    fseek((FILE*)pF, -6, SEEK_CUR);
 
-    if (iAFPacketLen > iMaxPacketSize)
+    // get the length
+    const uint32_t iPayloadLen = ntohl(bytes);
+    size_t iAFPacketLen = iAFHeaderLen + iPayloadLen + iAFCRCLen;
+
+    if (iPayloadLen > iMaxPacketSize || iAFPacketLen > iMaxPacketSize)
     {
         // throw?
         fclose((FILE *) pF);
@@ -271,7 +292,14 @@ CPacketSourceFile::readRawAF(vector<_BYTE>& vecbydata, int& interval)
     // initialise the output vector
     vecbydata.resize(iAFPacketLen);
 
-    n = fread(&vecbydata[0], 1, iAFPacketLen, (FILE *)pF);
+    size_t n = fread(&vecbydata[0], 1, iAFPacketLen, (FILE *)pF);
+    if (n != iAFPacketLen) // the file ends inside a packet
+    {
+        vecbydata.resize(0);
+        fclose((FILE *) pF);
+        pF = 0;
+        return 0;
+    }
 
     last_packet_time += interval;
 
@@ -286,8 +314,7 @@ CPacketSourceFile::readRawPFT(vector<_BYTE>& vecbydata, int& interval)
 
     interval = 400;
 
-    size_t n = fread(sync, 2, 1, (FILE *) pF);
-    if (sync[0] != 'P' || sync[1] != 'F')
+    if (fread(sync, 2, 1, (FILE *) pF) != 1 || sync[0] != 'P' || sync[1] != 'F')
     {
         // throw?
         fclose((FILE *) pF);
@@ -301,7 +328,8 @@ CPacketSourceFile::readRawPFT(vector<_BYTE>& vecbydata, int& interval)
     while(true)
     {
         char c;
-        n = fread(&c, 1, 1, (FILE *) pF);
+        if(fread(&c, 1, 1, (FILE *) pF) != 1)
+            break; // end of file: this was the last fragment
         if(prev == 'P' && c == 'F')
         {
             fseek((FILE*)pF, -2, SEEK_CUR);
@@ -311,8 +339,6 @@ CPacketSourceFile::readRawPFT(vector<_BYTE>& vecbydata, int& interval)
         prev = c;
         vecbydata.push_back(c);
     }
-
-    (void)n;
 }
 
 void

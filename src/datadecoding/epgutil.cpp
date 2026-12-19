@@ -62,6 +62,18 @@ mkdirs (const string & path)
       }
 }
 
+void
+mkdirsForFile (const string & path)
+{
+    string s = path;
+#if defined(_WIN32) || defined(_WIN64)
+    for (size_t i = 0; i < s.size (); i++)
+	if (s[i] == '\\')
+	    s[i] = '/';
+#endif
+    mkdirs (s);
+}
+
 // this is the old dream one
 string
 epgFilename (const CDateAndTime & date, uint32_t sid, int type, bool advanced)

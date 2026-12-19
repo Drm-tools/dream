@@ -15,8 +15,17 @@
 
 export QT_SELECT := qt5
 # Use 'export QT_SELECT := qt6' for Qt6
+# QT_SELECT only works through qtchooser. On releases where /usr/bin/qmake is the Qt 6 one
+# (Debian trixie and later with qmake6 installed) the build would use Qt 6, which this program
+# does not support yet: put the Qt 5 tools first in the path.
+export PATH := /usr/lib/qt5/bin:$(PATH)
 %:
 	dh $@
+
+# AAC / HE-AAC / xHE-AAC decoding and transmit use the fdk-aac in libs/fdk-aac
+# (built with cmake, linked statically)
+override_dh_auto_configure:
+	dh_auto_configure -- CONFIG+=vendored-fdk
 
 
 # dh_make generated override targets

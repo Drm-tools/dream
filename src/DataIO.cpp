@@ -29,6 +29,8 @@
 #include "DataIO.h"
 #include <iomanip>
 #include <ctime>
+#include <iostream>
+#include "datadecoding/epgutil.h"
 
 /* Implementation *************************************************************/
 /******************************************************************************\
@@ -52,6 +54,11 @@ void CReadData::ProcessDataInternal(CParameter& Parameters)
 
     /* Update level meter */
     SignalLevelMeter.Update((*pvecOutputData));
+    for (int i = 0; i + 1 < iOutputBlockSize; i += 2)
+    {
+        SignalLevelMeterL.Update(_REAL((*pvecOutputData)[i]));
+        SignalLevelMeterR.Update(_REAL((*pvecOutputData)[i + 1]));
+    }
 }
 
 void CReadData::InitInternal(CParameter& Parameters)
@@ -70,12 +77,14 @@ void CReadData::InitInternal(CParameter& Parameters)
 
     /* Init level meter */
     SignalLevelMeter.Init(0);
+    SignalLevelMeterL.Init(0);
+    SignalLevelMeterR.Init(0);
 }
 
 /* Receiver ----------------------------------------------------------------- */
 CWriteData::CWriteData() :
     pSound(nullptr), /* Sound interface */
-    bMuteAudio(false), bDoWriteWaveFile(false),
+    bMuteAudio(false), rAudioGain(1.0), iAudioGainDb(0), bDoWriteWaveFile(false),
     bSoundBlocking(false), bNewSoundBlocking(false),
     eOutChanSel(CS_BOTH_BOTH), rMixNormConst(MIX_OUT_CHAN_NORM_CONST),
     iAudSampleRate(0), iNumSmpls4AudioSprectrum(0), iNumBlocksAvAudioSpec(0),
@@ -148,6 +157,17 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
                 Real2Sample((rLeftChan + rRightChan) * rMixNormConst);
         }
         break;
+    }
+
+    if (iAudioGainDb != 0)
+    {
+        for (i = 0; i < iInputBlockSize; i++)
+        {
+            _REAL r = _REAL(vecsTmpAudData[i]) * rAudioGain;
+            if (r > 32767.0) r = 32767.0;
+            if (r < -32768.0) r = -32768.0;
+            vecsTmpAudData[i] = _SAMPLE(r);
+        }
     }
 
     if (bMuteAudio)
@@ -494,8 +514,12 @@ void CWriteIQFile::OpenFile(CParameter& Parameters)
     filename << "-" << setw(2) << setfill('0')<< gmtCur->tm_sec << "_";
     filename << setw(8) << setfill('0') << (iFrequency*1000) << ".iq" << (Parameters.GetSigSampleRate()/1000);
 
+    mkdirsForFile(filename.str()); /* the data directory may not exist yet */
     pFile = fopen(filename.str().c_str(), "wb");
-
+    if (pFile == nullptr)
+        cerr << "I/Q recording: can not write " << filename.str() << endl;
+    else
+        cerr << "I/Q recording to " << filename.str() << endl;
 }
 
 void CWriteIQFile::StopRecording()
@@ -615,6 +639,11 @@ void CWriteIQFile::ProcessDataInternal(CParameter& Parameters)
     if (!pFile)
     {
         OpenFile(Parameters);
+        if (!pFile)
+        {
+            bIsRecording = false;
+            return;
+        }
     }
 
     /* Band-pass filter and mixer ------------------------------------------- */
