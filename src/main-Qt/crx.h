@@ -95,6 +95,8 @@ public slots:
     virtual void SetFrequencySyncAcquisitionFilter(bool);
     virtual void SetConsiderInterferer(bool);
     virtual void MuteAudio(bool);
+    int GetAudioGain();
+    void SetAudioGain(int);
     virtual void SetReverberationEffect(bool);
     virtual void SetReceiverMode(ERecMode);
     virtual void SetAMDemodulationType(EDemodType);
@@ -103,6 +105,7 @@ public slots:
     virtual void SetAMNoiseReductionType(ENoiRedType);
     virtual void SetAMNoiseReductionLevel(int);
     virtual void SetFrequency(int) override;
+    virtual void GetTunedFrequency(int& freq);
     virtual void SetAMDemodAcq(_REAL);
     virtual void EnableAMPLL(bool);
     virtual void EnableAutoFrequenctAcquisition(bool);

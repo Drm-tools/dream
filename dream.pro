@@ -88,6 +88,7 @@ contains(QT,gui) {
         src/GUI-QT/StationsDlg.h \
         src/GUI-QT/OpusCodecParams.h \
         src/GUI-QT/AACCodecParams.h \
+        src/GUI-QT/MDITxDlg.h \
         src/GUI-QT/TransmDlg.h
     SOURCES += \
         src/GUI-QT/AnalogDemDlg.cpp \
@@ -110,6 +111,7 @@ contains(QT,gui) {
         src/GUI-QT/StationsDlg.cpp \
         src/GUI-QT/OpusCodecParams.cpp \
         src/GUI-QT/AACCodecParams.cpp \
+        src/GUI-QT/MDITxDlg.cpp \
         src/GUI-QT/TransmDlg.cpp \
         src/GUI-QT/main.cpp
 }
@@ -173,8 +175,21 @@ unix {
     documentation.files = linux/dream.1
     INSTALLS += documentation
     INSTALLS += target
-    CONFIG += link_pkgconfig fdk-aac
-    PKGCONFIG += fdk-aac
+    CONFIG += link_pkgconfig
+    vendored-fdk {
+        include(libs/fdk-aac.pri)
+        CONFIG += fdk-aac fdk-xhe-aac
+    } else {
+        # optional: without it FAAD2 decodes AAC (see the message below)
+        packagesExist(fdk-aac) {
+            CONFIG += fdk-aac
+            PKGCONFIG += fdk-aac
+            packagesExist(fdk-xhe-aac) {
+                CONFIG += fdk-xhe-aac
+                PKGCONFIG += fdk-xhe-aac
+            }
+        }
+    }
     LIBS += -lfftw3 -lz
     SOURCES += src/linux/Pacer.cpp
     DEFINES += HAVE_DLFCN_H \
@@ -247,7 +262,14 @@ packagesExist(SoapySDR) | exists(include/SoapySDR) {
        CONFIG += soapysdr
 }
 win32 {
-  CONFIG += fdk-aac
+  vendored-fdk {
+    include(libs/fdk-aac.pri)
+    CONFIG += fdk-aac fdk-xhe-aac
+  } else {
+    exists($$PWD/include/fdk-aac/aacdecoder_lib.h) {
+      CONFIG += fdk-aac
+    }
+  }
   LIBS += -lwpcap -lpacket -lmincore -lzlib -lfftw3 -lsetupapi -ldl
   DEFINES += _USE_MATH_DEFINES HAVE_SETUPAPI HAVE_LIBZ _CRT_SECURE_NO_WARNINGS HAVE_LIBZ HAVE_LIBPCAP HAVE_STDINT_H
   SOURCES += src/windows/Pacer.cpp src/windows/platform_util.cpp
@@ -284,12 +306,20 @@ win32 {
     CONFIG += opus
   }
 }
+fdk-xhe-aac {
+     DEFINES += HAVE_LIBFDK_XHE_AAC
+     message("with fdk-xhe-aac (xHE-AAC encoder)")
+}
 fdk-aac {
      DEFINES += HAVE_LIBFDK_AAC HAVE_USAC
      LIBS += -lfdk-aac
-     HEADERS += src/sourcedecoders/fdk_aac_codec.h
-     SOURCES += src/sourcedecoders/fdk_aac_codec.cpp
+     HEADERS += src/sourcedecoders/fdk_aac_codec.h src/sourcedecoders/fdk_aac_enc_codec.h
+     SOURCES += src/sourcedecoders/fdk_aac_codec.cpp src/sourcedecoders/fdk_aac_enc_codec.cpp
      message("with fdk-aac")
+} else {
+     message("WITHOUT fdk-aac: no xHE-AAC and no AAC transmission. AAC is received with FAAD2, if its")
+     message("DRM library (libfaad_drm, FAAD2 2.11.4 or older) is installed when Dream runs.")
+     message("For all codecs: git submodule update --init, then qmake CONFIG+=vendored-fdk")
 }
 opus {
     DEFINES += HAVE_LIBOPUS USE_OPUS_LIBRARY
@@ -462,6 +492,7 @@ HEADERS += \
     src/MDI/MDIDefinitions.h \
     src/MDI/MDIInBuffer.h \
     src/MDI/MDIRSCI.h \
+    src/MDI/MDISource.h \
     src/MDI/MDITagItemDecoders.h \
     src/MDI/MDITagItems.h \
     src/MDI/PacketInOut.h \
@@ -502,6 +533,7 @@ HEADERS += \
     src/sound/selectioninterface.h \
     src/sound/soundinterface.h \
     src/sound/soundnull.h \
+    src/sound/soundstdio.h \
     src/sourcedecoders/aac_codec.h \
     src/sourcedecoders/AudioCodec.h \
     src/sourcedecoders/AudioSourceDecoder.h \
@@ -540,6 +572,8 @@ HEADERS += \
     src/MSC/audiosuperframe.h \
     src/MSC/aacsuperframe.h \
     src/MSC/xheaacsuperframe.h \
+    src/MSC/xheaacsuperframeenc.h \
+    src/sourcedecoders/xhe_aac_codec.h \
     src/MSC/frameborderdescription.h \
     src/resample/speexresampler.h \
     src/resample/cspectrumresample.h \
@@ -589,6 +623,7 @@ SOURCES += \
     src/MDI/MDIDecode.cpp \
     src/MDI/MDIInBuffer.cpp \
     src/MDI/MDIRSCI.cpp \
+    src/MDI/MDISource.cpp \
     src/MDI/MDITagItemDecoders.cpp \
     src/MDI/MDITagItems.cpp \
     src/MDI/PacketSinkFile.cpp \
@@ -652,11 +687,14 @@ SOURCES += \
     src/util/Utilities.cpp \
     src/Version.cpp \
     src/sound/soundnull.cpp \
+    src/sound/soundstdio.cpp \
     src/DrmTransceiver.cpp \
     src/MSC/logicalframe.cpp \
     src/MSC/audiosuperframe.cpp \
     src/MSC/aacsuperframe.cpp \
     src/MSC/xheaacsuperframe.cpp \
+    src/MSC/xheaacsuperframeenc.cpp \
+    src/sourcedecoders/xhe_aac_codec.cpp \
     src/MSC/frameborderdescription.cpp \
     src/resample/speexresampler.cpp \
     src/resample/cspectrumresample.cpp \

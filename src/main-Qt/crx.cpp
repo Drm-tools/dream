@@ -5,6 +5,7 @@
 #endif
 
 #include "../DrmReceiver.h"
+#include "../util/Settings.h"
 
 CRx::CRx(CDRMReceiver& nRx, CTRx *trx): CTRx(trx), rx(nRx), eRunState(STOPPED)
 {
@@ -27,6 +28,8 @@ CRx::run()
             rx.SetFrequency(iFreqkHz);
 
 #ifdef USE_CONSOLEIO
+        if (rx.GetSettings() != nullptr)
+            CConsoleIO::SetStatusFile(rx.GetSettings()->Get("command", "statusfile", string()));
         CConsoleIO::Enter(&rx);
 #endif
         // emit any initial state needed by UI and not otherwise set
@@ -445,6 +448,16 @@ void CRx::MuteAudio(bool b)
     rx.GetWriteData()->MuteAudio(b);
 }
 
+int CRx::GetAudioGain()
+{
+    return rx.GetWriteData()->GetAudioGainDb();
+}
+
+void CRx::SetAudioGain(int iDb)
+{
+    rx.GetWriteData()->SetAudioGainDb(iDb);
+}
+
 void CRx::SetReverberationEffect(bool b)
 {
     return rx.GetAudSorceDec()->SetReverbEffect(b);
@@ -481,9 +494,14 @@ void CRx::SetAMNoiseReductionLevel(int n)
     rx.GetAMDemod()->SetNoiRedLevel(n);
 }
 
+void CRx::GetTunedFrequency(int& freq)
+{
+    rx.GetTunedFrequency(freq, rx.GetReceiverMode() == RM_DRM);
+}
+
 void CRx::SetFrequency(int n)
 {
-    rx.SetFrequency(n);
+    rx.SetFrequency(n, rx.GetReceiverMode() == RM_DRM);
 }
 
 void CRx::SetAMDemodAcq(_REAL r)

@@ -47,6 +47,8 @@ public:
 	void ResetPacketSink(void);
 	bool SetOrigin(const std::string& str);
 	bool GetOrigin(std::string& str) { (void)str; return false; }
+	/* True if the origin names a file that can be opened, whatever is in it */
+	static bool FileExists(const std::string& origin);
 	void poll();
 
 private:
