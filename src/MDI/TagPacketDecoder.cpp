@@ -43,43 +43,45 @@
 
 #include "TagPacketDecoder.h"
 #include "TagItemDecoder.h"
-#include "../util/CRC.h"
 #include <iostream>
+
+/* Bytes of an AF packet around the payload: header (10) and CRC (2) */
+static const int iAFOverhead = 12;
 
 CTagPacketDecoder::CTagPacketDecoder() : vecpTagItemDecoders(0),iSeqNumber(0xffff)
 {
 }
 
-// This should be in its own class
+// A UDP packet can carry more than one AF packet
 CTagPacketDecoder::Error
 CTagPacketDecoder::DecodeAFPacket(CVectorEx<_BINARY>& vecbiAFPkt)
 {
-	int i;
+	int iLenAFPkt = 0;
+	Error err = DecodeOneAFPacket(vecbiAFPkt, iLenAFPkt);
+	int iPos = iLenAFPkt * SIZEOF__BYTE;
 
-	/* CRC check ------------------------------------------------------------ */
-	CCRC CRCObject;
-	// FIXME: is this length always the correct length? In the actual packet
-	// there is also a value for the length included!!!???!???
-	int iLenAFPkt = vecbiAFPkt.Size();
-
-	/* We do the CRC check at the beginning no matter if it is used or not
-	   since we have to reset bit access for that */
-	/* Reset bit extraction access */
-	vecbiAFPkt.ResetBitAccess();
-
-	/* Check the CRC of this packet */
-	CRCObject.Reset(16);
-
-	/* "- 2": 16 bits for CRC at the end */
-	for (i = 0; i < iLenAFPkt / SIZEOF__BYTE - 2; i++)
+	while (err == E_OK && vecbiAFPkt.Size() - iPos >= iAFOverhead * SIZEOF__BYTE)
 	{
-		CRCObject.AddByte((_BYTE) vecbiAFPkt.Separate(SIZEOF__BYTE));
+		CVectorEx<_BINARY> vecbiNext;
+		vecbiNext.Init(vecbiAFPkt.Size() - iPos);
+		for (int i = 0; i < vecbiNext.Size(); i++)
+			vecbiNext[i] = vecbiAFPkt[iPos + i];
+
+		/* Anything else after a good packet is padding */
+		if (vecbiNext.Separate(16) != 0x4146 /* "AF" */)
+			break;
+
+		err = DecodeOneAFPacket(vecbiNext, iLenAFPkt);
+		iPos += iLenAFPkt * SIZEOF__BYTE;
 	}
+	return err;
+}
 
-	int iCRC = vecbiAFPkt.Separate(16);
-
-	const bool bCRCOk = CRCObject.CheckCRC(iCRC);
-    (void)bCRCOk;
+// This should be in its own class
+CTagPacketDecoder::Error
+CTagPacketDecoder::DecodeOneAFPacket(CVectorEx<_BINARY>& vecbiAFPkt, int& iLenAFPkt)
+{
+	int i;
 
 	/* Actual packet decoding ----------------------------------------------- */
 	vecbiAFPkt.ResetBitAccess();
@@ -98,7 +100,17 @@ CTagPacketDecoder::DecodeAFPacket(CVectorEx<_BINARY>& vecbiAFPkt)
 	}
 
 	/* LEN: length of the payload, in bytes (4 bytes long -> 32 bits) */
-	const int iPayLLen = (int) vecbiAFPkt.Separate(32);
+	const uint32_t iLenField = vecbiAFPkt.Separate(32);
+	const int iLenAvail = vecbiAFPkt.Size() / SIZEOF__BYTE - iAFOverhead;
+
+	/* The packet can be cut short, never go past what we have */
+	if (iLenAvail < 0 || iLenField > (uint32_t) iLenAvail)
+	{
+		cerr << "AF packet too short: expected " << iLenField << " bytes got " << iLenAvail << endl;
+		return E_LENGTH;
+	}
+	const int iPayLLen = (int) iLenField;
+	iLenAFPkt = iPayLLen + iAFOverhead;
 
 	/* SEQ: sequence number. Each AF Packet shall increment the sequence number
 	   by one for each packet sent, regardless of content. There shall be no
@@ -123,9 +135,7 @@ CTagPacketDecoder::DecodeAFPacket(CVectorEx<_BINARY>& vecbiAFPkt)
 	   0000_[16]) or 1 if the CRC field contains a valid CRC (1 bit long) */
 	if (vecbiAFPkt.Separate(1)==1)
 	{
-		/* Use CRC check which was already done */
-//		if (!bCRCOk)
-//			return E_CRC;
+		/* TODO: the CRC is not checked */
 	}
 
 	/* MAJ: major revision of the AF protocol in use (3 bits long) */
@@ -151,18 +161,7 @@ CTagPacketDecoder::DecodeAFPacket(CVectorEx<_BINARY>& vecbiAFPkt)
 	/* Payload -------------------------------------------------------------- */
 	DecodeTagPackets(vecbiAFPkt, iPayLLen);
 
- 	int iCRC2 = vecbiAFPkt.Separate(16);
-
-	vecbiAFPkt.erase(vecbiAFPkt.begin(), vecbiAFPkt.begin()+iPayLLen*8 + 80 + 16);
-
-	if (vecbiAFPkt.size()==0)
-	{
-		return E_OK;
-	}
-	else
-	{
-		return DecodeAFPacket(vecbiAFPkt);
-	}
+	return E_OK;
 }
 
 	// Decode all the tags in the tag packet. To do things before or after the decoding,
@@ -174,11 +173,11 @@ void CTagPacketDecoder::DecodeTagPackets(CVectorEx<_BINARY>& vecbiPkt, const int
 
 	/* Each tag must have at least a header with 8 bytes -> "- 8" */
 	while (iCurConsBytes < iPayloadLen - 8)
-		iCurConsBytes += DecodeTag(vecbiPkt);
+		iCurConsBytes += DecodeTag(vecbiPkt, iPayloadLen - iCurConsBytes);
 }
 
 	// Go through all the tag item decoders to find one that matches the current tag name.
-int CTagPacketDecoder::DecodeTag(CVector<_BINARY>& vecbiTag)
+int CTagPacketDecoder::DecodeTag(CVector<_BINARY>& vecbiTag, int iMaxBytes)
 {
 	int i;
 
@@ -187,7 +186,14 @@ int CTagPacketDecoder::DecodeTag(CVector<_BINARY>& vecbiTag)
 	for (i = 0; i < 4; i++)
 		strTagName += (_BYTE) vecbiTag.Separate(SIZEOF__BYTE);
 	/* Get tag data length (4 bytes = 32 bits) */
-	const int iLenDataBits = vecbiTag.Separate(32);
+	const uint32_t iLenField = vecbiTag.Separate(32);
+	/* A tag can not be longer than its packet, ignore the rest of the packet */
+	if (iLenField > (uint32_t) (iMaxBytes - 8) * SIZEOF__BYTE)
+	{
+		cerr << "tag " << strTagName << " longer than its packet" << endl;
+		return iMaxBytes;
+	}
+	const int iLenDataBits = (int) iLenField;
 	/* Check the tag name against each tag decoder in the vector of tag decoders */
 	bool bTagWasDec = false;
 	for (i=0; i<vecpTagItemDecoders.Size(); i++)

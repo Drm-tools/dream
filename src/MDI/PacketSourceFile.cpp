@@ -61,7 +61,7 @@ const size_t iAFHeaderLen = 10;
 const size_t iAFCRCLen = 2;
 
 CPacketSourceFile::CPacketSourceFile():pPacketSink(nullptr),
-    last_packet_time(0),pacer(nullptr),
+    last_packet_time(0),vecIPData(),ip_source(0),ip_id(-1),pacer(nullptr),
     pF(nullptr), wanted_dest_port(-1), eFileType(pcap)
 {
     pacer = new CPacer(400000000ULL);
@@ -345,10 +345,11 @@ void
 CPacketSourceFile::readPcap(vector<_BYTE>& vecbydata, int& interval)
 {
     int link_len = 0;
-    const _BYTE* pkt_data = nullptr;
     timeval packet_time = { 0, 0 };
     while(true)
     {
+        const _BYTE* pkt_data = nullptr;
+        size_t caplen = 0;
 #ifdef HAVE_LIBPCAP
         struct pcap_pkthdr *header;
         int res;
@@ -362,6 +363,7 @@ CPacketSourceFile::readPcap(vector<_BYTE>& vecbydata, int& interval)
         }
         int lt = pcap_datalink((pcap_t*)pF);
         pkt_data = (_BYTE*)data;
+        caplen = header->caplen;
         /* 14 bytes ethernet header */
         if(lt==DLT_EN10MB)
         {
@@ -387,20 +389,43 @@ CPacketSourceFile::readPcap(vector<_BYTE>& vecbydata, int& interval)
             return;
 
         /* 4n bytes IP header, 8 bytes UDP header */
-        uint8_t proto = pkt_data[link_len+9];
-        if(proto == 0x11) // UDP
+        const size_t iUDPHeaderLen = 8;
+        if(caplen < size_t(link_len) + 20)
+            continue;
+        const _BYTE* ip = pkt_data + link_len;
+        const size_t ip_hdr_len = 4*(ip[0] & 0x0f);
+        const size_t ip_packet_len = (size_t(ip[2]) << 8) | ip[3];
+        if(ip[9] != 0x11 || ip_hdr_len < 20 || ip_packet_len < ip_hdr_len || ip_packet_len > caplen - link_len)
+            continue; // not UDP, or not completely captured
+
+        /* A datagram bigger than the network allows arrives in fragments */
+        const int id = (int(ip[4]) << 8) | ip[5];
+        const uint32_t source = (uint32_t(ip[12]) << 24) | (uint32_t(ip[13]) << 16) | (uint32_t(ip[14]) << 8) | ip[15];
+        const bool more_fragments = (ip[6] & 0x20) != 0;
+        const size_t offset = 8*(((size_t(ip[6]) & 0x1f) << 8) | ip[7]);
+        if(offset == 0)
         {
-            int udp_ip_hdr_len = 4*(pkt_data[link_len] & 0x0f) + 8;
-            int ip_packet_len = ntohs(*(uint16_t*)&pkt_data[link_len+2]);
-            int dest_port = ntohs(*(uint16_t*)&pkt_data[link_len+udp_ip_hdr_len-6]);
-            if((wanted_dest_port==-1) || (dest_port == wanted_dest_port)) // wanted port
-            {
-                int data_len = ip_packet_len - udp_ip_hdr_len;
-                vecbydata.resize (data_len);
-                for(int i=0; i<data_len; i++)
-                    vecbydata[i] = pkt_data[link_len+udp_ip_hdr_len+i];
-                break;
-            }
+            vecIPData.clear();
+            ip_id = id;
+            ip_source = source;
+        }
+        else if(id != ip_id || source != ip_source || offset != vecIPData.size())
+        {
+            ip_id = -1; // a fragment is missing
+            continue;
+        }
+        vecIPData.insert(vecIPData.end(), ip + ip_hdr_len, ip + ip_packet_len);
+        if(more_fragments)
+            continue;
+        ip_id = -1;
+
+        if(vecIPData.size() < iUDPHeaderLen)
+            continue;
+        const int dest_port = (int(vecIPData[2]) << 8) | vecIPData[3];
+        if((wanted_dest_port==-1) || (dest_port == wanted_dest_port)) // wanted port
+        {
+            vecbydata.assign(vecIPData.begin() + iUDPHeaderLen, vecIPData.end());
+            break;
         }
     }
     if(last_packet_time == 0)
