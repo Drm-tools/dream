@@ -125,7 +125,7 @@ jobs:
         copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
         Remove-Item release/*.cpp, release/*.obj, release/*.h -ErrorAction SilentlyContinue
 
-    - name: Check that both programs have fdk-aac
+    - name: Check that both programs have fdk-aac and SDR TX
       shell: pwsh
       run: |
         foreach ($exe in 'release/dream.exe', 'release/cdream.exe') {
@@ -133,6 +133,7 @@ jobs:
           foreach ($s in 'AAC Decoder Lib', 'AAC Encoder') {
             if (!$text.Contains($s)) { throw "$exe is built without fdk-aac: no '$s'" }
           }
+          if (!$text.Contains('--sdr-tx')) { throw "$exe is built without SDR TX" }
         }
 
     - name: Check that the broadcast website viewer is complete
@@ -144,11 +145,31 @@ jobs:
           if (!(Test-Path "release/$f")) { throw "release/$f is missing" }
         }
 
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+
+    - name: Bundle and load the Windows SoapySDR drivers
+      shell: pwsh
+      run: |
+        python windows/bundle_sdr.py
+        if ($LASTEXITCODE -ne 0) { throw 'SDR packaging failed' }
+        # Keep build tools and system SoapySDR installations out of the test.
+        Remove-Item Env:SOAPY_SDR_ROOT, Env:SOAPY_SDR_PLUGIN_PATH -ErrorAction SilentlyContinue
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+        $info = & .\bundle\bin\SoapySDRUtil.exe --info
+        if ($LASTEXITCODE -ne 0) { throw 'SoapySDRUtil failed' }
+        $info
+        $factories = $info -match '^Available factories'
+        foreach ($driver in 'hackrf', 'lime', 'plutosdr', 'uhd') {
+          if (!($factories -match "\b$driver\b")) { throw "Missing SoapySDR driver $driver" }
+        }
+
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
         name: dream-windows
-        path: release/*
+        path: bundle/*
 
     - name: Attach to the draft release
       if: ${{ github.ref_type == 'tag' }}
@@ -157,7 +178,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         $name = "dream-$Env:GITHUB_REF_NAME-windows-x64"
-        Rename-Item release $name
+        Rename-Item bundle $name
         Compress-Archive -Path $name -DestinationPath "$name.zip"
         # the Linux workflow makes the draft
         foreach ($i in 1..30) {

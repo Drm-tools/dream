@@ -11,7 +11,13 @@ qmake. On Debian these are `libsoapysdr-dev` and `libsoxr-dev`. Look for
 `with SoapySDR TX and libsoxr` in the qmake output. Use `CONFIG+=no-sdr-tx`
 to build without this output. SoapySDR receiver support remains available.
 
-Install the SoapySDR module for the radio separately. Use `SoapySDRUtil --find`
+The Windows x64 ZIP includes HackRF, LimeSDR, PlutoSDR and USRP modules.
+Extract the whole ZIP and run `bin\dream.exe` or `bin\cdream.exe`. Keep
+`bin`, `lib` and `share` together. See `README.txt` for USB driver and UHD
+image requirements. Run `.\bin\SoapySDRUtil.exe --info` to check loaded modules.
+
+For other builds, install the SoapySDR module for the radio separately.
+Use `SoapySDRUtil --find`
 to identify it and `SoapySDRUtil --probe="driver=…,serial=…"` to check TX
 channels, rates, tuning ranges, gain names and antenna ports. Discovery can
 also list receive-only devices. Dream requires a TX channel supporting
