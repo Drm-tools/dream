@@ -159,10 +159,11 @@ CSoundFactoryIn::CSoundFactoryIn():CSoundFactory<CSoundInInterface>()
     drivers.push_back(new COpenSLESIn());
 #endif
 
+    // Resolve explicit stdin before probing unrelated SDR receivers.
+    drivers.push_back(new CSoundInStdin());
 #ifdef USE_SOAPYSDR
     drivers.push_back(new CSoapySDRIn());
 #endif
-    drivers.push_back(new CSoundInStdin());
     drivers.push_back(new CAudioFileIn());
     // drivers.push_back(new CSoundInNull());
 }

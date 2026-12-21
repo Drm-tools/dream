@@ -50,6 +50,15 @@ void CTransmitData::ProcessDataInternal(CParameter& Parameters)
     /* Apply bandpass filter */
     BPFilter.Process(*pvecInputData);
 
+    EOutFormat format = eOutputFormat;
+    bool hilbert = bHighQualityIQ;
+#ifdef HAVE_SDR_TX
+    if (!sdrConfig.device.empty()) {
+        // Already complex OFDM. Reconstructing Q from real audio loses carriers.
+        format = OF_IQ_POS;
+        hilbert = false;
+    }
+#endif
     /* Convert vector type. Fill vector with symbols (collect them) */
     const int iNs2 = iInputBlockSize * 2;
     for (i = 0; i < iNs2; i += 2)
@@ -57,7 +66,7 @@ void CTransmitData::ProcessDataInternal(CParameter& Parameters)
         const int iCurIndex = iBlockCnt * iNs2 + i;
         _COMPLEX cInputData = (*pvecInputData)[i / 2];
 
-        if (bHighQualityIQ && eOutputFormat != OF_REAL_VAL)
+        if (hilbert && format != OF_REAL_VAL)
             HilbertFilt(cInputData);
 
         /* Imaginary, real */
@@ -72,7 +81,7 @@ void CTransmitData::ProcessDataInternal(CParameter& Parameters)
         const _SAMPLE sCurOutPhase = /* 2^15 / pi / 2 -> approx. 5000 */
             Real2Sample(Angle(cInputData) * 5000.0);
 
-        switch (eOutputFormat)
+        switch (format)
         {
         case OF_REAL_VAL:
             /* Use real valued signal as output for both sound card channels */
@@ -183,6 +192,16 @@ void CTransmitData::WriteOut()
 
 void CTransmitData::SendBlock(CVector<short>& vecsOut)
 {
+#ifdef HAVE_SDR_TX
+    if (!sdrConfig.device.empty()) {
+        try {
+            sdr.write(&vecsOut[0], vecsOut.Size() / 2);
+        } catch (const std::exception& e) {
+            throw CGenErr(string("SoapySDR TX: ") + e.what());
+        }
+        return;
+    }
+#endif
     /* Write data to sound card. Must be a blocking function */
 #ifdef QT_MULTIMEDIA_LIB
     bool bBad = true;
@@ -254,9 +273,19 @@ void CTransmitData::InitInternal(CParameter& Parameters)
 
     if (bUseSoundcard)
     {
-        /* Init sound interface */
-        if(pSound!=nullptr) pSound->Init(iSampleRate, iBigBlockSize, true);
-        if(pPaceIn!=nullptr) pPaceIn->Init(iSampleRate, iBigBlockSize, true);
+#ifdef HAVE_SDR_TX
+        if (!sdrConfig.device.empty()) {
+            try {
+                sdr.open(sdrConfig, iSampleRate, rDefCarOffset);
+            } catch (const std::exception& e) {
+                throw CGenErr(string("SoapySDR TX: ") + e.what());
+            }
+        } else
+#endif
+        {
+            if (pSound) pSound->Init(iSampleRate, iBigBlockSize, true);
+            if (pPaceIn) pPaceIn->Init(iSampleRate, iBigBlockSize, true);
+        }
     }
     else
     {
@@ -299,10 +328,36 @@ void CTransmitData::InitInternal(CParameter& Parameters)
 
     /* Apply amplification factor, 4.0 = +12dB
        (the maximum without clipping, obtained through output tests) */
-    rNormFactor *= bAmplified ? 4.0 : 1.0;
+#ifdef HAVE_SDR_TX
+    if (sdrConfig.device.empty())
+#endif
+        rNormFactor *= bAmplified ? 4.0 : 1.0;
 
     /* Define block-size for input */
     iInputBlockSize = iSymbolBlockSize;
+}
+
+#ifdef HAVE_SDR_TX
+void CTransmitData::DrainSDR()
+{
+    try {
+        sdr.close(true);
+    } catch (const std::exception& e) {
+        throw CGenErr(string("SoapySDR TX: ") + e.what());
+    }
+}
+#endif
+
+void CTransmitData::Stop()
+{
+#ifdef HAVE_SDR_TX
+    if (!sdrConfig.device.empty()) {
+        sdr.close();
+        return;
+    }
+#endif
+    if (pSound)
+        pSound->Close();
 }
 
 CTransmitData::~CTransmitData()

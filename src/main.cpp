@@ -129,11 +129,16 @@ int main(int argc, char **argv) {
         } while (eRunState == RESTART);
 
         /* Closing the sound interfaces */
+#ifdef HAVE_SDR_TX
+        DRMTransmitter.GetTransData()->DrainSDR();
+#endif
         DRMTransmitter.Close();
-      } catch (CGenErr GenErr) {
-        perror(GenErr.strError.c_str());
-      } catch (string strError) {
-        perror(strError.c_str());
+      } catch (const CGenErr& e) {
+        cerr << e.strError << endl;
+        return 1;
+      } catch (const string& e) {
+        cerr << e << endl;
+        return 1;
       }
     } else {
       string usage(Settings.UsageArguments());

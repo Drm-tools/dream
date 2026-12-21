@@ -57,6 +57,7 @@
 
 /* Classes ********************************************************************/
 class CTx;
+class SoapyTxButton;
 
 class TransmDialog : public CWindow, public Ui_TransmDlgBase
 {
@@ -73,6 +74,9 @@ protected:
 	void TabWidgetEnableTabs(QTabWidget* tabWidget, bool enable);
 
     CTx&                tx; /* Working thread object */
+#ifdef HAVE_SDR_TX
+    SoapyTxButton* sdrButton = nullptr;
+#endif
 	CAboutDlg			AboutDlg;
 	QTimer				Timer;
 	QTimer				TimerStop;

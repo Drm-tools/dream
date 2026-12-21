@@ -1,0 +1,94 @@
+# Direct SDR transmission
+
+Dream can stream the modulator's complex I/Q samples directly to a SoapySDR
+transmitter. The same output works with the ordinary transmitter and the MDI
+modulator. GNU Radio and an audio loopback device are unnecessary.
+
+## Build and device support
+
+Install the development packages for SoapySDR and libsoxr before running
+qmake. On Debian these are `libsoapysdr-dev` and `libsoxr-dev`. Look for
+`with SoapySDR TX and libsoxr` in the qmake output. Use `CONFIG+=no-sdr-tx`
+to build without this output. SoapySDR receiver support remains available.
+
+Install the SoapySDR module for the radio separately. Use `SoapySDRUtil --find`
+to identify it and `SoapySDRUtil --probe="driver=…,serial=…"` to check TX
+channels, rates, tuning ranges, gain names and antenna ports. Discovery can
+also list receive-only devices. Dream requires a TX channel supporting
+interleaved complex 16-bit integers (CS16) or floats (CF32).
+
+## Using the transmitter
+
+Starting SDR output can transmit RF. For bench tests, use a suitable dummy
+load and begin at minimum gain. Check that the selected radio and frequency
+are appropriate for your setup.
+
+1. Open the transmitter with `dream -t`, or the MDI window with
+   `dream --mdiin ADDRESS`.
+2. Click **SDR output…** and select **Use SDR output instead of the sound card**.
+   Click **Find devices** or enter the SoapySDR device arguments. Use a serial
+   number when several devices share a driver.
+3. Enter the DRM reference frequency in Hz and a sample rate the radio supports.
+   Leave optional settings blank to use their defaults. Click **OK**.
+4. Check the frequency on the SDR button and click **Start**. Stop before
+   editing the device settings. Uncheck the SDR option to restore sound output.
+
+The SDR selection lasts for this session. Opening the application again
+defaults to sound output unless the command line explicitly requests SDR TX.
+
+## Command line
+
+For unattended operation supply the driver and frequency explicitly. The
+following example uses a local MDI source. Replace the sample device arguments
+with those of the intended transmitter before use.
+
+```sh
+dream -n --mdiin 9998 --sdr-tx 'driver=hackrf,serial=SERIAL' \
+    --sdr-frequency 14300000 --sdr-rate 8000000
+```
+
+For normal audio input replace `--mdiin 9998` with `-t` and the desired
+audio input options. The console build also accepts these SDR options.
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `--sdr-tx` | SoapySDR device arguments including driver | Off |
+| `--sdr-frequency` | DRM reference frequency in Hz | Required for SDR TX |
+| `--sdr-rate` | Device sample rate in complex samples/s | 8000000 |
+| `--sdr-channel` | Zero-based TX channel | 0 |
+| `--sdr-gain` | Overall gain in dB | Device minimum |
+| `--sdr-gains` | Comma-separated stage overrides such as `VGA=4` | None |
+| `--sdr-bandwidth` | Hardware filter width in Hz | Device default |
+| `--sdr-antenna` | TX antenna port | Device default |
+| `--sdr-clock` | Clock source | Device default |
+| `--sdr-settings` | Comma-separated device settings as `key=value` | None |
+
+Dream subtracts the configured IF from the requested reference frequency.
+For example, 14,300,000 Hz with a positive 6,000 Hz IF tunes the radio to
+14,294,000 Hz. Enter the reference frequency without manually compensating.
+The hardware filter is separate from the DRM spectrum occupancy.
+
+The modulator keeps its normal signal rate. SDR TX uses positive complex I/Q
+and bypasses the sound-card Hilbert filter, channel format and amplification
+controls. A worker resamples both components together to the device's reported
+rate after any MDI clock correction. The radio paces writes. One additional
+DRM frame can wait while the worker streams the current frame.
+
+The SDR button and console report underruns when the driver provides them.
+If the radio stalls or the active stream runs out of input for one second,
+Dream stops the stream. Check the input, supported sample rate, host load
+and USB throughput. A failed SDR setup does not fall back to audio output.
+
+## Hardware-free test
+
+From the repository root on Linux, run the same mock driver test as CI.
+
+```sh
+g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
+    -lSoapySDR -lsoxr -o /tmp/test-soapytx
+/tmp/test-soapytx
+```
+
+The test exercises both stream formats, IF compensation, device controls,
+packet sizing, short writes, timeouts, underruns, continuity across frames,
+invalid settings and cleanup. It does not measure RF quality.

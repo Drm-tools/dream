@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// No hardware required. Register only a synthetic TX device for this driver key.
+#include "../src/sound/SoapyTx.h"
+#include <SoapySDR/Device.hpp>
+#include <SoapySDR/Formats.hpp>
+#include <SoapySDR/Registry.hpp>
+#include <SoapySDR/Errors.h>
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+using namespace SoapySDR;
+struct Results {
+    int devices = 0, streams = 0, active = 0, calls = 0;
+    double lo = 0, gain = 0, stage = 0;
+    bool clock = false, antenna = false, setting = false, bandwidth = false;
+    std::vector<float> samples;
+} result;
+
+class MockTx : public Device {
+    std::string mode;
+    double rate = 0;
+    bool reported = false;
+public:
+    explicit MockTx(const std::string& m) : mode(m) { ++result.devices; }
+    ~MockTx() override { --result.devices; }
+    std::string getDriverKey() const override { return "dreamtest"; }
+    size_t getNumChannels(int d) const override { return d == SOAPY_SDR_TX ? 2 : 0; }
+    std::vector<std::string> getStreamFormats(int, size_t) const override
+    { return {mode == "float" ? SOAPY_SDR_CF32 : SOAPY_SDR_CS16}; }
+    std::vector<std::string> listClockSources() const override { return {"external"}; }
+    void setClockSource(const std::string& value) override { result.clock = value == "external"; }
+    std::vector<std::string> listAntennas(int, size_t) const override { return {"TX1"}; }
+    void setAntenna(int, size_t, const std::string& value) override { result.antenna = value == "TX1"; }
+    void writeSetting(const std::string& k, const std::string& v) override
+    { result.setting = k == "test" && v == "true"; }
+    RangeList getBandwidthRange(int, size_t) const override { return {{20000, 500000}}; }
+    void setBandwidth(int, size_t, double value) override { result.bandwidth = value == 300000; }
+    RangeList getSampleRateRange(int, size_t) const override { return {{48000, 8000000}}; }
+    void setSampleRate(int, size_t, double value) override { rate = value; }
+    double getSampleRate(int, size_t) const override { return rate; }
+    RangeList getFrequencyRange(int, size_t) const override { return {{1000000, 50000000}}; }
+    void setFrequency(int, size_t, double value, const Kwargs&) override { result.lo = value; }
+    double getFrequency(int, size_t) const override { return result.lo; }
+    Range getGainRange(int, size_t) const override { return {-10, 30}; }
+    Range getGainRange(int, size_t, const std::string&) const override { return {0, 10}; }
+    std::vector<std::string> listGains(int, size_t) const override { return {"IF"}; }
+    void setGain(int, size_t, double value) override { result.gain = value; }
+    void setGain(int, size_t, const std::string&, double value) override { result.stage = value; }
+    Stream* setupStream(int d, const std::string&, const std::vector<size_t>& ch, const Kwargs&) override
+    {
+        assert(d == SOAPY_SDR_TX && ch.size() == 1 && ch[0] == 1);
+        ++result.streams;
+        return reinterpret_cast<Stream*>(this);
+    }
+    void closeStream(Stream*) override { --result.streams; }
+    size_t getStreamMTU(Stream*) const override { return 511; }
+    int activateStream(Stream*, int, long long, size_t) override { ++result.active; return 0; }
+    int deactivateStream(Stream*, int, long long) override { --result.active; return 0; }
+    int readStreamStatus(Stream*, size_t&, int&, long long&, long) override
+    {
+        if (reported) return SOAPY_SDR_TIMEOUT;
+        reported = true;
+        return SOAPY_SDR_UNDERFLOW;
+    }
+    int writeStream(Stream*, const void* const* buffers, size_t n, int&, long long, long) override
+    {
+        assert(result.active && n <= 511);
+        if (mode == "stalled" || !result.calls++) return SOAPY_SDR_TIMEOUT;
+        n = std::min<size_t>(n, 241); // short writes
+        for (size_t i = 0; i < 2 * n; ++i)
+            result.samples.push_back(mode == "float" ? static_cast<const float*>(buffers[0])[i]
+                                    : static_cast<const short*>(buffers[0])[i] / 32768.f);
+        return int(n);
+    }
+};
+
+KwargsList findMock(const Kwargs& args)
+{
+    if (!args.count("driver") || args.at("driver") != "dreamtest") return {};
+    return {args};
+}
+Device* makeMock(const Kwargs& args) { return new MockTx(args.at("serial")); }
+Registry registration("dreamtest", findMock, makeMock, SOAPY_SDR_ABI_VERSION);
+}
+
+int main()
+{
+    SoapyTx output;
+    SoapyTxConfig cfg;
+    cfg.frequency = "14300000";
+    cfg.rate = "1000000";
+    cfg.channel = "1";
+    cfg.gains = "IF=4";
+    cfg.antenna = "TX1";
+    cfg.clock = "external";
+    cfg.bandwidth = "300000";
+    cfg.settings = "test=true";
+    std::vector<short> iq(2 * 19200);
+    for (size_t i = 0; i < iq.size()/2; ++i) {
+        const double phase = i * 6.283185307179586 * 6000 / 48000;
+        iq[2*i] = short(12000 * cos(phase));
+        iq[2*i+1] = short(12000 * sin(phase));
+    }
+    for (const auto& serial : {"short", "float"}) {
+        result = Results();
+        cfg.device = std::string("driver=dreamtest,serial=") + serial;
+        output.open(cfg, 48000, 6000);
+        assert(result.lo == 14294000 && result.gain == -10 && result.stage == 4);
+        assert(!result.active);
+        assert(result.clock && result.antenna && result.bandwidth && result.setting);
+        for (int i = 0; i < 2; ++i)
+            output.write(iq.data(), iq.size()/2);
+        output.close(true);
+        assert(!result.active && !result.streams && !result.devices);
+        assert(output.underruns() == 1);
+        assert(result.samples.size() == 2 * 800000);
+        // Positive I/Q, correct rate and phase through the frame boundary.
+        for (int i = 398000; i < 402000; ++i) {
+            const double phase = i * 6.283185307179586 * 6000 / 1000000;
+            assert(std::abs(result.samples[2*i] - 12000*cos(phase)/32768) < .001);
+            assert(std::abs(result.samples[2*i+1] - 12000*sin(phase)/32768) < .001);
+        }
+    }
+
+    cfg.device = "driver=dreamtest,serial=stalled";
+    for (const auto& freq : {"14300000", "100", "123MHz", ""}) {
+        cfg.frequency = freq;
+        bool failed = false;
+        try {
+            output.open(cfg, 48000, 6000);
+            output.write(iq.data(), iq.size()/2);
+            output.close(true);
+        } catch (const std::runtime_error&) { failed = true; }
+        assert(failed && !result.active && !result.streams && !result.devices);
+    }
+    cfg.device = "driver=dreamtest,serial=short";
+    cfg.frequency = "14300000";
+    cfg.gain = "11";
+    output.open(cfg, 48000, 4500);
+    assert(result.lo == 14295500 && result.gain == 11);
+    output.close(); // stop before any samples have been sent
+    assert(!result.active && !result.streams && !result.devices);
+    std::cout << "SoapySDR TX tests passed" << std::endl;
+    return 0;
+}

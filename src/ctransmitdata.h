@@ -33,6 +33,9 @@
 #include "sound/soundinterface.h"
 #include "util/Utilities.h"
 #include "resample/Resample.h"
+#ifdef HAVE_SDR_TX
+#include "sound/SoapyTx.h"
+#endif
 #include <functional>
 #include <vector>
 #ifdef QT_MULTIMEDIA_LIB
@@ -77,7 +80,12 @@ public:
     }
 
     void SetSoundInterface(CSoundOutInterface* device) { pSound = device; }
-    void Stop() { if (pSound != nullptr) pSound->Close(); }
+    void Stop();
+#ifdef HAVE_SDR_TX
+    SoapyTxConfig sdrConfig;
+    void DrainSDR();
+    unsigned SDRUnderruns() const { return sdr.underruns(); }
+#endif
     std::string GetSoundInterfaceVersion() { return pSound->GetVersion(); }
 
     void SetWriteToFile(const std::string strNFN)
@@ -103,6 +111,9 @@ public:
     int GetFramesWritten() const { return iFramesWritten; }
 
 protected:
+#ifdef HAVE_SDR_TX
+    SoapyTx sdr;
+#endif
     FILE*			pFileTransmitter;
     CSoundOutInterface*	pSound;
     std::string     soundDevice;

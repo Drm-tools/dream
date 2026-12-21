@@ -137,7 +137,7 @@ void consolerx(CSettings &Settings, QCoreApplication &app) {
   trx->SaveSettings();
 }
 
-void txgc(CSettings &Settings, QCoreApplication &app, bool gui = true)
+bool txgc(CSettings &Settings, QCoreApplication &app, bool gui = true)
 {
   CDRMTransmitter DRMTransmitter(&Settings);
   trx = new CTx(DRMTransmitter);
@@ -165,6 +165,7 @@ void txgc(CSettings &Settings, QCoreApplication &app, bool gui = true)
     worker.wait();
   }
   trx->SaveSettings();
+  return DRMTransmitter.GetLastError().empty();
 }
 
 void platform_init(QCoreApplication &app) {
@@ -239,7 +240,8 @@ int main(int argc, char **argv) {
       if (mode == "receive") {
         consolerx(Settings, app);
       } else if (mode == "transmit") {
-        txgc(Settings, app, false);
+        if (!txgc(Settings, app, false))
+          return 1;
       } else {
         string usage(Settings.UsageArguments());
         for (;;) {

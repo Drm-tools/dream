@@ -46,11 +46,17 @@ jobs:
 
         sudo apt-get install -y \
           libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile-dev \
-          zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev \
+          zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
           libqwt-qt5-dev libqt5svg5-dev libqt5opengl5-dev libqt5gui5 libqt5widgets5 \
           qtbase5-dev qtbase5-dev-tools qt5-qmake qtwebengine5-dev build-essential \
           debhelper qtchooser fakeroot git2cl cmake \
           libjack-jackd2-dev libasound2-dev
+
+    - name: Test SoapySDR TX with a simulated device
+      run: |
+        g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
+          -lSoapySDR -lsoxr -o test-soapytx
+        ./test-soapytx
 
     - name: changelog
       env:
