@@ -215,13 +215,6 @@
         </attribute>
        </widget>
       </item>
-      <item>
-       <widget class="QRadioButton" name="RadioButtonChannelsSurround">
-        <property name="text">
-         <string>Surround</string>
-        </property>
-       </widget>
-      </item>
      </layout>
     </widget>
    </item>
