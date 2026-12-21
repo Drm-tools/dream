@@ -48,7 +48,7 @@ jobs:
           libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile-dev \
           zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev \
           libqwt-qt5-dev libqt5svg5-dev libqt5opengl5-dev libqt5gui5 libqt5widgets5 \
-          qtbase5-dev qtbase5-dev-tools qt5-qmake build-essential \
+          qtbase5-dev qtbase5-dev-tools qt5-qmake qtwebengine5-dev build-essential \
           debhelper qtchooser fakeroot git2cl cmake \
           libjack-jackd2-dev libasound2-dev
 
@@ -102,6 +102,9 @@ jobs:
         dpkg-deb -x artifacts/*.deb check
         grep -a -q "AAC Decoder Lib" check/usr/bin/dream
         grep -a -q "AAC Encoder" check/usr/bin/dream
+
+    - name: Check that the package has the broadcast website viewer
+      run: grep -a -q "dream-bws" check/usr/bin/dream
 
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}

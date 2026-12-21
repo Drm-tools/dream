@@ -44,6 +44,9 @@
 #include "fdrmdialog.h"
 #include "TransmDlg.h"
 #include "MDITxDlg.h"
+#ifdef QT_WEBENGINEWIDGETS_LIB
+#include "BWSViewer.h"
+#endif
 #include "DialogUtil.h"
 
 using namespace std;
@@ -208,6 +211,9 @@ int main(int argc, char **argv) {
 #endif
 
     if (gui) {
+#ifdef QT_WEBENGINEWIDGETS_LIB
+      BWSViewer::RegisterUrlScheme();
+#endif
       QApplication app(argc, argv);
       platform_init(app);
 

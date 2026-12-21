@@ -34,15 +34,18 @@
 #include "CWindow.h"
 #include "../util/Utilities.h"
 #include <QMutex>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include <QWebEngineUrlSchemeHandler>
+#include <QWebEngineUrlRequestInterceptor>
+#include <QWebEngineUrlRequestJob>
+#include <atomic>
+#include <map>
 #include <string>
 
 
 class CMOTObject;
 class CRx;
 class CDataDecoder;
+class QWebEngineProfile;
 
 
 class CWebsiteObject
@@ -68,9 +71,7 @@ public:
     void GetObjectCountAndSize(unsigned int& count, unsigned int& size);
     void ClearAll();
     void AddObject(QString strObjName, QString strContentType, CVector<_BYTE>& vecbData);
-    int GetObjectContentType(const QString& strObjName, QString& strContentType);
-    int GetObjectSize(const QString& strObjName, const unsigned int id);
-    int CopyObjectData(const QString& strObjName, const unsigned int id, char *buffer, int maxsize, int offset);
+    bool GetObject(const QString& strObjName, QString& strContentType, QByteArray& data);
     bool SetDirectoryIndex(const QString strNewDirectoryIndex);
     QString GetDirectoryIndex();
 
@@ -87,50 +88,36 @@ signals:
 };
 
 
-class CNetworkReplyCache : public QNetworkReply
+/* Answers the requests of the web view with the objects received by radio.
+   A request for an object not received yet waits for it */
+class CBWSSchemeHandler : public QWebEngineUrlSchemeHandler
 {
     Q_OBJECT
 
 public:
-    CNetworkReplyCache(QNetworkAccessManager::Operation op,
-        const QNetworkRequest& req, CWebsiteCache& cache, CCounter& waitobjs);
-    virtual ~CNetworkReplyCache();
-    void abort() { id = 0; }
-    qint64 bytesAvailable() const;
-    bool isSequential() const { return true; }
+    CBWSSchemeHandler(CWebsiteCache& cache, CCounter& waitobjs, QObject* parent = nullptr);
+    void requestStarted(QWebEngineUrlRequestJob* job) override;
 
 protected:
-    qint64 readData(char * data, qint64 maxSize);
-    void customEvent(QEvent* event);
+    bool Reply(const QString& path, QWebEngineUrlRequestJob* job);
     CWebsiteCache&      cache;
     CCounter&           waitobjs;
-    QString             path;
-    int                 readOffset;
-    bool                emitted;
-    unsigned int        id;
+    std::multimap<QString, QWebEngineUrlRequestJob*> waiting;
 
 public slots:
-    void CheckObject(QString strObjName);
+    void OnObjectAdded(QString strObjName);
 };
 
 
-class CNetworkAccessManager : public QNetworkAccessManager
+/* Keeps the web view off the network when external content is not allowed.
+   Qt can call it from another thread */
+class CBWSRequestInterceptor : public QWebEngineUrlRequestInterceptor
 {
-    Q_OBJECT
-
 public:
-    CNetworkAccessManager(QObject* parent, CWebsiteCache& cache,
-        CCounter& waitobjs, const bool& bAllowExternalContent, const QString& strCacheHost)
-        : QNetworkAccessManager(parent), cache(cache), waitobjs(waitobjs),
-        bAllowExternalContent(bAllowExternalContent), strCacheHost(strCacheHost) {};
-    virtual ~CNetworkAccessManager() {};
-
-protected:
-    QNetworkReply *createRequest(Operation op, const QNetworkRequest & req, QIODevice *);
-    CWebsiteCache&  cache;
-    CCounter&       waitobjs;
-    const bool&     bAllowExternalContent;
-    const QString&  strCacheHost;
+    CBWSRequestInterceptor(QObject* parent = nullptr)
+        : QWebEngineUrlRequestInterceptor(parent), bAllowExternalContent(false) {}
+    void interceptRequest(QWebEngineUrlRequestInfo& info) override;
+    std::atomic<bool>   bAllowExternalContent;
 };
 
 
@@ -141,9 +128,10 @@ class BWSViewer : public CWindow, public Ui_BWSViewer
 public:
     BWSViewer(CRx&, CSettings&, QWidget* parent = 0);
     virtual ~BWSViewer();
+    /* Must be called before the QApplication is created */
+    static void RegisterUrlScheme();
 
 protected:
-    CNetworkAccessManager nam;
     QTimer          Timer;
     CRx&            rx;
     CDataDecoder*   decoder;
@@ -157,7 +145,8 @@ protected:
     bool            bDirectoryIndexChanged;
     unsigned int    iLastAwaitingOjects;
     CCounter        waitobjs;
-    const QString   strCacheHost;
+    QWebEngineProfile*      profile;
+    CBWSRequestInterceptor* interceptor;
     uint32_t        iLastServiceID;
     uint32_t        iCurrentDataServiceID;
     bool            bLastServiceValid;
