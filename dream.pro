@@ -44,6 +44,8 @@ contains(QT,gui) {
     CONFIG += qwt
     UI_DIR = ui
     MOC_DIR = moc
+    # the viewer of broadcast websites, CONFIG+=no-bws leaves it out
+    !no-bws:qtHaveModule(webenginewidgets):QT += webenginewidgets
     contains(QT,webenginewidgets) {
         FORMS += BWSViewer.ui
         HEADERS += src/GUI-QT/BWSViewer.h
@@ -129,7 +131,6 @@ unix {
 }
 macx {
     contains(QT, core) {
-        QT += webenginewidgets
         !sound {
             QT += multimedia
             CONFIG += sound
