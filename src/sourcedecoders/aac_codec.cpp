@@ -348,6 +348,7 @@ AacCodec::EncOpen(const CAudioParam& AudioParam, unsigned long& lNumSampEncIn, u
 {
     unsigned long iSampleRate = (AudioParam.eAudioSamplRate==CAudioParam::AS_12KHZ)?12000:24000;
     unsigned int iChannels=(AudioParam.eAudioMode==CAudioParam::AM_MONO)?1:2;
+    iEncChannels = int(iChannels);
     hFaacEncoder = faacEncOpen(iSampleRate, iChannels, &lNumSampEncIn, &lMaxBytesEncOut);
     return hFaacEncoder != nullptr;
 }
@@ -386,7 +387,8 @@ AacCodec::EncSetBitrate(int iBitRate)
         CurEncFormat->aacObjectType = LOW;
         CurEncFormat->mpegVersion = MPEG4;
         CurEncFormat->outputFormat = 0;	/* (0 = Raw; 1 = ADTS -> Raw) */
-        CurEncFormat->bitRate = iBitRate;
+        /* FAAC wants the bit rate of one channel */
+        CurEncFormat->bitRate = iBitRate / iEncChannels;
         CurEncFormat->bandWidth = 0;	/* Let the encoder choose the bandwidth */
         faacEncSetConfiguration(hFaacEncoder, CurEncFormat);
     }

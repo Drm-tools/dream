@@ -65,6 +65,7 @@ protected:
 	NeAACDecHandle hFaadDecoder;
 	faacEncHandle hFaacEncoder;
     std::string fileName(const CParameter& Parameters) const;
+    int iEncChannels = 1;
 };
 
 #endif // AAC_CODEC_H_
