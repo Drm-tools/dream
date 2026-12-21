@@ -41,7 +41,10 @@ jobs:
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
       with:
-        version: '5.12.4'
+        # the last Qt 5 with free Windows builds. The Qwt below is made with 5.12.4, which works
+        # because Qt 5 stays binary compatible
+        version: '5.15.2'
+        arch: 'win64_msvc2019_64'
         modules: 'qtwebengine'
 
     - name: Checkout code
