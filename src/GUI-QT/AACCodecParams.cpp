@@ -98,7 +98,6 @@ AACCodecParams::AACCodecParams(CSettings& Settings, CParameter& Parameters,
     ButtonGroupChannels->addButton(RadioButtonChannelsMono, CAudioParam::AM_MONO);
     ButtonGroupChannels->addButton(RadioButtonChannelsStereo, CAudioParam::AM_STEREO);
     ButtonGroupChannels->addButton(RadioButtonChannelsParametricStereo, CAudioParam::AM_P_STEREO);
-    //ButtonGroupChannels->addButton(RadioButtonChannelsSurround, CAudioParam::AM_SURROUND);
 
     ButtonGroupSampleRate->addButton(RadioButton12kHz, CAudioParam::AS_12KHZ);
     ButtonGroupSampleRate->addButton(RadioButton24kHz, CAudioParam::AS_24KHZ);
