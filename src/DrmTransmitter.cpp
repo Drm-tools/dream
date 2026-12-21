@@ -401,6 +401,10 @@ void CDRMTransmitter::Init() {
     TransmitData.SetRateSource(nullptr);
     TransmitData.SetPaceInput(nullptr);
   }
+#ifdef HAVE_SDR_TX
+  if (!TransmitData.sdrConfig.device.empty())
+    TransmitData.SetPaceInput(nullptr); // SDR hardware provides the clock
+#endif
   TransmitData.Init(Parameters);
 
   /* (Re)Initialization of the buffers */
@@ -430,6 +434,20 @@ void CDRMTransmitter::LoadSettings() {
   /* MDI input address (--mdiin), empty for the normal transmitter */
   strMDIIn = s.Get("command", "mdiin", string());
   string value, service;
+
+#ifdef HAVE_SDR_TX
+  auto& config = TransmitData.sdrConfig;
+  config.device = s.Get("command", "sdr-tx");
+  config.frequency = s.Get("command", "sdr-frequency");
+  config.rate = s.Get("command", "sdr-rate", std::string("8000000"));
+  config.channel = s.Get("command", "sdr-channel", std::string("0"));
+  config.gain = s.Get("command", "sdr-gain");
+  config.gains = s.Get("command", "sdr-gains");
+  config.bandwidth = s.Get("command", "sdr-bandwidth");
+  config.antenna = s.Get("command", "sdr-antenna");
+  config.clock = s.Get("command", "sdr-clock");
+  config.settings = s.Get("command", "sdr-settings");
+#endif
 
   /* Sound card audio sample rate */
   Parameters.SetNewAudSampleRate(

@@ -68,7 +68,7 @@ jobs:
 
     - name: Install dependencies with vcpkg
       run: |
-        vcpkg --triplet x64-windows install fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr
+        vcpkg --triplet x64-windows install fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
 
     - name: Download hamlib
       uses: robinraju/release-downloader@v1

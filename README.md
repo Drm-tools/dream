@@ -14,6 +14,7 @@ Introduction
 ------------
 
 AAC / HE-AAC / xHE-AAC transmit: see [docs/TRANSMIT-AAC.md](docs/TRANSMIT-AAC.md).
+Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).
 
 Digital Radio Mondiale (DRM) is the digital radio standard for the long-,
 medium- and short-wave bands. The system is defined by ES 201 980 which

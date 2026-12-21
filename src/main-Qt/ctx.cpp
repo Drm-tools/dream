@@ -40,8 +40,11 @@ CTx::run()
             do
             {
                 /* Initialization of the modules */
+                tx.SetLastError("");
                 tx.Init();
                 /* Set run flag */
+                if (eRunState == STOP_REQUESTED || bQuit)
+                    break;
                 eRunState = RUNNING;
 
                 /* Start the transmitter run routine */
@@ -59,9 +62,6 @@ CTx::run()
                 } while (eRunState == RUNNING && !tx.CanSoftStopExit() && !bQuit);
             }
             while (eRunState == RESTART && !bQuit);
-
-            /* Closing the sound interfaces */
-            tx.Close();
         }
         catch (CGenErr GenErr)
         {
@@ -73,6 +73,7 @@ CTx::run()
             qDebug("%s", strError.c_str());
             tx.SetLastError(strError);
         }
+        tx.Close();
         eRunState = STOPPED;
     } while (bWaitForStart && !bQuit);
     qDebug("Transmitter working thread complete");
@@ -281,3 +282,15 @@ std::string CTx::GetLastError()
 {
     return tx.GetLastError();
 }
+
+#ifdef HAVE_SDR_TX
+SoapyTxConfig& CTx::sdrConfig()
+{
+    return tx.GetTransData()->sdrConfig;
+}
+
+unsigned CTx::sdrUnderruns() const
+{
+    return tx.GetTransData()->SDRUnderruns();
+}
+#endif

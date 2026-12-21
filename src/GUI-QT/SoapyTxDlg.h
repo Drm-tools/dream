@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include <QPushButton>
+class CTx;
+
+// Shared by the audio transmitter and the MDI modulator.
+class SoapyTxButton : public QPushButton
+{
+public:
+    SoapyTxButton(CTx& tx, QWidget* parent);
+    void refresh();
+private:
+    CTx& tx;
+    void configure();
+};

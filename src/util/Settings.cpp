@@ -252,6 +252,10 @@ CSettings::ParseArguments(int argc, char **argv)
 	const char* ReceiverTransmitter = bIsReceiver ? "Receiver" : "Transmitter";
 	Put("command", "mode", bIsReceiver ? string("receive") : string("transmit"));
 	Put("command", "gui", string("true"));
+#ifdef HAVE_SDR_TX
+    // An ini file must never select RF output on startup.
+    Put("command", "sdr-tx", string());
+#endif
 
 	for (int i = 1; i < argc; i++)
 	{
@@ -265,6 +269,22 @@ CSettings::ParseArguments(int argc, char **argv)
 		if (GetFlagArgument(argc, argv, i, "-t", "--transmitter"))
 			continue;
 
+#ifdef HAVE_SDR_TX
+        const string option(argv[i]);
+        if (option == "--sdr-tx" || option == "--sdr-frequency" || option == "--sdr-rate" ||
+            option == "--sdr-channel" || option == "--sdr-bandwidth" || option == "--sdr-gain" ||
+            option == "--sdr-gains" || option == "--sdr-antenna" || option == "--sdr-clock" ||
+            option == "--sdr-settings")
+        {
+            if (bIsReceiver || !GetStringArgument(argc, argv, i, option, option, strArgument) ||
+                strArgument.empty()) {
+                cerr << option << " requires -t or --mdiin and a non-empty value" << endl;
+                exit(1);
+            }
+            Put("command", option.substr(2), strArgument);
+            continue;
+        }
+#endif
 		/* Sample rate ------------------------------------------------------ */
 		if (GetNumericArgument(argc, argv, i, "-R", "--samplerate",
 							   -1e9, +1e9, rArgument))
@@ -678,6 +698,18 @@ CSettings::UsageArguments()
 		"Recognized options:\n"
 		"  -n, --console                console mode (no GUI)\n"
 		"  -t, --transmitter            DRM transmitter mode\n"
+#ifdef HAVE_SDR_TX
+        "  --sdr-tx <s>                 send I/Q to SoapySDR (driver=...,serial=...)\n"
+        "  --sdr-frequency <Hz>         DRM reference frequency (required for SDR TX)\n"
+        "  --sdr-rate <Hz>              device sample rate (default 8000000)\n"
+        "  --sdr-channel <n>            TX channel (default 0)\n"
+        "  --sdr-gain <dB>              overall TX gain (default minimum)\n"
+        "  --sdr-gains <s>              gain overrides (stage=dB,...)\n"
+        "  --sdr-bandwidth <Hz>         device filter bandwidth\n"
+        "  --sdr-antenna <s>            TX antenna port\n"
+        "  --sdr-clock <s>              clock source\n"
+        "  --sdr-settings <s>           device settings (key=value,...)\n"
+#endif
 		"  -p <b>, --flipspectrum <b>   flip input spectrum (0: off; 1: on)\n"
 		"  -i <n>, --mlciter <n>        number of MLC iterations (allowed range: 0...4 default: 1)\n"
 		"  -s <r>, --sampleoff <r>      sample rate offset initial value [Hz] (allowed range: -200.0...200.0)\n"

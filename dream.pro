@@ -444,6 +444,25 @@ soapysdr {
 	SOURCES += src/sound/drm_soapySDR.cpp
     LIBS += -lSoapySDR
     message("with SoapySDR")
+    !no-sdr-tx {
+        packagesExist(soxr) {
+            CONFIG += link_pkgconfig sdr-tx
+            PKGCONFIG += soxr
+        } else:exists($$PWD/include/soxr.h) {
+            CONFIG += sdr-tx
+            LIBS += -lsoxr
+        }
+        sdr-tx {
+            DEFINES += HAVE_SDR_TX
+            HEADERS += src/sound/SoapyTx.h
+            SOURCES += src/sound/SoapyTx.cpp
+            contains(QT,gui) {
+                HEADERS += src/GUI-QT/SoapyTxDlg.h
+                SOURCES += src/GUI-QT/SoapyTxDlg.cpp
+            }
+            message("with SoapySDR TX and libsoxr")
+        }
+    }
 }
 
 HEADERS += \
