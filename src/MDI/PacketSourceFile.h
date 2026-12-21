@@ -62,6 +62,9 @@ private:
 
     CPacketSink		*pPacketSink;
     uint64_t		last_packet_time;
+    std::vector<_BYTE>	vecIPData;	/* IP datagram being put together from fragments */
+    uint32_t		ip_source;
+    int			ip_id;		/* -1: none */
     CPacer*		pacer;
     void*		pF;
     int 		wanted_dest_port;
