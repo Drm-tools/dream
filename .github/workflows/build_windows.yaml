@@ -41,7 +41,11 @@ jobs:
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
       with:
-        version: '5.12.4'
+        # the last Qt 5 with free Windows builds. The Qwt below is made with 5.12.4, which works
+        # because Qt 5 stays binary compatible
+        version: '5.15.2'
+        arch: 'win64_msvc2019_64'
+        modules: 'qtwebengine'
 
     - name: Checkout code
       uses: actions/checkout@v4
@@ -129,6 +133,15 @@ jobs:
           foreach ($s in 'AAC Decoder Lib', 'AAC Encoder') {
             if (!$text.Contains($s)) { throw "$exe is built without fdk-aac: no '$s'" }
           }
+        }
+
+    - name: Check that the broadcast website viewer is complete
+      shell: pwsh
+      run: |
+        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'release/dream.exe')))
+        if (!$text.Contains('dream-bws')) { throw 'dream.exe is built without the website viewer' }
+        foreach ($f in 'Qt5WebEngineCore.dll', 'QtWebEngineProcess.exe', 'resources/icudtl.dat', 'resources/qtwebengine_resources.pak') {
+          if (!(Test-Path "release/$f")) { throw "release/$f is missing" }
         }
 
     - name: Upload artifact

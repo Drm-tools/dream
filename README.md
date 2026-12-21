@@ -56,8 +56,14 @@ Although this software is distributed as free software under the terms of the
 GPL this does not mean that its use is free of rights of others. The use may
 infringe third party IP and thus may not be legal in some countries.
 
-
 The intended audience of the Dream software are people who are interested in
 how to decode a DRM stream and want to learn from the algorithms used in this
 software and people who want to help us improving the performance of the receiver
 and the source code.
+
+
+
+Additional features
+===================
+
+To enable Broadcast Web Services feature you should have ``webenginewidgets`` available on your system. If not, it will be silently discarded from the build options.
