@@ -84,6 +84,13 @@ jobs:
           debhelper qtchooser fakeroot git2cl cmake \
           libjack-jackd2-dev libasound2-dev
 
+    - name: Check transmit filter gain and image rejection
+      run: |
+        g++ -std=c++11 -O1 -DNO_QT -pthread DreamTests/tst_txfilter.cpp \
+          src/tables/TableCarMap.cpp src/util/Utilities.cpp src/matlib/MatlibStdToolbox.cpp \
+          src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-txfilter
+        ./test-txfilter
+
     - name: Test SoapySDR TX with a simulated device
       run: |
         g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
