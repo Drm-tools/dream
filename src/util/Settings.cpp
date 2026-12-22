@@ -703,7 +703,7 @@ CSettings::UsageArguments()
         "  --sdr-frequency <Hz>         DRM reference frequency (required for SDR TX)\n"
         "  --sdr-rate <Hz>              device sample rate (default 8000000)\n"
         "  --sdr-channel <n>            TX channel (default 0)\n"
-        "  --sdr-gain <dB>              overall TX gain (default minimum)\n"
+        "  --sdr-gain <dB>              overall TX gain (default -6 dB if supported, otherwise minimum)\n"
         "  --sdr-gains <s>              gain overrides (stage=dB,...)\n"
         "  --sdr-bandwidth <Hz>         device filter bandwidth\n"
         "  --sdr-antenna <s>            TX antenna port\n"

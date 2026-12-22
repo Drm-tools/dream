@@ -35,8 +35,13 @@ are appropriate for your setup.
    Click **Find devices** or enter the SoapySDR device arguments. Use a serial
    number when several devices share a driver.
 3. Enter the DRM reference frequency in Hz and a sample rate the radio supports.
-   Leave optional settings blank to use their defaults. Click **OK**.
-4. Check the frequency on the SDR button and click **Start**. Stop before
+   Select the TX channel. Dream opens the radio to read its gain range without
+   starting a stream. If the query fails, check the device and click **Retry**.
+4. Check **Gain (dB)** before transmitting. Dream selects −6 dB when supported
+   and otherwise uses the minimum. For example, a B100 reporting −20 to 0 dB
+   starts at −6 dB. The control is disabled for fixed gain. Named stage overrides
+   are optional and take precedence over the overall gain. Click **OK**.
+5. Check the frequency on the SDR button and click **Start**. Stop before
    editing the device settings. Uncheck the SDR option to restore sound output.
 
 The SDR selection lasts for this session. Opening the application again
@@ -62,7 +67,7 @@ audio input options. The console build also accepts these SDR options.
 | `--sdr-frequency` | DRM reference frequency in Hz | Required for SDR TX |
 | `--sdr-rate` | Device sample rate in complex samples/s | 8000000 |
 | `--sdr-channel` | Zero-based TX channel | 0 |
-| `--sdr-gain` | Overall gain in dB | Device minimum |
+| `--sdr-gain` | Overall gain in dB | −6 dB when supported, otherwise minimum. Omitted for fixed gain. |
 | `--sdr-gains` | Comma-separated stage overrides such as `VGA=4` | None |
 | `--sdr-bandwidth` | Hardware filter width in Hz | Device default |
 | `--sdr-antenna` | TX antenna port | Device default |

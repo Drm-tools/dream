@@ -57,6 +57,74 @@ Kwargs options(const std::string& text)
     }
     return result;
 }
+
+struct ReleaseRadio {
+    void operator()(Device* dev) const noexcept {
+        try { Device::unmake(dev); } catch (...) {}
+    }
+};
+using Radio = std::unique_ptr<Device, ReleaseRadio>;
+
+Radio openRadio(const std::string& device)
+{
+    const auto args = SoapySDR::KwargsFromString(device);
+    if (!args.count("driver") || args.at("driver").empty())
+        throw std::runtime_error("Specify a TX device with driver=...");
+    const auto matches = SoapySDR::Device::enumerate(args);
+    if (matches.size() != 1)
+        throw std::runtime_error(matches.empty() ? "TX device not found" :
+                                 "Multiple TX devices match. Specify the serial number.");
+    auto selected = args;
+    selected.insert(matches.front().begin(), matches.front().end());
+    Radio radio(Device::make(selected));
+    if (!radio)
+        throw std::runtime_error("Cannot open TX device");
+    return radio;
+}
+
+size_t txChannel(Device& radio, const std::string& value)
+{
+    const double channel = number(value, "channel");
+    if (channel < 0 || std::floor(channel) != channel || channel >= radio.getNumChannels(tx))
+        throw std::runtime_error("TX channel unavailable on this device");
+    return size_t(channel);
+}
+
+SoapyTxGain gainRange(Device& radio, size_t ch)
+{
+    const auto range = radio.getGainRange(tx, ch);
+    SoapyTxGain info;
+    info.minimum = range.minimum();
+    info.maximum = range.maximum();
+    info.step = range.step();
+    return info;
+}
+}
+
+double SoapyTxGain::defaultValue() const
+{
+    const double preferred = -6.0;
+    if (preferred < minimum || preferred > maximum)
+        return minimum;
+    if (step > 0) {
+        const double steps = (preferred - minimum) / step;
+        if (std::abs(steps - std::round(steps)) > 1e-6)
+            return minimum;
+    }
+    return preferred;
+}
+
+SoapyTxGain SoapyTxConfig::probeGain() const
+{
+    auto radio = openRadio(device);
+    const auto ch = txChannel(*radio, channel);
+    auto info = gainRange(*radio, ch);
+    for (const auto& name : radio->listGains(tx, ch)) {
+        const auto stage = radio->getGainRange(tx, ch, name);
+        if (stage.maximum() > stage.minimum())
+            info.stages.push_back(name);
+    }
+    return info;
 }
 
 std::vector<std::string> SoapyTxConfig::devices()
@@ -70,7 +138,7 @@ std::vector<std::string> SoapyTxConfig::devices()
 // The modulator produces whole DRM frames. Keep one waiting behind the frame
 // being streamed so that reading the next audio block does not interrupt RF.
 struct SoapyTx::Session {
-    SoapySDR::Device* radio = nullptr;
+    Radio radio;
     SoapySDR::Stream* stream = nullptr;
     soxr_t converter = nullptr;
     bool active = false, pollStatus = true;
@@ -106,10 +174,7 @@ struct SoapyTx::Session {
             try { radio->closeStream(stream); } catch (...) {}
             stream = nullptr;
         }
-        if (radio) {
-            try { SoapySDR::Device::unmake(radio); } catch (...) {}
-            radio = nullptr;
-        }
+        radio.reset();
     }
 
     void setup(const SoapyTxConfig& c, int inputRate, double offset)
@@ -117,24 +182,12 @@ struct SoapyTx::Session {
         const double rf = number(c.frequency, "RF frequency");
         const double lo = rf - offset;
         const double requested = number(c.rate, "sample rate");
-        const double channel = number(c.channel, "channel");
         if (!(rf > 0 && lo > 0 && std::isfinite(lo)) || inputRate <= 0 ||
-            requested < inputRate || channel < 0 || std::floor(channel) != channel)
-            throw std::runtime_error("Invalid RF frequency, IF, sample rate or TX channel");
+            requested < inputRate)
+            throw std::runtime_error("Invalid RF frequency, IF or sample rate");
 
-        const auto args = SoapySDR::KwargsFromString(c.device);
-        if (!args.count("driver") || args.at("driver").empty())
-            throw std::runtime_error("Specify a TX device with driver=...");
-        const auto matches = SoapySDR::Device::enumerate(args);
-        if (matches.size() != 1)
-            throw std::runtime_error(matches.empty() ? "TX device not found" :
-                                     "Multiple TX devices match. Specify the serial number.");
-        auto selected = args;
-        selected.insert(matches.front().begin(), matches.front().end());
-        radio = SoapySDR::Device::make(selected);
-        if (!radio || channel >= radio->getNumChannels(tx))
-            throw std::runtime_error("TX channel unavailable on this device");
-        const size_t ch = size_t(channel);
+        radio = openRadio(c.device);
+        const size_t ch = txChannel(*radio, c.channel);
         if (!c.clock.empty()) {
             checkChoice(radio->listClockSources(), c.clock);
             radio->setClockSource(c.clock);
@@ -161,10 +214,16 @@ struct SoapyTx::Session {
         const double tuned = radio->getFrequency(tx, ch);
         if (!std::isfinite(tuned) || std::abs(tuned - lo) > 1.0)
             throw std::runtime_error("Device did not accept the requested TX frequency");
-        const auto range = radio->getGainRange(tx, ch);
-        const double gain = c.gain.empty() ? range.minimum() : number(c.gain, "gain");
-        checkRange({range}, gain, "Gain");
-        radio->setGain(tx, ch, gain);
+        // Recheck after tuning, since the range can depend on the RF path.
+        const auto range = gainRange(*radio, ch);
+        if (range.adjustable()) {
+            const double gain = c.gain.empty() ? range.defaultValue() : number(c.gain, "gain");
+            if (gain < range.minimum || gain > range.maximum)
+                throw std::runtime_error("Gain outside device range: " + c.gain);
+            radio->setGain(tx, ch, gain);
+        } else if (!c.gain.empty()) {
+            throw std::runtime_error("No adjustable TX gain on this channel");
+        }
         for (const auto& stage : options(c.gains)) {
             checkChoice(radio->listGains(tx, ch), stage.first);
             const double value = number(stage.second, "stage gain");
