@@ -51,10 +51,10 @@
    400 ms DRM audio block */
 #define TIME_AV_AUDIO_SPECT_MS 500 /* ms */
 
-/* Normalization constant for two mixed signals. If this constant is 2, no
-   overrun of the "short" variable can happen but signal has quite much lower
-   power -> compromise */
-#define MIX_OUT_CHAN_NORM_CONST ((_REAL) 1.0 / sqrt((_REAL) 2.0))
+/* Normalization constant for two mixed signals. If this constant is 0.5, no
+   overrun of the "short" variable can happen but uncorrelated channels would have quite much lower
+   power (-3dB). In case of uncorrelated channels the constant sqrt(2)/2 could be used. We choose the not to clip scenario. */
+#define MIX_OUT_CHAN_NORM_CONST (0.5f)
 
 
 /* Classes ********************************************************************/
