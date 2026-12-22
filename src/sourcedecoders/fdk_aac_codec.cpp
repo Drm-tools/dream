@@ -102,13 +102,13 @@ static void logAOT(const CStreamInfo& info) {
         cerr << " AAC";
         break;
     case AUDIO_OBJECT_TYPE::AOT_DRM_SBR:
-        cerr << " AAC+SBR";
+        cerr << " AAC-SBR";
         break;
     case AUDIO_OBJECT_TYPE::AOT_DRM_MPEG_PS:
-        cerr << " AAC+SBR+PS";
+        cerr << " AAC-SBR-PS";
         break;
     case AUDIO_OBJECT_TYPE::AOT_DRM_SURROUND:
-        cerr << " AAC+Surround";
+        cerr << " AAC-Surround";
         break;
 #ifdef HAVE_USAC
     case AUDIO_OBJECT_TYPE::AOT_USAC:
@@ -153,8 +153,32 @@ static void logAOT(const CStreamInfo& info) {
 
 static void logFlags(const CStreamInfo& info) {
 
+    if((info.flags & AC_SCALABLE) == AC_SCALABLE) {
+        cerr << "+SCL";
+    }
+    if((info.flags & AC_ELD) == AC_ELD) {
+        cerr << "+ELD";
+    }
+    if((info.flags & AC_LD) == AC_LD) {
+        cerr << "+LD";
+    }
+    if((info.flags & AC_ER) == AC_ER) {
+        cerr << "+ER";
+    }
+    if((info.flags & AC_BSAC) == AC_BSAC) {
+        cerr << "+BSAC";
+    }
     if((info.flags & AC_USAC) == AC_USAC) {
         cerr << "+USAC";
+    }
+    if((info.flags & AC_RSV603DA) == AC_RSV603DA) {
+        cerr << "+RSVD60-3DA";
+    }
+    if((info.flags & AC_HDAAC) == AC_HDAAC) {
+        cerr << "+HD";
+    }
+    if((info.flags & AC_RSVD50) == AC_RSVD50) {
+        cerr << "+RSVD50";
     }
     if((info.flags & AC_SBR_PRESENT) == AC_SBR_PRESENT) {
         cerr << "+SBR";
@@ -167,6 +191,30 @@ static void logFlags(const CStreamInfo& info) {
     }
     if((info.flags & AC_MPS_PRESENT) == AC_MPS_PRESENT) {
         cerr << "+MPS";
+    }
+    if((info.flags & AC_DRM) == AC_DRM) {
+        cerr << "+DRM";
+    }
+    if((info.flags & AC_MPEGD_RES) == AC_MPEGD_RES) {
+        cerr << "+MPEGD";
+    }
+    if((info.flags & AC_SAOC_PRESENT) == AC_SAOC_PRESENT) {
+        cerr << "+SAOC";
+    }
+    if((info.flags & AC_DAB) == AC_DAB) {
+        cerr << "+DAB";
+    }
+    if((info.flags & AC_ELD_DOWNSCALE) == AC_ELD_DOWNSCALE) {
+        cerr << "+ELD-DSCL";
+    }
+    if((info.flags & AC_LD_MPS) == AC_LD_MPS) {
+        cerr << "+LD-MPS";
+    }
+    if((info.flags & AC_DRC_PRESENT) == AC_DRC_PRESENT) {
+        cerr << "+DRC";
+    }
+    if((info.flags & AC_USAC_SCFGI3) == AC_USAC_SCFGI3) {
+        cerr << "+USAC3";
     }
     if((info.flags & AC_INDEP) == AC_INDEP) {
         cerr << " (independent)";
@@ -334,7 +382,7 @@ CAudioCodec::EDecError FdkAacCodec::Decode(const vector<uint8_t>& audio_frame, u
         cerr << "bad stream info" << endl;
         return CAudioCodec::DECODER_ERROR_UNKNOWN;
     }
-    size_t output_size = unsigned(pinfo->frameSize * pinfo->numChannels);
+    size_t output_size = static_cast<size_t>(pinfo->frameSize) * static_cast<size_t>(pinfo->numChannels);
     if(sizeof (decode_buf) < sizeof(int16_t)*output_size) {
         cerr << "can't fit output into decoder buffer" << endl;
         return CAudioCodec::DECODER_ERROR_UNKNOWN;
@@ -679,7 +727,7 @@ FdkAacCodec::fileName(const CParameter& Parameters) const
     stringstream ss;
     ss << "aac_";
 
-    const CAudioParam& audioParam = Parameters.Service[unsigned(Parameters.GetCurSelAudioService())].AudioParam;
+    const CAudioParam& audioParam = Parameters.Service[static_cast<size_t>(Parameters.GetCurSelAudioService())].AudioParam;
 
 //    Parameters.Lock(); // TODO CAudioSourceDecoder::InitInternal() already have the lock
     if (audioParam.eAudioSamplRate == CAudioParam::AS_12KHZ)

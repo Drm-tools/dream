@@ -34,6 +34,7 @@
 #include <QRect>
 #if QT_VERSION >= 0x050000
 # include <QTimer>
+# include <QGuiApplication>
 #endif
 #include <QWhatsThis>
 using namespace std;
@@ -242,6 +243,11 @@ void CWindow::setVisible(bool visible)
 	QMainWindow::setVisible(visible);
 	if (visible)
 	{
+#if QT_VERSION >= 0x050000
+		// Wayland controls window activation. Keep it on X11.
+		if (QGuiApplication::platformName().startsWith("wayland"))
+			return;
+#endif
 		QMainWindow::raise();
 		QMainWindow::activateWindow();
 	}

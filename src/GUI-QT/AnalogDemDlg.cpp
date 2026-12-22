@@ -210,7 +210,7 @@ void AnalogDemDlg::eventUpdate()
 
 void AnalogDemDlg::eventShow(QShowEvent*)
 {
-	OnTimer();
+    OnTimer();
 	OnTimerPLLPhaseDial();
 	/* Set correct schedule */
 

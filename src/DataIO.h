@@ -51,10 +51,9 @@
    400 ms DRM audio block */
 #define TIME_AV_AUDIO_SPECT_MS 500 /* ms */
 
-/* Normalization constant for two mixed signals. If this constant is 2, no
-   overrun of the "short" variable can happen but signal has quite much lower
-   power -> compromise */
-#define MIX_OUT_CHAN_NORM_CONST ((_REAL) 1.0 / sqrt((_REAL) 2.0))
+/* Average L and R so dual mono retains its level and the mix cannot
+   clip at unity gain. Equal-power uncorrelated channels lose 3 dB. */
+#define MIX_OUT_CHAN_NORM_CONST (0.5f)
 
 
 /* Classes ********************************************************************/
