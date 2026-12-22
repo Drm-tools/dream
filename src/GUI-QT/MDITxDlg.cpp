@@ -69,6 +69,7 @@ MDITxDialog::MDITxDialog(CTx& ntx, QWidget* parent)
 #ifdef HAVE_SDR_TX
     sdrButton = new SoapyTxButton(tx, this);
     grid->addWidget(sdrButton, row++, 1, 1, 2);
+    grid->addWidget(sdrButton->levelControls(), row++, 0, 1, 3);
     pOutput->setEnabled(tx.sdrConfig().device.empty());
     connect(sdrButton, &QPushButton::clicked, this, [this] {
         pOutput->setEnabled(tx.sdrConfig().device.empty());

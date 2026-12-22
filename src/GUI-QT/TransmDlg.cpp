@@ -421,6 +421,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
 #ifdef HAVE_SDR_TX
     sdrButton = new SoapyTxButton(tx, this);
+    statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
     statusBar()->addPermanentWidget(sdrButton);
     auto updateOutput = [this] {
         const bool audio = tx.sdrConfig().device.empty();

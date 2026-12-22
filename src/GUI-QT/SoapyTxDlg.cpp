@@ -12,7 +12,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QSlider>
 #include <QThread>
+#include <cmath>
 #include <QTimer>
 
 namespace {
@@ -41,6 +43,33 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     : QPushButton(parent), tx(tx)
 {
     setAutoDefault(false);
+    // Keep the digital level accessible while device setup is locked during TX.
+    controls = new QWidget(parent);
+    auto row = new QHBoxLayout(controls);
+    row->setContentsMargins(0, 0, 0, 0);
+    auto gain = new QLabel;
+    gain->setMinimumWidth(gain->fontMetrics().boundingRect(tr("I/Q +%1 dB").arg("12.0")).width() + 4);
+    slider = new QSlider(Qt::Horizontal);
+    slider->setAccessibleName(tr("I/Q sample gain (dB)"));
+    slider->setRange(0, 10 * SoapyTxLevels::maxGainDb);
+    slider->setSingleStep(1);
+    slider->setPageStep(10);
+    slider->setMinimumWidth(100);
+    slider->setToolTip(tr("Digital I/Q gain from 0 to +12 dB. Raising it changes the live signal. "
+                          "Transmission stops if a boosted peak reaches full scale."));
+    peak = new QLabel(tr("Peak — dBFS"));
+    peak->setMinimumWidth(peak->fontMetrics().boundingRect(tr("Peak −99.9 dBFS")).width() + 8);
+    peak->setToolTip(tr("Peak I/Q magnitude after resampling. This does not measure RF power."));
+    row->addWidget(gain);
+    row->addWidget(slider, 1);
+    row->addWidget(peak);
+    auto showGain = [this, gain](int value) {
+        gain->setText(tr("I/Q +%1 dB").arg(value / 10.0, 0, 'f', 1));
+        this->tx.sdrConfig().levels->gainDb = value / 10.0f;
+    };
+    slider->setValue(qRound(10 * tx.sdrConfig().levels->gainDb.load()));
+    showGain(slider->value());
+    connect(slider, &QSlider::valueChanged, this, showGain);
     refresh();
     connect(this, &QPushButton::clicked, this, &SoapyTxButton::configure);
 }
@@ -49,6 +78,12 @@ void SoapyTxButton::refresh()
 {
     const auto& cfg = tx.sdrConfig();
     setEnabled(!tx.isRunning());
+    controls->setVisible(!cfg.device.empty());
+    const float power = cfg.levels->peakPower.exchange(0);
+    if (!tx.isRunning())
+        peak->setText(tr("Peak — dBFS"));
+    else if (power > 0)
+        peak->setText(tr("Peak %1 dBFS").arg(10 * std::log10(power), 0, 'f', 1));
     if (cfg.device.empty()) {
         setText(tr("SDR output…"));
         setToolTip(tr("Configure direct RF output through SoapySDR"));
@@ -224,6 +259,9 @@ void SoapyTxButton::configure()
     });
     if (dialog.exec() != QDialog::Accepted || tx.isRunning())
         return;
+    if (!enabled->isChecked() || cfg.device != device->currentText().trimmed().toStdString()
+            || cfg.channel != channel->text().trimmed().toStdString())
+        slider->setValue(0);
     cfg.device = enabled->isChecked() ? device->currentText().trimmed().toStdString() : std::string();
     cfg.frequency = frequency->text().trimmed().toStdString();
     cfg.rate = rate->text().trimmed().toStdString();
