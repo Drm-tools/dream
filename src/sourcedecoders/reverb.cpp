@@ -17,9 +17,7 @@ void Reverb::Init(int outputSampleRate, bool bUse)
 
 ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REAL>& CurLeft, CVector<_REAL>& CurRight)
 {
-    size_t iResOutBlockSize = CurLeft.Size();
-    if (CurRight.Size() < iResOutBlockSize)
-        iResOutBlockSize = CurRight.Size();
+    const size_t iResOutBlockSize = (CurRight.Size() < iResOutBlockSize) ? CurRight.Size() : CurLeft.Size();
 
     /* The block size changes with xHE-AAC (frames of different lengths, a decoder which is
        opened again) and after a change of the output sample rate. The old block is used
