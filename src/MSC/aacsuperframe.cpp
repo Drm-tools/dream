@@ -5,7 +5,7 @@ AACSuperFrame::AACSuperFrame():AudioSuperFrame (),
 {
 }
 
-void AACSuperFrame::init(const CAudioParam &audioParam, ERobMode eRobMode, unsigned int lengthPartA, unsigned int lengthPartB)
+void AACSuperFrame::init(const CAudioParam &audioParam, const ERobMode eRobMode, const unsigned int lengthPartA, const unsigned int lengthPartB)
 {
     size_t numFrames = 1;
     switch(eRobMode) {
@@ -23,7 +23,7 @@ void AACSuperFrame::init(const CAudioParam &audioParam, ERobMode eRobMode, unsig
         default:
             break;
         }
-        superFrameDurationMilliseconds = 400;
+        this->superFrameDurationMilliseconds = 400;
         break;
     case ERobMode::RM_ROBUSTNESS_MODE_E:
         switch(audioParam.eAudioSamplRate) {
@@ -36,7 +36,7 @@ void AACSuperFrame::init(const CAudioParam &audioParam, ERobMode eRobMode, unsig
         default:
             break;
         }
-        superFrameDurationMilliseconds = 200;
+        this->superFrameDurationMilliseconds = 200;
         break;
     case ERobMode::RM_NO_MODE_DETECTED:
         break;
