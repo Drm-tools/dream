@@ -6,11 +6,36 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QThread>
+#include <QTimer>
+
+namespace {
+// Opening a USB or network radio can take seconds. Never start a stream here.
+class GainProbe : public QThread
+{
+public:
+    SoapyTxConfig selection;
+    SoapyTxGain result;
+    QString error;
+
+    void run() override
+    {
+        try {
+            result = selection.probeGain();
+        } catch (const std::exception& e) {
+            error = QString::fromUtf8(e.what());
+        } catch (...) {
+            error = tr("Cannot read TX gain");
+        }
+    }
+};
+}
 
 SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     : QPushButton(parent), tx(tx)
@@ -85,19 +110,109 @@ void SoapyTxButton::configure()
     auto frequency = field(tr("DRM frequency (Hz)"), cfg.frequency, tr("Required"));
     auto rate = field(tr("Sample rate (S/s)"), cfg.rate, tr("Device sample rate"));
     auto channel = field(tr("TX channel"), cfg.channel, tr("Zero-based index"));
-    auto gain = field(tr("Gain (dB)"), cfg.gain, tr("Device minimum"));
+    auto gain = new QDoubleSpinBox;
+    gain->setDecimals(2);
+    auto range = new QLabel;
+    range->setTextFormat(Qt::PlainText);
+    range->setWordWrap(true);
+    auto retry = new QPushButton(tr("Retry"));
+    auto gainRow = new QHBoxLayout;
+    gainRow->addWidget(gain);
+    gainRow->addWidget(range, 1);
+    gainRow->addWidget(retry);
+    form->addRow(tr("Gain (dB)"), gainRow);
     auto gains = field(tr("Stage gains (dB)"), cfg.gains, tr("stage=value,stage=value"));
     auto bandwidth = field(tr("Filter bandwidth (Hz)"), cfg.bandwidth, tr("Device default"));
     auto antenna = field(tr("Antenna port"), cfg.antenna, tr("Device default"));
     auto clock = field(tr("Clock source"), cfg.clock, tr("Device default"));
     auto settings = field(tr("Device settings"), cfg.settings, tr("key=value,key=value"));
-    auto info = new QLabel(tr("Start transmits native I/Q. Dream subtracts the configured IF "
-                              "(%1 Hz) from the DRM frequency when tuning the radio. "
+    auto info = new QLabel(tr("Start transmits RF. Dream compensates for the %1 Hz IF.\n"
                               "SDR output is off when Dream next opens.").arg(tx.GetCarrierOffset()));
     info->setWordWrap(true);
     form->addRow(info);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form->addRow(buttons);
+
+    QTimer debounce;
+    debounce.setSingleShot(true);
+    bool probing = false;
+    auto ok = buttons->button(QDialogButtonBox::Ok);
+    auto refreshGain = [&] {
+        debounce.stop();
+        gain->setEnabled(false);
+        gain->setRange(0, 0);
+        gain->setSpecialValueText(tr("N/A"));
+        gains->clear();
+        gains->setEnabled(false);
+        gains->setPlaceholderText(QString());
+        gains->setToolTip(QString());
+        retry->hide();
+        ok->setEnabled(!enabled->isChecked());
+        if (!enabled->isChecked() || device->currentText().trimmed().isEmpty()) {
+            range->setText(tr("Select a TX device"));
+            return;
+        }
+        range->setText(tr("Reading gain range…"));
+        debounce.start(350);
+    };
+    connect(&debounce, &QTimer::timeout, &dialog, [&] {
+        // Serialize opens if the user edits a channel while a probe is pending.
+        if (probing) {
+            debounce.start();
+            return;
+        }
+        probing = true;
+        auto probe = new GainProbe;
+        probe->selection.device = device->currentText().trimmed().toStdString();
+        probe->selection.channel = channel->text().trimmed().toStdString();
+        connect(probe, &QThread::finished, &dialog, [&, probe] {
+            probing = false;
+            const auto& selection = probe->selection;
+            if (debounce.isActive() || !enabled->isChecked()
+                    || selection.device != device->currentText().trimmed().toStdString()
+                    || selection.channel != channel->text().trimmed().toStdString())
+                return; // device or channel changed during discovery
+            if (!probe->error.isEmpty()) {
+                range->setText(probe->error);
+                retry->show();
+                return;
+            }
+            const auto& limits = probe->result;
+            const bool same = selection.device == cfg.device && selection.channel == cfg.channel;
+            if (limits.adjustable()) {
+                gain->setSpecialValueText(QString());
+                gain->setDecimals(limits.step > 0 && limits.step < 0.01 ? 4 : 2);
+                gain->setRange(limits.minimum, limits.maximum);
+                gain->setSingleStep(limits.step > 0 ? limits.step : 1.0);
+                bool valid = false;
+                const double previous = QString::fromStdString(cfg.gain).toDouble(&valid);
+                gain->setValue(same && valid && previous >= limits.minimum && previous <= limits.maximum
+                               ? previous : limits.defaultValue());
+                gain->setEnabled(true);
+                range->setText(tr("%1 to %2 dB").arg(limits.minimum).arg(limits.maximum));
+            } else {
+                range->setText(tr("No adjustable TX gain"));
+            }
+            if (!limits.stages.empty()) {
+                QStringList names;
+                for (const auto& name : limits.stages)
+                    names << QString::fromStdString(name);
+                gains->setPlaceholderText(tr("Optional: %1=value").arg(names.first()));
+                gains->setToolTip(tr("Available stages: %1").arg(names.join(", ")));
+                if (same)
+                    gains->setText(QString::fromStdString(cfg.gains));
+                gains->setEnabled(true);
+            }
+            ok->setEnabled(true);
+        });
+        connect(probe, &QThread::finished, probe, &QObject::deleteLater);
+        probe->start();
+    });
+    connect(enabled, &QCheckBox::toggled, &dialog, refreshGain);
+    connect(device, &QComboBox::editTextChanged, &dialog, refreshGain);
+    connect(channel, &QLineEdit::textChanged, &dialog, refreshGain);
+    connect(retry, &QPushButton::clicked, &dialog, refreshGain);
+    refreshGain();
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         if (enabled->isChecked() && (device->currentText().trimmed().isEmpty() ||
@@ -113,7 +228,8 @@ void SoapyTxButton::configure()
     cfg.frequency = frequency->text().trimmed().toStdString();
     cfg.rate = rate->text().trimmed().toStdString();
     cfg.channel = channel->text().trimmed().toStdString();
-    cfg.gain = gain->text().trimmed().toStdString();
+    cfg.gain = gain->isEnabled() ? QString::number(gain->value(), 'f', gain->decimals()).toStdString()
+                                 : std::string();
     cfg.gains = gains->text().trimmed().toStdString();
     cfg.bandwidth = bandwidth->text().trimmed().toStdString();
     cfg.antenna = antenna->text().trimmed().toStdString();
