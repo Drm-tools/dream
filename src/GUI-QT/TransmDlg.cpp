@@ -1390,14 +1390,16 @@ void TransmDialog::OnRadioCodec(int iID)
 		Parameters.Service[0].AudioParam.eAudioSamplRate = CAudioParam::AS_24KHZ;
 		if (Parameters.Service[0].AudioParam.eAudioMode == CAudioParam::AM_RESERVED)
 			Parameters.Service[0].AudioParam.eAudioMode = CAudioParam::AM_MONO;
-		if (pAACCodecDlg)
-			pAACCodecDlg->Refresh();
 	}
 	if (eNewAudioCoding == CAudioParam::AC_xHE_AAC)
 		Parameters.Service[0].AudioParam.eAudioMode = CheckBoxXHEStereo->isChecked()
 			? CAudioParam::AM_STEREO : CAudioParam::AM_MONO;
 
 	Parameters.Unlock();
+
+	/* Refresh() locks the parameters itself: only call it after the unlock */
+	if (eNewAudioCoding == CAudioParam::AC_AAC && pAACCodecDlg)
+		pAACCodecDlg->Refresh();
 }
 
 void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)

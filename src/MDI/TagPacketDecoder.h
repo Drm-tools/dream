@@ -50,8 +50,12 @@ public:
 	virtual ~CTagPacketDecoder() {}
 
 protected:
+	// Decode the AF packet at the start of the vector, iLenAFPkt returns its length in bytes
+	Error DecodeOneAFPacket(CVectorEx<_BINARY>& vecbiAFPkt, int& iLenAFPkt);
+
 	// Go through all the tag item decoders to find one that matches the current tag name.
-	int DecodeTag(CVector<_BINARY>& vecbiTag);
+	// iMaxBytes is what is left of the tag packet, a longer tag is not decoded
+	int DecodeTag(CVector<_BINARY>& vecbiTag, int iMaxBytes);
 
 	void AddTagItemDecoder(CTagItemDecoder *pTagItemDecoder);
 

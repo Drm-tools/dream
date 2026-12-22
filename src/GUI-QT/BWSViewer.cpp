@@ -33,10 +33,16 @@
 #include <QDir>
 #include <QFile>
 #include <QMessageBox>
+#include <QBuffer>
 #include <QWebEngineHistory>
+#include <QWebEnginePage>
+#include <QWebEngineProfile>
+#include <QWebEngineUrlScheme>
 
 
-#define CACHE_HOST          "127.0.0.1" /* Not an actual server, MUST be set to "127.0.0.1" */
+/* The received website is at dream-bws://received/, no server is involved */
+#define BWS_SCHEME          "dream-bws"
+#define BWS_HOME            BWS_SCHEME "://received/"
 
 #define ICON_REFRESH        ":/icons/Refresh.png"
 #define ICON_STOP           ":/icons/Stop.png"
@@ -47,16 +53,25 @@
 
 BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     CWindow(parent, Settings, "BWS"),
-    nam(this, cache, waitobjs, bAllowExternalContent, strCacheHost),
     rx(nrx), decoder(nullptr), bHomeSet(false), bPageLoading(false),
     bSaveFileToDisk(false), bRestrictedProfile(false), bAllowExternalContent(true),
     bClearCacheOnNewService(true), bDirectoryIndexChanged(false),
-    iLastAwaitingOjects(0), strCacheHost(CACHE_HOST),
+    iLastAwaitingOjects(0), profile(nullptr), interceptor(nullptr),
     iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0)
 {
     setupUi(this);
 
-    /* Setup webView */
+    /* Setup webView, with a profile that keeps nothing on disk */
+    profile = new QWebEngineProfile(this);
+    profile->installUrlSchemeHandler(BWS_SCHEME, new CBWSSchemeHandler(cache, waitobjs, profile));
+    interceptor = new CBWSRequestInterceptor(profile);
+    interceptor->bAllowExternalContent = bAllowExternalContent;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 13, 0)
+    profile->setUrlRequestInterceptor(interceptor);
+#else
+    profile->setRequestInterceptor(interceptor);
+#endif
+    webView->setPage(new QWebEnginePage(profile, webView));
     webView->pageAction(QWebEnginePage::OpenLinkInNewWindow)->setVisible(false);
     webView->pageAction(QWebEnginePage::DownloadLinkToDisk)->setVisible(false);
     webView->pageAction(QWebEnginePage::OpenLinkInNewWindow)->setVisible(false);
@@ -92,6 +107,16 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
 
 BWSViewer::~BWSViewer()
 {
+    /* The page must go before its profile, and both before the cache */
+    delete webView;
+    delete profile;
+}
+
+void BWSViewer::RegisterUrlScheme()
+{
+    QWebEngineUrlScheme scheme(BWS_SCHEME);
+    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
+    QWebEngineUrlScheme::registerScheme(scheme);
 }
 
 void BWSViewer::UpdateButtons()
@@ -121,7 +146,7 @@ void BWSViewer::UpdateStatus()
         iLastAwaitingOjects = waitobjs;
         if (iLastAwaitingOjects)
             text += tr("  |  %1 %2 pending").arg(iLastAwaitingOjects).arg(ObjectStr(iLastAwaitingOjects));
-        if (bAllowExternalContent && webView->url().isValid() && webView->url().host() != strCacheHost)
+        if (bAllowExternalContent && webView->url().isValid() && webView->url().scheme() != BWS_SCHEME)
             text += "  |  " + webView->url().toString();
         LabelStatus->setText(text);
     }
@@ -230,7 +255,7 @@ void BWSViewer::OnTimer()
 
 void BWSViewer::OnHome()
 {
-    webView->load("http://" + strCacheHost);
+    webView->load(QUrl(BWS_HOME));
 }
 
 void BWSViewer::OnStopRefresh()
@@ -284,12 +309,17 @@ void BWSViewer::OnWebViewLoadFinished(bool ok)
 
 void BWSViewer::OnWebViewTitleChanged(const QString& title)
 {
-    LabelTitle->setText("<b>" + title + "</b>");
+    /* A page without a title has its address here */
+    if (title.startsWith(BWS_SCHEME) || title.startsWith("about:"))
+        LabelTitle->setText("");
+    else
+        LabelTitle->setText("<b>" + title + "</b>");
 }
 
 void BWSViewer::OnAllowExternalContent(bool isChecked)
 {
     bAllowExternalContent = isChecked;
+    interceptor->bAllowExternalContent = isChecked;
 }
 
 void BWSViewer::OnSetProfile(bool isChecked)
@@ -311,6 +341,7 @@ void BWSViewer::eventShow(QShowEvent*)
 {
     bAllowExternalContent = getSetting("allowexternalcontent", bAllowExternalContent);
     actionAllow_External_Content->setChecked(bAllowExternalContent);
+    interceptor->bAllowExternalContent = bAllowExternalContent;
 
     bSaveFileToDisk = getSetting("savefiletodisk", bSaveFileToDisk);
     actionSave_File_to_Disk->setChecked(bSaveFileToDisk);
@@ -516,54 +547,17 @@ void CWebsiteCache::AddObject(QString strObjName, QString strContentType, CVecto
     emit ObjectAdded(strObjName);
 }
 
-int CWebsiteCache::GetObjectContentType(const QString& strObjName, QString& strContentType)
+bool CWebsiteCache::GetObject(const QString& strObjName, QString& strContentType, QByteArray& data)
 {
-    int id = 0;
     mutex.lock();
         CWebsiteObject* obj = FindObject(strObjName);
         if (obj)
         {
-            id = obj->id;
             strContentType = obj->strContentType;
+            data = obj->data;
         }
     mutex.unlock();
-    return id;
-}
-
-int CWebsiteCache::GetObjectSize(const QString& strObjName, const unsigned int id)
-{
-    int size = 0;
-    mutex.lock();
-        CWebsiteObject* obj = FindObject(strObjName);
-        if (obj && obj->id == id)
-        {
-            size = obj->data.size();
-        }
-    mutex.unlock();
-    return size;
-}
-
-int CWebsiteCache::CopyObjectData(const QString& strObjName, const unsigned int id, char *buffer, int maxsize, int offset)
-{
-    int size = -1;
-    if (maxsize >= 0 && offset >= 0)
-    {
-        mutex.lock();
-            CWebsiteObject* obj = FindObject(strObjName);
-            if (obj && obj->id == id)
-            {
-                size = obj->data.size();
-                if (offset < size)
-                {
-                    size -= offset;
-                    if (size > maxsize)
-                        size = maxsize;
-                    memcpy(buffer, &obj->data.data()[offset], size);
-                }
-            }
-        mutex.unlock();
-    }
-    return size;
+    return obj != nullptr;
 }
 
 CWebsiteObject* CWebsiteCache::FindObject(const QString& strObjName)
@@ -594,79 +588,71 @@ QString CWebsiteCache::GetDirectoryIndex()
 
 
 //////////////////////////////////////////////////////////////////
-// CNetworkReplyCache implementation
+// CBWSSchemeHandler implementation
 
-CNetworkReplyCache::CNetworkReplyCache(QNetworkAccessManager::Operation op,
-    const QNetworkRequest& req, CWebsiteCache& cache, CCounter& waitobjs)
-    : cache(cache), waitobjs(waitobjs),
-    readOffset(0), emitted(false), id(0)
+CBWSSchemeHandler::CBWSSchemeHandler(CWebsiteCache& cache, CCounter& waitobjs, QObject* parent)
+    : QWebEngineUrlSchemeHandler(parent), cache(cache), waitobjs(waitobjs)
+{
+    connect(&cache, SIGNAL(ObjectAdded(QString)), this, SLOT(OnObjectAdded(QString)));
+}
+
+void CBWSSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
 {
     /* ETSI TS 101 498-1 Section 6.2.3 */
-    QString strUrl(req.url().toString());
-    QString strDirectoryIndex;
+    QString strUrl(job->requestUrl().toString());
     if (IsUrlDirectory(strUrl))
-        strDirectoryIndex = cache.GetDirectoryIndex();
-    path = UrlEncodePath(strUrl + strDirectoryIndex);
+        strUrl += cache.GetDirectoryIndex();
+    const QString path = UrlEncodePath(strUrl);
 
-    connect(&cache, SIGNAL(ObjectAdded(QString)), this, SLOT(CheckObject(QString)));
-    setOperation(op);
-    setRequest(req);
-    setUrl(req.url());
-    open(QIODevice::ReadOnly);
-    QCoreApplication::postEvent(this, new QEvent(QEvent::User));
+    if (Reply(path, job))
+        return;
+
+    /* Not received yet */
+    waiting.insert(std::make_pair(path, job));
     waitobjs++;
-};
-
-CNetworkReplyCache::~CNetworkReplyCache()
-{
-    waitobjs--;
-};
-
-void CNetworkReplyCache::customEvent(QEvent* event)
-{
-    if (event->type() == QEvent::User)
-        CheckObject(path);
-}
-
-qint64 CNetworkReplyCache::bytesAvailable() const
-{
-    return cache.GetObjectSize(path, id);
-}
-
-qint64 CNetworkReplyCache::readData(char * data, qint64 maxSize)
-{
-    int len = cache.CopyObjectData(path, id, data, maxSize, readOffset);
-    if (len > 0)
-        readOffset += len;
-    return len;
-}
-
-void CNetworkReplyCache::CheckObject(QString strObjName)
-{
-    if (!emitted && path == strObjName)
-    {
-        QString strContentType;
-        unsigned int new_id = cache.GetObjectContentType(path, strContentType);
-        if (new_id)
+    connect(job, &QObject::destroyed, this, [this, job]() {
+        for (auto it = waiting.begin(); it != waiting.end(); ++it)
         {
-            id = new_id;
-            setRawHeader(QByteArray("Content-Type"), strContentType.toUtf8());
-            emitted = true;
-            emit readyRead(); /* needed for Qt 4.6 */
-            emit finished();
+            if (it->second == job)
+            {
+                waiting.erase(it);
+                waitobjs--;
+                break;
+            }
         }
+    });
+}
+
+bool CBWSSchemeHandler::Reply(const QString& path, QWebEngineUrlRequestJob* job)
+{
+    QString strContentType;
+    QByteArray data;
+    if (!cache.GetObject(path, strContentType, data))
+        return false;
+    QBuffer* buffer = new QBuffer(job); /* deleted with the job */
+    buffer->setData(data);
+    job->reply(strContentType.toUtf8(), buffer);
+    return true;
+}
+
+void CBWSSchemeHandler::OnObjectAdded(QString strObjName)
+{
+    for (auto it = waiting.find(strObjName); it != waiting.end(); it = waiting.find(strObjName))
+    {
+        QWebEngineUrlRequestJob* job = it->second;
+        waiting.erase(it);
+        waitobjs--;
+        Reply(strObjName, job);
     }
 }
 
 
 //////////////////////////////////////////////////////////////////
-// CNetworkAccessManager implementation
+// CBWSRequestInterceptor implementation
 
-QNetworkReply* CNetworkAccessManager::createRequest(Operation op, const QNetworkRequest& req, QIODevice* outgoingData)
+void CBWSRequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo& info)
 {
-    if (!bAllowExternalContent || req.url().host() == strCacheHost)
-        return new CNetworkReplyCache(op, req, cache, waitobjs);
-    else
-        return QNetworkAccessManager::createRequest(op, req, outgoingData);
+    const QString scheme = info.requestUrl().scheme();
+    if (!bAllowExternalContent && scheme != BWS_SCHEME && scheme != "data" && scheme != "blob" && scheme != "about")
+        info.block(true);
 }
-
