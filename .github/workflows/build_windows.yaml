@@ -155,7 +155,7 @@ jobs:
         python windows/bundle_sdr.py
         if ($LASTEXITCODE -ne 0) { throw 'SDR packaging failed' }
         # Keep build tools and system SoapySDR installations out of the test.
-        Remove-Item Env:SOAPY_SDR_ROOT, Env:SOAPY_SDR_PLUGIN_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:SOAPY_SDR_ROOT, Env:SOAPY_SDR_PLUGIN_PATH, Env:UHD_IMAGES_DIR -ErrorAction SilentlyContinue
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
         $info = & .\bundle\bin\SoapySDRUtil.exe --info
         if ($LASTEXITCODE -ne 0) { throw 'SoapySDRUtil failed' }
@@ -163,6 +163,24 @@ jobs:
         $factories = $info -match '^Available factories'
         foreach ($driver in 'hackrf', 'lime', 'plutosdr', 'uhd') {
           if (!($factories -match "\b$driver\b")) { throw "Missing SoapySDR driver $driver" }
+        }
+        $uhd = & .\bundle\bin\uhd_config_info.exe --version --enabled-components --images-dir
+        if ($LASTEXITCODE -ne 0) { throw 'uhd_config_info failed' }
+        $uhd
+        if (!($uhd -match '^UHD 4\.10\.0\.0\b')) { throw 'Recheck the image manifest for this UHD version' }
+        $components = $uhd -match '^Enabled components:'
+        foreach ($component in 'USB', 'USRP1', 'USRP2', 'B100', 'B200') {
+          if (!($components -match "\b$component\b")) { throw "Missing UHD component $component" }
+        }
+        $images = (Resolve-Path .\bundle\share\uhd\images).Path
+        $reported = ($uhd -match '^Images directory:') -replace '^Images directory:\s*', ''
+        if (!$reported -or (Resolve-Path -LiteralPath $reported).Path -ne $images) {
+          throw 'UHD did not find the bundled images'
+        }
+        foreach ($file in 'usrp1_fw.ihx', 'usrp1_fpga.rbf', 'usrp2_fw.bin', 'usrp2_fpga.bin',
+                         'usrp_b100_fw.ihx', 'usrp_b100_fpga.bin', 'usrp_b200_fw.hex',
+                         'usrp_b200_fpga.bin', 'usrp_b210_fpga.bin') {
+          if (!(Test-Path "$images\$file" -PathType Leaf)) { throw "Missing UHD image $file" }
         }
 
     - name: Upload artifact

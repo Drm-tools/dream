@@ -13,8 +13,16 @@ to build without this output. SoapySDR receiver support remains available.
 
 The Windows x64 ZIP includes HackRF, LimeSDR, PlutoSDR and USRP modules.
 Extract the whole ZIP and run `bin\dream.exe` or `bin\cdream.exe`. Keep
-`bin`, `lib` and `share` together. See `README.txt` for USB driver and UHD
-image requirements. Run `.\bin\SoapySDRUtil.exe --info` to check loaded modules.
+`bin`, `lib` and `share` together. Run `.\bin\SoapySDRUtil.exe --info` to check
+loaded modules. Windows USB drivers may need to be installed separately.
+
+The bundle includes the default [UHD 4.10 firmware and FPGA images](https://github.com/EttusResearch/uhd/blob/v4.10.0.0/images/manifest.txt)
+for USRP1, B100, B200, B210 and USRP2. For USB models, UHD loads the images
+from `share\uhd\images`. Check the active directory with
+`.\bin\uhd_config_info.exe --images-dir`. See `README.txt` if another UHD
+installation overrides the bundled path. The Ethernet USRP2 boots from
+an [SD card prepared separately](https://files.ettus.com/manual/page_usrp2.html).
+Extracting the ZIP does not update that card.
 
 For other builds, install the SoapySDR module for the radio separately.
 Use `SoapySDRUtil --find`
