@@ -85,7 +85,13 @@ If the radio stalls or the active stream runs out of input for one second,
 Dream stops the stream. Check the input, supported sample rate, host load
 and USB throughput. A failed SDR setup does not fall back to audio output.
 
-## Hardware-free test
+## Hardware-free tests
+
+The Linux CI test in `DreamTests/tst_txfilter.cpp` checks the transmit
+filter across a symbol boundary. It measures gain at every carrier frequency
+for modes A–D and requires at least 70 dB rejection at the corresponding
+mirror frequencies when the bands are separate. At zero IF it checks that
+the filter preserves wanted carriers on both sides of DC.
 
 From the repository root on Linux, run the same mock driver test as CI.
 
