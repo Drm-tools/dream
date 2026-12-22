@@ -53,7 +53,7 @@
 /// handling of NML (news markup language for Journaline) data
 ///
 /// @file       NML.cpp
-/// @author     Michael Reichenb�her <rbr@iis.fraunhofer.de>
+/// @author     Michael Reichenbäher <rbr@iis.fraunhofer.de>
 ///
 /// $Id: NML.cpp,v 1.9 2012/09/30 10:33:58 jcable Exp $
 ///
