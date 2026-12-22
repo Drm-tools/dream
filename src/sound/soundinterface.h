@@ -31,6 +31,7 @@
 
 #include "../util/Vector.h"
 #include "selectioninterface.h"
+#include <atomic>
 
 class CParameter;
 
@@ -46,8 +47,15 @@ public:
 	virtual std::string	GetVersion() = 0;
  	virtual CSoundInInterface* GetItem() = 0;
 
+    // Let a TX worker leave a blocking read before closing the device.
+    virtual void InterruptRead() { interrupted = true; }
+    void ResetInterrupt() { interrupted = false; }
+    bool Interrupted() const { return interrupted.load(); }
+
 	/* true once a finite source (stdin) is exhausted */
 	virtual bool IsEof() { return false; }
+private:
+    std::atomic<bool> interrupted{false};
 };
 
 class CSoundOutInterface: public CSelectionInterface

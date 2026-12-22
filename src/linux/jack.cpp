@@ -363,6 +363,7 @@ bool CSoundInJack::Read(CVector<short> &psData, CParameter&) {
   const int delay_ms = 100;
 #ifdef _WIN32
   while (jack_ringbuffer_read_space(capture_data.buff) < bytes) {
+    if (Interrupted()) return true;
     Sleep(delay_ms);
   }
 #else
@@ -371,6 +372,7 @@ bool CSoundInJack::Read(CVector<short> &psData, CParameter&) {
   const long one_ms = 1000000L; // nanoseconds
   delay.tv_nsec = delay_ms * one_ms;
   while (jack_ringbuffer_read_space(capture_data.buff) < bytes) {
+    if (Interrupted()) return true;
     nanosleep(&delay, NULL);
   }
 #endif

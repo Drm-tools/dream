@@ -33,6 +33,9 @@
 #define DATA_H__3B0BA660_CA63_4344_BB2B_23E7A0D31912__INCLUDED_
 
 #include "sound/soundinterface.h"
+#ifdef HAVE_SDR_TX
+#include "sound/TxAudioCapture.h"
+#endif
 #include "Parameter.h"
 #include "util/Modul.h"
 #include "FAC/FAC.h"
@@ -75,7 +78,13 @@ public:
         return SignalLevelMeterR.Level();
     }
     void SetSoundInterface(CSoundInInterface* device) { pSound = device; }
-    void Stop() { if (pSound != nullptr) pSound->Close(); }
+    void Stop();
+#ifdef HAVE_SDR_TX
+    void SetAudioClock(std::shared_ptr<SoapyTxLevels> status) {
+        capture.reset();
+        levels = status;
+    }
+#endif
     bool InputEnded() { return pSound != nullptr && pSound->IsEof(); }
     std::string GetSoundInterfaceVersion() {
         return pSound->GetVersion();
@@ -83,6 +92,10 @@ public:
 
 protected:
     CSoundInInterface*  pSound;
+#ifdef HAVE_SDR_TX
+    std::shared_ptr<SoapyTxLevels> levels;
+    std::unique_ptr<CTxAudioCapture> capture;
+#endif
     CVector<_SAMPLE> vecsSoundBuffer;
     CSignalLevelMeter SignalLevelMeter;
     CSignalLevelMeter SignalLevelMeterL, SignalLevelMeterR;

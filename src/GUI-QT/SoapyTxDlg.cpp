@@ -91,8 +91,14 @@ void SoapyTxButton::refresh()
         QString label = tr("SDR TX · %1 Hz").arg(QString::fromStdString(cfg.frequency));
         if (tx.isRunning())
             label += tr(" · %1 underruns").arg(tx.sdrUnderruns());
+        QString detail = QString::fromStdString(cfg.device);
+        if (tx.isRunning() && cfg.levels->audioClock) {
+            label += tr(" · Audio %1 ppm").arg(cfg.levels->audioPpm.load(), 0, 'f', 1);
+            detail += tr("\nAudio input: %1 underruns, %2 overruns")
+                       .arg(cfg.levels->audioUnderruns.load()).arg(cfg.levels->audioOverruns.load());
+        }
         setText(label);
-        setToolTip(QString::fromStdString(cfg.device));
+        setToolTip(detail);
     }
 }
 

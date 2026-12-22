@@ -105,6 +105,7 @@ public:
 
 	bool Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocking);
 	bool Read(CVector<_SAMPLE> &psData, CParameter &Parameters);
+    void InterruptRead() override;
 	void Close();
 #ifdef CLOCK_DRIFT_ADJ_ENABLED
 	void SetCommonParamPtr(pa_common *cp_ptr) { cp = cp_ptr; }

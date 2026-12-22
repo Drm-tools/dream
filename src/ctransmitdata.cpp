@@ -165,29 +165,9 @@ void CTransmitData::WriteOut()
         SendBlock(vecsDataOut);
         return;
     }
-    /* resample the frame (I and Q, or the two copies of the real signal) by 1 + offset, then
-       send fixed size blocks from a FIFO */
-    const _REAL rRatio = _REAL(1.0) + rateSource();
-    const int iHalf = iBigBlockSize / 2;
-    for (int i = 0; i < iHalf; i++)
-    {
-        vecrResInI[i] = vecsDataOut[2 * i];
-        vecrResInQ[i] = vecsDataOut[2 * i + 1];
-    }
-    const int n = ResampleI.Resample(&vecrResInI, &vecrResOutI, rRatio);
-    ResampleQ.Resample(&vecrResInQ, &vecrResOutQ, rRatio);
-    for (int i = 0; i < n; i++)
-    {
-        vecsResFifo.push_back(Real2Sample(vecrResOutI[i]));
-        vecsResFifo.push_back(Real2Sample(vecrResOutQ[i]));
-    }
-    while (int(vecsResFifo.size()) >= iBigBlockSize)
-    {
-        for (int i = 0; i < iBigBlockSize; i++)
-            vecsChunk[i] = vecsResFifo[size_t(i)];
-        vecsResFifo.erase(vecsResFifo.begin(), vecsResFifo.begin() + iBigBlockSize);
+    resampler.Push(vecsDataOut, rateSource());
+    while (resampler.Pop(vecsChunk))
         SendBlock(vecsChunk);
-    }
 }
 
 void CTransmitData::SendBlock(CVector<short>& vecsOut)
@@ -304,18 +284,9 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     vecsPace.Init(iBigBlockSize);
 
     /* MDI rate lock */
-    vecsResFifo.clear();
-    vecsChunk.Init(iBigBlockSize);
-    if (rateSource)
-    {
-        const int iHalf = iBigBlockSize / 2;
-        ResampleI.Init(iHalf);
-        ResampleQ.Init(iHalf);
-        vecrResInI.Init(iHalf, 0.0);
-        vecrResInQ.Init(iHalf, 0.0);
-        /* at most 0.2 % more samples out than in, plus the rounding */
-        vecrResOutI.Init(iHalf + iHalf / 100 + 16, 0.0);
-        vecrResOutQ.Init(iHalf + iHalf / 100 + 16, 0.0);
+    if (rateSource) {
+        vecsChunk.Init(iBigBlockSize);
+        resampler.Init(iBigBlockSize);
     }
 
     /* Init bandpass filter object */

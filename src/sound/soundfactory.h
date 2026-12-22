@@ -28,6 +28,9 @@ class CSoundFactoryIn: public CSoundFactory<CSoundInInterface>
 {
 public:
     CSoundFactoryIn();
+    bool IsSoundCard() const { return currentDriver < soundCards; }
+private:
+    size_t soundCards = 0;
 };
 
 class CSoundFactoryOut: public CSoundFactory<CSoundOutInterface>

@@ -46,7 +46,7 @@ public:
 
     bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
     void ReInit();
-    bool Read(CVector<short> &psData);
+    bool Read(CVector<short> &psData, const CSoundInInterface& input);
     bool Write(CVector<short> &psData);
     void Close();
 

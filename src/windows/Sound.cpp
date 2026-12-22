@@ -121,12 +121,15 @@ bool CSoundInMMSystem::Read(CVector<short> &psData, CParameter &)
     }
 
     /* Wait until data is available */
-    if (!(m_WaveInHeader[iWhichBuffer].dwFlags & WHDR_DONE))
+    while (!(m_WaveInHeader[iWhichBuffer].dwFlags & WHDR_DONE))
     {
-        if (bBlocking)
-            WaitForSingleObject(m_WaveEvent, INFINITE);
-        else
+        if (!bBlocking)
             return false;
+        // An event may belong to another buffer. Only copy a completed one.
+        if (Interrupted())
+            return true;
+        if (WaitForSingleObject(m_WaveEvent, 100) == WAIT_FAILED)
+            throw CGenErr("Sound input failed waiting for a capture buffer");
     }
 
     /* Check if buffers got lost */
@@ -190,11 +193,12 @@ bool CSoundInMMSystem::Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlo
     bool bChanged = false;
 
     /* Set internal parameter */
+    const bool resize = bChangDev || iBufferSize != iNewBufferSize;
     iBufferSize = iNewBufferSize;
     bBlocking = bNewBlocking;
 
     /* Check if device must be opened or reinitialized */
-    if (bChangDev || iSampleRate != iNewSampleRate)
+    if (resize || iSampleRate != iNewSampleRate)
     {
         iSampleRate = iNewSampleRate;
 

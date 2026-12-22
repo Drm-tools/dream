@@ -142,8 +142,10 @@ bool CSoundInAlsa::Read(CVector<short>& psData, CParameter& Parameters)
     RecThread.SoundBuf.lock();  // we need exclusive access
 
     while ( RecThread.SoundBuf.GetFillLevel() < iInBufferSize ) {
-
-
+        if (Interrupted()) {
+            RecThread.SoundBuf.unlock();
+            return true;
+        }
         // not enough data, sleep a little
         RecThread.SoundBuf.unlock();
         usleep(1000); //1ms
