@@ -534,7 +534,7 @@ void CTextMessageDecoder::ResetSegments()
 {
     //for (int i = 0; i < MAX_NUM_SEG_TEXT_MESSAGE; i++)
     //    Segment[i].bIsOK = false;
-    for(CTextMessSegment segment: Segment) segment.bIsOK = false;
+    for(CTextMessSegment& segment: Segment) segment.bIsOK = false;
 
     iNumSegments = 0;
 }
