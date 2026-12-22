@@ -9,6 +9,7 @@
     "sha256": "465d02f9c071bee971d320a71d1d7f0be7d672f964f610259e7fbc5aea97690d",
     "files": [
       "Library/bin/boost_filesystem.dll",
+      "Library/bin/boost_program_options.dll",
       "Library/bin/boost_serialization.dll",
       "Library/bin/boost_thread.dll"
     ]
@@ -89,13 +90,45 @@
   "uhd-4.10.0.0-py312h13da0a4_2.conda": {
     "sha256": "7131f6bc9015c9e20d83e11c597d65c28da88a1ffa56cf5feabb571cb02df58a",
     "files": [
-      "Library/bin/uhd.dll"
+      "Library/bin/uhd.dll",
+      "Library/bin/uhd_config_info.exe"
     ]
   },
   "zstd-1.5.7-h534d264_7.conda": {
     "sha256": "ca7daae4f218a11fab82cc2857f0ea518ec3f46acec60490485347a4c22c6b3e",
     "files": [
       "Library/bin/zstd.dll"
+    ]
+  },
+  "usrp1/fpga-6bea23d/usrp1_usrp1_fpga_default-g6bea23d.zip": {
+    "sha256": "03bf72868c900dd0853bf48e2ede91058d579829b0e70c021e51b0e282d1d5be",
+    "files": [
+      "usrp1_fw.ihx",
+      "usrp1_fpga.rbf"
+    ]
+  },
+  "usrp2/fpga-6bea23d/usrp2_usrp2_fw_default-g6bea23d.zip": {
+    "sha256": "d523a18318cb6a7637be40484bf03a6f54766410fee2c1a1f72e8971ea9a9cb6",
+    "files": [
+      "usrp2_fw.bin"
+    ]
+  },
+  "usrp2/fpga-6bea23d/usrp2_usrp2_fpga_default-g6bea23d.zip": {
+    "sha256": "505c70aedc8cdfbbfe654bcdbe1ce604c376e733a44cdd1351571f61a7f1cb49",
+    "files": [
+      "usrp2_fpga.bin"
+    ]
+  },
+  "usrp1/fpga-6bea23d/usrp1_b100_fw_default-g6bea23d.zip": {
+    "sha256": "867f17fac085535dbcb01c226ce87acf49806de6ed0ae9b214d7c8da86e2a71d",
+    "files": [
+      "usrp_b100_fw.ihx"
+    ]
+  },
+  "usrp1/fpga-6bea23d/usrp1_b100_fpga_default-g6bea23d.zip": {
+    "sha256": "7f2306f21e17aa3fae3f966d08c6297d6cf42041974f846ca89f0d633ece8769",
+    "files": [
+      "usrp_b100_fpga.bin"
     ]
   },
   "b2xx/uhd-c37b318/b2xx_b200_fpga_default-gc37b318.zip": {
