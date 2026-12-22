@@ -425,69 +425,19 @@ void CMDIFeeder::GetMSC(CVector<_BINARY>& vecbiOut, CParameter& Parameters)
    one per 400 ms of its clock: a difference of 300 ppm (a sound card crystal can be that far
    off) is a frame every 22 minutes, so the latency would run away or down to nothing, and
    then late packets leave holes in the signal. A slow PI loop moves the output sample rate a little (the
-   transmitter resamples by 1 + rRateOffset) to keep the latency at the size of the jitter
+   transmitter resamples by 1 + clock.RateOffset()) to keep the latency at the size of the jitter
    buffer. Time constant about 4.4 minutes, the offset changes by at most 5 ppm per frame. */
 void CMDIFeeder::UpdateRate(const Frame& f)
 {
     if (!f.bArrived || !pSource->IsRealTime())
         return;
-    const _REAL rT = 0.4; /* a logical frame */
-    rLatency = std::chrono::duration<_REAL>(std::chrono::steady_clock::now() - f.tArrived).count();
+    _REAL latency = std::chrono::duration<_REAL>(std::chrono::steady_clock::now() - f.tArrived).count();
     /* the output is sent in whole frames: the extra samples made by the resampler wait until
        they fill one, and only then slow the transmitter down by a frame. Count them now, or
        the loop sees the correction only every few minutes and overshoots. */
     if (outputBacklog)
-        rLatency += outputBacklog();
-    if (!bLatency) {
-        rLatencyFilt = rLatency;
-        bLatency = true;
-        bLatencyLocked = false;
-        iLatencyFrames = 0;
-        rLatencyCheck = rLatency;
-        return;
-    }
-    rLatencyFilt += _REAL(0.05) * (rLatency - rLatencyFilt);
-    /* At the start the loop only measures: the jitter buffer is partly used up to fill the
-       buffers after the transmitter (the sound card, or radiod's queue and the pipe to it), and
-       the latency left when they are full is the one to keep. That takes a while, and the
-       filtered latency lags behind, so wait until it has stopped moving: less than 4 ms in 10 s (a clock 400 ppm off still passes),
-       at least 20 s and at most 60 s. Taking it after a fixed 10 s gave a target of 233 ms
-       for a real 11 ms, and the loop then swung up to +1460 ppm and needed half an hour. */
-    const int iCheck = 25; /* 10 s */
-    if (!bLatencyLocked) {
-        ++iLatencyFrames;
-        if (iLatencyFrames % iCheck == 0) {
-            const _REAL rMoved = std::fabs(rLatencyFilt - rLatencyCheck);
-            if ((iLatencyFrames >= 2 * iCheck && rMoved < _REAL(0.004)) || iLatencyFrames >= 6 * iCheck) {
-                /* not less than half a frame: near zero the frames are used as they arrive,
-                   the transmitter waits for each, and a radio clock which is fast drains the
-                   queue after us without the latency showing it */
-                const _REAL rMinTarget = _REAL(0.2);
-                rLatencyTarget = rLatencyFilt > rMinTarget ? rLatencyFilt : rMinTarget;
-                bLatencyLocked = true;
-            }
-            rLatencyCheck = rLatencyFilt;
-        }
-        if (!bLatencyLocked) {
-            rLatencyTarget = rLatencyFilt;
-            return;
-        }
-    }
-    const _REAL e = (rLatencyFilt - rLatencyTarget) / rT; /* in frames */
-    /* critically damped (Kp = 2 sqrt(Ki)): time constant 1/sqrt(Ki) = 667 frames, about
-       4.4 minutes; a 300 ppm clock moves the latency by some 30 ms before it is caught */
-    const _REAL rKp = _REAL(0.003), rKi = _REAL(2.25e-6), rMax = _REAL(0.002), rSlew = _REAL(5e-6);
-    rIntegral += rKi * e;
-    if (rIntegral > rMax) rIntegral = rMax;
-    if (rIntegral < -rMax) rIntegral = -rMax;
-    /* a latency above the target means the frames are used too slowly: fewer output samples
-       per frame, so a negative offset */
-    _REAL rNew = -(rKp * e + rIntegral);
-    if (rNew > rMax) rNew = rMax;
-    if (rNew < -rMax) rNew = -rMax;
-    if (rNew > rRateOffset + rSlew) rNew = rRateOffset + rSlew;
-    if (rNew < rRateOffset - rSlew) rNew = rRateOffset - rSlew;
-    rRateOffset = rNew;
+        latency += outputBacklog();
+    clock.Update(latency);
 }
 
 void CMDIMSCSource::InitInternal(CParameter& Parameters)

@@ -406,7 +406,7 @@ int CSoundInPulse::Read_HW(void *recbuf, int size)
         }
 #endif
 
-        while ((size>0) && (pa_s != nullptr)) {
+        while ((size>0) && (pa_s != nullptr) && !Interrupted()) {
             if (!remaining_nbytes) {
                 nbytes = 0;
                 data   = nullptr;
@@ -874,6 +874,13 @@ bool CSoundInPulse::Read(CVector<_SAMPLE>& psData, CParameter &Parameters)
     bBufferingError = false;
 
     return bError;
+}
+
+void CSoundInPulse::InterruptRead()
+{
+    CSoundInInterface::InterruptRead();
+    if (pa_obj.pa_m)
+        pa_mainloop_wakeup(pa_obj.pa_m);
 }
 
 void CSoundInPulse::Close()

@@ -70,6 +70,27 @@ gradually and leave room for higher peaks. At +6 dB, sample amplitude nearly
 doubles. If a boosted peak reaches full scale, Dream stops before sending
 the affected block. Lower the I/Q gain before restarting.
 
+### Independent input and output clocks
+
+With live sound-card input, the SDR sets the pace. Dream buffers about
+1.6 seconds of audio before starting transmission. It reads stereo audio
+in 20 ms blocks and adapts the audio sample rate before encoding. The
+modulator continues to produce a full DRM frame every 400 ms of SDR time.
+Audio files and standard input bypass this correction.
+
+The SDR button shows the audio correction in parts per million (ppm).
+A negative value means Dream is shortening audio from a faster input.
+Hover over the button for audio underrun and overrun counts. The console
+logs these values every ten seconds. These counters are separate from
+underruns reported by the SDR driver. A missing audio frame produces
+silence while the buffer refills. Three consecutive missing frames stop TX.
+
+Live MDI uses the same controller and two-channel resampler. It measures
+packet age plus queued output and adjusts the modulated I/Q, because the
+input already contains encoded services. Both paths let the buffer settle
+for 20 to 60 seconds before applying corrections. Each correction is
+limited to ±2000 ppm and changes by at most 5 ppm per DRM frame.
+
 ## Command line
 
 For unattended operation supply the driver and frequency explicitly. The

@@ -18,6 +18,9 @@ struct SoapyTxLevels {
     static constexpr int maxGainDb = 12;
     std::atomic<float> gainDb{0};
     std::atomic<float> peakPower{0};
+    std::atomic<bool> audioClock{false};
+    std::atomic<float> audioPpm{0};
+    std::atomic<unsigned> audioUnderruns{0}, audioOverruns{0};
 };
 
 // Explicit TX selection, independent of the receiver's sound output.

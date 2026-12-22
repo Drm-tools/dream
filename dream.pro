@@ -454,8 +454,8 @@ soapysdr {
         }
         sdr-tx {
             DEFINES += HAVE_SDR_TX
-            HEADERS += src/sound/SoapyTx.h
-            SOURCES += src/sound/SoapyTx.cpp
+            HEADERS += src/sound/SoapyTx.h src/sound/TxAudioCapture.h
+            SOURCES += src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp
             contains(QT,gui) {
                 HEADERS += src/GUI-QT/SoapyTxDlg.h
                 SOURCES += src/GUI-QT/SoapyTxDlg.cpp
@@ -544,6 +544,7 @@ HEADERS += \
     src/PlotManager.h \
     src/ReceptLog.h \
     src/resample/ResampleFilter.h \
+    src/resample/TxClock.h \
     src/resample/Resample.h \
     src/Scheduler.h \
     src/SDC/SDC.h \
@@ -674,6 +675,7 @@ SOURCES += \
     src/Parameter.cpp \
     src/PlotManager.cpp \
     src/ReceptLog.cpp \
+    src/resample/TxClock.cpp \
     src/resample/Resample.cpp \
     src/resample/ResampleFilter.cpp \
     src/Scheduler.cpp \

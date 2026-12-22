@@ -59,6 +59,13 @@ jobs:
           src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-txfilter
         ./test-txfilter
 
+    - name: Test MDI and live audio clock compensation
+      run: |
+        g++ -std=c++11 -O2 -DNO_QT -pthread DreamTests/tst_txclock.cpp \
+          src/resample/TxClock.cpp src/resample/Resample.cpp src/resample/ResampleFilter.cpp \
+          src/sound/TxAudioCapture.cpp -o test-txclock
+        timeout 30 ./test-txclock
+
     - name: Test SoapySDR TX with a simulated device
       run: |
         g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \

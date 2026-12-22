@@ -350,8 +350,17 @@ void CDRMTransmitter::Init() {
   /* Fetch new sample rate if any */
   Parameters.FetchNewSampleRate();
 
+#ifdef HAVE_SDR_TX
+  // Only live PCM has a second sample clock. MDI measures packet age instead.
+  const bool live = !IsMDIInput() && !TransmitData.sdrConfig.device.empty() &&
+      soundinfactory.IsSoundCard() && GetInputDevice() != "-" && GetInputDevice() != "-mono" &&
+      Parameters.Service[0].eAudDataFlag == CService::SF_AUDIO;
+  ReadData.SetAudioClock(live ? TransmitData.sdrConfig.levels : nullptr);
+#endif
   if (IsMDIInput())
     InitMDI();
+  else
+    ReadData.SetSoundInterface(soundinfactory.GetItem());
 
   /* The xHE-AAC audio entity (SDC type 9) does not fit in the 4-QAM SDC of
      the narrow channels and of robustness mode D: use the 16-QAM SDC then */

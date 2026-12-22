@@ -108,6 +108,9 @@ What the transmitter does (`CMDIFeeder`, `CTransmitData`):
   1 + offset, the offset limited to ±2000 ppm and moving at most 5 ppm per frame. The transmitter
   then follows the clock of the content server; a receiver sees a constant, small sample rate
   offset. A file given to `--mdiin` is not real time: no rate lock then.
+  The controller and stereo resampler in `src/resample/TxClock.cpp` also
+  handle [live audio to SDR](SOAPY-TX.md#independent-input-and-output-clocks).
+  Each path has its own clock state and resampler history.
   The target is at least 200 ms: near zero the frames are used the moment they arrive, and a fast
   radio clock would drain the queue after the transmitter without the latency showing it.
 - **Pacing on stdin.** A sound card paces the transmitter by itself (the write blocks). A program which
