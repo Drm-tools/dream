@@ -13,10 +13,18 @@ struct SoapyTxGain {
     double defaultValue() const;
 };
 
+// Only these values are shared between the display and the active stream.
+struct SoapyTxLevels {
+    static constexpr int maxGainDb = 12;
+    std::atomic<float> gainDb{0};
+    std::atomic<float> peakPower{0};
+};
+
 // Explicit TX selection, independent of the receiver's sound output.
 struct SoapyTxConfig {
     std::string device, frequency, rate = "8000000", channel = "0";
     std::string gain, gains, bandwidth, antenna, clock, settings;
+    std::shared_ptr<SoapyTxLevels> levels = std::make_shared<SoapyTxLevels>();
     static std::vector<std::string> devices();
     SoapyTxGain probeGain() const;
 };

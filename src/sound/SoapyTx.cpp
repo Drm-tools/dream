@@ -99,6 +99,22 @@ SoapyTxGain gainRange(Device& radio, size_t ch)
     info.step = range.step();
     return info;
 }
+
+float sampleScale(float db)
+{
+    if (!(db >= 0 && db <= SoapyTxLevels::maxGainDb))
+        throw std::runtime_error("I/Q sample gain must be between 0 and 12 dB");
+    return std::pow(10.0f, db / 20.0f);
+}
+
+void storeSample(float& out, float value) { out = value; }
+void storeSample(short& out, float value)
+{
+    // Round only after checking the positive endpoint of signed 16-bit I/Q.
+    if (value >= 32767.5f)
+        throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
+    out = static_cast<short>(std::round(value));
+}
 }
 
 double SoapyTxGain::defaultValue() const
@@ -142,6 +158,9 @@ struct SoapyTx::Session {
     SoapySDR::Stream* stream = nullptr;
     soxr_t converter = nullptr;
     bool active = false, pollStatus = true;
+    std::shared_ptr<SoapyTxLevels> levels;
+    float scale = 1, target = 1, increment = 0;
+    size_t rampLength = 0, rampLeft = 0;
     size_t mtu = 0, stride = 0;
     std::atomic<unsigned>& underflows;
     std::thread worker;
@@ -182,6 +201,10 @@ struct SoapyTx::Session {
         const double rf = number(c.frequency, "RF frequency");
         const double lo = rf - offset;
         const double requested = number(c.rate, "sample rate");
+        levels = c.levels;
+        levels->peakPower = 0;
+        const float sampleDb = levels->gainDb.load();
+        scale = target = sampleScale(sampleDb);
         if (!(rf > 0 && lo > 0 && std::isfinite(lo)) || inputRate <= 0 ||
             requested < inputRate)
             throw std::runtime_error("Invalid RF frequency, IF or sample rate");
@@ -237,6 +260,7 @@ struct SoapyTx::Session {
         checkChoice(formats, format);
         stride = 2 * (useShort ? sizeof(short) : sizeof(float));
         auto io = soxr_io_spec(SOXR_INT16_I, useShort ? SOXR_INT16_I : SOXR_FLOAT32_I);
+        rampLength = std::max<size_t>(1, size_t(actual * 0.01)); // 10 ms for a live gain change
         auto runtime = soxr_runtime_spec(1);
         soxr_error_t err = nullptr;
         converter = soxr_create(inputRate, actual, 2, &err, &io, nullptr, &runtime);
@@ -249,7 +273,8 @@ struct SoapyTx::Session {
         if (!mtu)
             throw std::runtime_error("Invalid TX stream MTU");
         std::cerr << "SoapySDR TX: " << radio->getDriverKey() << " channel " << ch
-                  << ", LO " << std::to_string(lo) << " Hz, " << actual << " S/s, " << format << std::endl;
+                  << ", LO " << std::to_string(lo) << " Hz, " << actual << " S/s, " << format
+                  << ", I/Q sample gain " << sampleDb << " dB" << std::endl;
         worker = std::thread(&Session::run, this);
     }
 
@@ -258,6 +283,38 @@ struct SoapyTx::Session {
         const unsigned n = ++underflows;
         if (n == 1 || n % 100 == 0)
             std::cerr << "SoapySDR TX underruns: " << n << std::endl;
+    }
+
+    // Apply gain after interpolation so the meter includes inter-sample peaks.
+    // Preserve the original samples exactly at unity. Never send an overloaded block.
+    template<typename T>
+    void adjustLevel(T* iq, size_t count, float fullScale)
+    {
+        const float requested = sampleScale(levels->gainDb.load());
+        if (requested != target) {
+            target = requested;
+            rampLeft = rampLength;
+            increment = (target - scale) / rampLength;
+        }
+        float peak = 0;
+        for (size_t n = 0; n < count; ++n) {
+            if (rampLeft) {
+                --rampLeft;
+                scale = target - rampLeft * increment;
+            }
+            const float i = iq[2 * n] * scale, q = iq[2 * n + 1] * scale;
+            const float power = i * i + q * q;
+            peak = std::max(peak, power);
+            if (scale != 1) {
+                if (power >= fullScale * fullScale)
+                    throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
+                storeSample(iq[2 * n], i);
+                storeSample(iq[2 * n + 1], q);
+            }
+        }
+        peak /= fullScale * fullScale;
+        float old = levels->peakPower.load();
+        while (peak > old && !levels->peakPower.compare_exchange_weak(old, peak)) {}
     }
 
     void send(const void* data, size_t count)
@@ -348,6 +405,10 @@ struct SoapyTx::Session {
                     if (!consumed && !produced)
                         throw std::runtime_error("TX resampler stalled");
                     pos += consumed;
+                    if (shorts.empty())
+                        adjustLevel(floats.data(), produced, 1.0f);
+                    else
+                        adjustLevel(shorts.data(), produced, 32768.0f);
                     send(output, produced);
                 } while (!cancel && (frame.empty() || pos < frame.size() / 2));
                 if (frame.empty())

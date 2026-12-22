@@ -36,6 +36,7 @@
 \******************************************************************************/
 
 #include "Settings.h"
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -255,6 +256,7 @@ CSettings::ParseArguments(int argc, char **argv)
 #ifdef HAVE_SDR_TX
     // An ini file must never select RF output on startup.
     Put("command", "sdr-tx", string());
+    Put("command", "sdr-sample-gain", _REAL(0));
 #endif
 
 	for (int i = 1; i < argc; i++)
@@ -271,6 +273,15 @@ CSettings::ParseArguments(int argc, char **argv)
 
 #ifdef HAVE_SDR_TX
         const string option(argv[i]);
+        if (option == "--sdr-sample-gain") {
+            if (bIsReceiver || !GetNumericArgument(argc, argv, i, option, option, 0, 12, rArgument)
+                    || !std::isfinite(rArgument)) {
+                cerr << option << " requires -t or --mdiin and 0 to 12 dB" << endl;
+                exit(1);
+            }
+            Put("command", "sdr-sample-gain", rArgument);
+            continue;
+        }
         if (option == "--sdr-tx" || option == "--sdr-frequency" || option == "--sdr-rate" ||
             option == "--sdr-channel" || option == "--sdr-bandwidth" || option == "--sdr-gain" ||
             option == "--sdr-gains" || option == "--sdr-antenna" || option == "--sdr-clock" ||
@@ -705,6 +716,7 @@ CSettings::UsageArguments()
         "  --sdr-channel <n>            TX channel (default 0)\n"
         "  --sdr-gain <dB>              overall TX gain (default -6 dB if supported, otherwise minimum)\n"
         "  --sdr-gains <s>              gain overrides (stage=dB,...)\n"
+        "  --sdr-sample-gain <dB>       digital I/Q gain from 0 to 12 dB (default 0)\n"
         "  --sdr-bandwidth <Hz>         device filter bandwidth\n"
         "  --sdr-antenna <s>            TX antenna port\n"
         "  --sdr-clock <s>              clock source\n"

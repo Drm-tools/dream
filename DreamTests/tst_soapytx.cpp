@@ -138,7 +138,48 @@ int main()
             assert(std::abs(result.samples[2*i] - 12000*cos(phase)/32768) < .001);
             assert(std::abs(result.samples[2*i+1] - 12000*sin(phase)/32768) < .001);
         }
+
+        // Boost both components equally without touching hardware gain.
+        result = Results();
+        output.open(cfg, 48000, 6000);
+        assert(cfg.levels->peakPower == 0);
+        cfg.levels->gainDb = 6; // live change, ramp over 10 ms
+        output.write(iq.data(), iq.size()/2);
+        output.close(true);
+        assert(result.gain == -6 && result.stage == 4 && result.samples.size() == 800000);
+        const double amplitude = 12000 * std::pow(10.0, 6.0/20) / 32768;
+        const auto& samples = result.samples;
+        const double halfway = std::hypot(samples[10000], samples[10001]);
+        assert(std::abs(halfway - (12000.0/32768 + amplitude)/2) < .002);
+        double peak = 0;
+        for (size_t i = 0; i < samples.size(); i += 2)
+            peak = std::max(peak, double(samples[i]*samples[i] + samples[i+1]*samples[i+1]));
+        assert(std::abs(cfg.levels->peakPower.exchange(0) - peak) < .0001);
+        for (int i = 190000; i < 210000; ++i) {
+            const double phase = i * 6.283185307179586 * 6000 / 1000000;
+            assert(std::abs(result.samples[2*i] - amplitude*cos(phase)) < .001);
+            assert(std::abs(result.samples[2*i+1] - amplitude*sin(phase)) < .001);
+        }
+
+        // Reject the whole overflowing buffer before it reaches the radio.
+        result = Results();
+        cfg.levels->gainDb = 12;
+        output.open(cfg, 48000, 6000);
+        output.write(iq.data(), iq.size()/2);
+        try { output.close(true); assert(false); }
+        catch (const std::runtime_error& e) {
+            assert(std::string(e.what()).find("full scale") != std::string::npos);
+        }
+        assert(result.samples.empty() && !result.active && !result.streams && !result.devices);
+        cfg.levels->gainDb = 0;
     }
+
+    for (float invalid : {-1.f, 12.1f, std::nanf("")}) {
+        cfg.levels->gainDb = invalid;
+        try { output.open(cfg, 48000, 6000); assert(false); } catch (const std::runtime_error&) {}
+        assert(!result.devices && !result.streams);
+    }
+    cfg.levels->gainDb = 0;
 
     cfg.device = "driver=dreamtest,serial=stalled";
     for (const auto& freq : {"14300000", "100", "123MHz", ""}) {

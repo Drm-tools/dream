@@ -49,11 +49,26 @@ are appropriate for your setup.
    and otherwise uses the minimum. For example, a B100 reporting −20 to 0 dB
    starts at −6 dB. The control is disabled for fixed gain. Named stage overrides
    are optional and take precedence over the overall gain. Click **OK**.
-5. Check the frequency on the SDR button and click **Start**. Stop before
-   editing the device settings. Uncheck the SDR option to restore sound output.
+5. Check the frequency on the SDR button. The **I/Q** slider next to it
+   starts at +0.0 dB. Click **Start**. You can move this slider during TX.
+   Stop before editing the device settings. Uncheck the SDR option to restore
+   sound output.
 
 The SDR selection lasts for this session. Opening the application again
 defaults to sound output unless the command line explicitly requests SDR TX.
+
+### Digital I/Q gain and peak level
+
+The slider adds 0 to 12 dB to both I and Q after resampling. It also works
+with fixed-gain hardware. Changes ramp over 10 ms. Changing the selected
+device or channel resets the boost to zero.
+
+**Peak** shows the largest complex sample magnitude since the last display
+update, in dBFS relative to unit magnitude. It cannot tell you the RF power
+in watts or detect distortion in an external amplifier. Increase the gain
+gradually and leave room for higher peaks. At +6 dB, sample amplitude nearly
+doubles. If a boosted peak reaches full scale, Dream stops before sending
+the affected block. Lower the I/Q gain before restarting.
 
 ## Command line
 
@@ -77,6 +92,7 @@ audio input options. The console build also accepts these SDR options.
 | `--sdr-channel` | Zero-based TX channel | 0 |
 | `--sdr-gain` | Overall gain in dB | −6 dB when supported, otherwise minimum. Omitted for fixed gain. |
 | `--sdr-gains` | Comma-separated stage overrides such as `VGA=4` | None |
+| `--sdr-sample-gain` | Digital I/Q gain in dB, 0 to 12 | 0 |
 | `--sdr-bandwidth` | Hardware filter width in Hz | Device default |
 | `--sdr-antenna` | TX antenna port | Device default |
 | `--sdr-clock` | Clock source | Device default |
@@ -115,5 +131,6 @@ g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
 ```
 
 The test exercises both stream formats, IF compensation, device controls,
+live gain changes, peak measurement, overload protection,
 packet sizing, short writes, timeouts, underruns, continuity across frames,
 invalid settings and cleanup. It does not measure RF quality.
