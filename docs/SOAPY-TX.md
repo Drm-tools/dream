@@ -39,7 +39,10 @@ are appropriate for your setup.
 
 1. Open the transmitter with `dream -t`, or the MDI window with
    `dream --mdiin ADDRESS`.
-2. Click **SDR output…** and select **Use SDR output instead of the sound card**.
+2. In the transmitter, open **Settings → SDR output…** or click **SDR output…**
+   on the **Output** tab. **Audio Input** selects the sound source for the
+   programme. In the MDI window, use the **SDR output…** button.
+   Select **Use SDR output instead of the sound card**.
    Click **Find devices** or enter the SoapySDR device arguments. Use a serial
    number when several devices share a driver.
 3. Enter the DRM reference frequency in Hz and a sample rate the radio supports.

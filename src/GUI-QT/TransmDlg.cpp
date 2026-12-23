@@ -423,8 +423,28 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     sdrButton = new SoapyTxButton(tx, this);
     statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
     statusBar()->addPermanentWidget(sdrButton);
-    auto updateOutput = [this] {
-        const bool audio = tx.sdrConfig().device.empty();
+
+    // Route all entry points through the same dialog and TX interlock.
+    auto sdrAction = menu_Settings->addAction(tr("SDR output…"));
+    connect(sdrAction, &QAction::triggered, sdrButton, &QPushButton::click);
+    connect(menu_Settings, &QMenu::aboutToShow, this, [this, sdrAction] {
+        sdrAction->setEnabled(!tx.isRunning());
+    });
+    auto outputRow = new QHBoxLayout;
+    auto outputLabel = new QLabel(tabOutput);
+    outputLabel->setTextFormat(Qt::PlainText);
+    outputLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto configure = new QPushButton(tr("SDR output…"), tabOutput);
+    connect(configure, &QPushButton::clicked, sdrButton, &QPushButton::click);
+    outputRow->addWidget(outputLabel, 1);
+    outputRow->addWidget(configure);
+    verticalLayout_3->insertLayout(0, outputRow);
+
+    auto updateOutput = [this, outputLabel] {
+        const auto device = QString::fromStdString(tx.sdrConfig().device);
+        const bool audio = device.isEmpty();
+        outputLabel->setText(audio ? tr("Output: Sound card") : tr("Output: %1").arg(device));
+        outputLabel->setToolTip(device);
         GroupBoxOutput->setEnabled(audio);
         GroupBoxOutputOption->setEnabled(audio);
     };

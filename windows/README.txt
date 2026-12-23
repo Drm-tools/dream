@@ -8,6 +8,11 @@ The bundled SoapySDR modules support HackRF, LimeSDR (LMS7), PlutoSDR
 and USRP (UHD). Install the appropriate Windows USB driver for your
 device if needed.
 
+Run bin\dream.exe -t to open the transmitter. Choose your programme audio
+under Settings > Sound Card > Audio Input. Select your radio under
+Settings > SDR output... or on the Output tab. Start transmits RF when
+SDR output is enabled.
+
 USRP firmware and FPGA images for UHD 4.10 are in share\uhd\images.
 UHD loads the default images for USRP1, B100, B200 and B210 over USB.
 USRP2 boots from an SD card. The included usrp2_fw.bin and usrp2_fpga.bin
