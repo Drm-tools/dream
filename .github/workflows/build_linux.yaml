@@ -48,15 +48,12 @@ jobs:
           arch: amd64
           runner: ubuntu-26.04
           container: ''
-        - distro: debian-13
-          arch: amd64
-          runner: ubuntu-24.04
-          container: debian:trixie
+        # Debian 13 has Qt 6.8, but Qt Graphs is needed from Qt 6.10
         # built for any 64 bit ARM, also the Raspberry Pi 3
-        - distro: debian-13
+        - distro: ubuntu-26.04
           arch: arm64
           runner: ubuntu-24.04-arm
-          container: debian:trixie
+          container: ubuntu:26.04
 
     steps:
     - name: Prepare the container
@@ -79,12 +76,10 @@ jobs:
         sudo apt-get install -y \
           libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile1-dev \
           zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
-          qt6-base-dev qt6-base-dev-tools qt6-webengine-dev build-essential \
+          qt6-base-dev qt6-base-dev-tools qt6-webengine-dev \
+          qt6-declarative-dev qt6-graphs-dev qt6-quick3d-dev build-essential \
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
           libjack-jackd2-dev libasound2-dev
-
-    - name: Fetch pinned Qwt sources for Qt 6
-      run: cmake -P cmake/FetchQwt.cmake
 
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'

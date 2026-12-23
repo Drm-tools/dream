@@ -38,4 +38,7 @@
         <file>Stop.png</file>
         <file>aac.png</file>
     </qresource>
+    <qresource prefix="/qml">
+        <file>DRMGraph.qml</file>
+    </qresource>
 </RCC>

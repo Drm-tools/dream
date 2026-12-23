@@ -13,7 +13,8 @@ if(ENABLE_VENDORED_FDK)
     include(cmake/VendoredFDK.cmake)
 endif()
 if(USE_QT)
-    find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Xml)
+    # The plots need the per-series axes of Qt Graphs, which exist since Qt 6.10
+    find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets Network Xml Quick QuickWidgets Graphs)
     if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND TARGET WrapOpenGL::WrapOpenGL)
         # Qt 6.8 can pick up the host's legacy AGL framework even when the
         # selected SDK no longer ships it. Keep the actual OpenGL dependency.
@@ -30,7 +31,6 @@ if(USE_QT)
             endif()
         endif()
     endif()
-    include(cmake/Qwt.cmake)
 endif()
 
 option(ENABLE_FDK_AAC "Use a system FDK AAC library" OFF)
@@ -161,7 +161,8 @@ endif()
 if(USE_QT)
     set_target_properties(dream PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
     target_include_directories(dream PRIVATE src/GUI-QT src/util-QT src/main-Qt)
-    target_link_libraries(dream PRIVATE Qt6::Widgets Qt6::Network Qt6::Xml dream_qwt)
+    target_link_libraries(dream PRIVATE Qt6::Widgets Qt6::Network Qt6::Xml
+        Qt6::Quick Qt6::QuickWidgets Qt6::Graphs)
     if(ENABLE_BWS)
         find_package(Qt6 REQUIRED COMPONENTS WebEngineWidgets)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewer.cpp)

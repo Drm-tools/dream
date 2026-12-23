@@ -41,10 +41,10 @@ jobs:
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
       with:
-        version: '6.8.3'
+        version: '6.10.2'
         aqtversion: '==3.3.0'
         arch: 'win64_msvc2022_64'
-        modules: 'qtpositioning qtwebchannel qtwebengine'
+        modules: 'qtgraphs qtpositioning qtquick3d qtshadertools qtwebchannel qtwebengine'
 
     - name: Checkout code
       uses: actions/checkout@v4
@@ -77,9 +77,6 @@ jobs:
         fileName: 'hamlib-w64-4.6.5.zip'
         extract: true
 
-    - name: Fetch pinned Qwt sources for Qt 6
-      run: cmake -P cmake/FetchQwt.cmake
-
     - name: Prepare the Hamlib import library
       run: |
         New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
@@ -97,7 +94,7 @@ jobs:
           '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
           '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
         )
-        cmake -S . -B gui @options "-DQWT_SOURCE_DIR=$PWD/libs/qwt-6.3.0"
+        cmake -S . -B gui @options
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cmake --build gui --parallel 4
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -108,7 +105,7 @@ jobs:
         mkdir release
         copy gui/dream.exe release/dream.exe
         copy cli/dream.exe release/cdream.exe
-        windeployqt --release --dir release release/dream.exe
+        windeployqt --release --qmldir src/GUI-QT/res --dir release release/dream.exe
 
     - name: Copy DLLs to release folder
       run: |

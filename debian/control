@@ -3,7 +3,8 @@ Section: hamradio
 Priority: optional
 Maintainer: Julian Cable <julian.cable@yahoo.com>
 Build-Depends: debhelper-compat (= 13), cmake (>= 3.18), ninja-build, pkg-config,
- qt6-base-dev (>= 6.4), qt6-base-dev-tools, qt6-webengine-dev,
+ qt6-base-dev (>= 6.10), qt6-base-dev-tools, qt6-webengine-dev,
+ qt6-declarative-dev, qt6-graphs-dev (>= 6.10), qt6-quick3d-dev,
  zlib1g-dev, libhamlib-dev, libpulse-dev, libfftw3-dev, libopus-dev,
  libsndfile1-dev, libspeexdsp-dev, libgps-dev, libpcap-dev,
  libsoapysdr-dev, libsoxr-dev, libasound2-dev, libjack-jackd2-dev
@@ -14,7 +15,8 @@ Homepage: https://sourceforge.net/p/drm
 
 Package: dream
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtgraphs,
+ qml6-module-qtquick, qml6-module-qtquick-shapes
 Description: A software radio for AM and Digital Radio Mondiale (DRM)
  Dream is a software implementation of a Digital Radio Mondiale (DRM) receiver.
  With Dream, DRM broadcasts can be received with an SDR dongle or 

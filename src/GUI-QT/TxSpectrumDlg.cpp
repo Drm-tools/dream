@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "TxSpectrumDlg.h"
+#include "GraphWidget.h"
 #include "../main-Qt/ctx.h"
 #include "../sound/SoapyTx.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
-#include <QPen>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <qwt/qwt_plot.h>
-#include <qwt/qwt_plot_curve.h>
-#include <qwt/qwt_plot_grid.h>
-#include <qwt/qwt_plot_marker.h>
+#include <algorithm>
 #include <cmath>
+
+// CURVE_1 is drawn on top of CURVE_2
+static const auto LIVE = CGraphWidget::CURVE_1;
+static const auto MAXIMUM = CGraphWidget::CURVE_2;
 
 TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
     : QDialog(parent), tx(tx)
@@ -39,26 +40,19 @@ TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
     reset->setEnabled(false);
     tools->addWidget(reset);
 
-    plot = new QwtPlot;
+    plot = new CGraphWidget;
     layout->addWidget(plot, 1);
-    plot->setCanvasBackground(QColor("#102135"));
-    plot->setAxisTitle(QwtPlot::xBottom, tr("Offset from DRM frequency (kHz)"));
-    plot->setAxisTitle(QwtPlot::yLeft, tr("Level (dBFS / bin)"));
-    plot->setAxisScale(QwtPlot::yLeft, -140, 0, 20);
-    auto grid = new QwtPlotGrid;
-    grid->setMajorPen(QPen(QColor("#354a61"), 0, Qt::DotLine));
-    grid->attach(plot);
-    auto center = new QwtPlotMarker;
-    center->setLineStyle(QwtPlotMarker::VLine);
-    center->setLinePen(QPen(QColor("#8094a6"), 1, Qt::DashLine));
-    center->setXValue(0);
-    center->attach(plot);
-    maximum = new QwtPlotCurve;
-    maximum->setPen(QPen(QColor("#ffb557"), 1));
-    maximum->attach(plot);
-    live = new QwtPlotCurve;
-    live->setPen(QPen(QColor("#45dbed"), 1));
-    live->attach(plot);
+    plot->SetColors(QColor("#102135"), QColor("#354a61"));
+    plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Offset from DRM frequency (kHz)"));
+    plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Level (dBFS / bin)"));
+    plot->SetAxisScale(CGraphWidget::Y_LEFT, -140, 0);
+    // The held curve belongs to the right axis: hide it and use the same scale.
+    plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+    plot->SetAxisScale(CGraphWidget::Y_RIGHT, -140, 0);
+    plot->SetupMarker(CGraphWidget::MARKER_1, Qt::Vertical, QColor("#8094a6"));
+    plot->SetMarkerPos(CGraphWidget::MARKER_1, 0);
+    plot->SetupCurve(LIVE, QColor("#45dbed"), 1);
+    plot->SetupCurve(MAXIMUM, QColor("#ffb557"), 1);
 
     auto readings = new QHBoxLayout;
     layout->addLayout(readings);
@@ -146,22 +140,23 @@ void TxSpectrumDlg::redraw()
         left = n ? std::max(-half, left) : -half;
         right = n ? std::min(half, right) : half;
     }
-    plot->setAxisScale(QwtPlot::xBottom, left / 1000, right / 1000);
+    plot->SetAxisScale(CGraphWidget::X_BOTTOM, left / 1000, right / 1000);
     const int first = n ? std::max(0, int(std::ceil((left - start) / step))) : 0;
     const int last = n ? std::min(n, int(std::ceil((right - start) / step))) : 0;
     // Keep narrow spurs visible even when the full SDR span has many bins per pixel.
-    const int stride = std::max(1, (last - first) / std::max(1, plot->canvas()->width()));
-    auto draw = [&](QwtPlotCurve* curve, const std::vector<double>& values) {
-        QVector<QPointF> points;
+    // The plot area is not known before the first layout of the scene.
+    const int width = plot->GetPlotWidth() > 0 ? plot->GetPlotWidth() : plot->width();
+    const int stride = std::max(1, (last - first) / std::max(1, width));
+    auto draw = [&](CGraphWidget::ECurve curve, const std::vector<double>& values) {
+        QList<QPointF> points;
         if (!values.empty()) {
             for (int i = first; i < last; i += stride) {
                 const auto peak = std::max_element(values.begin() + i, values.begin() + std::min(last, i + stride));
                 points.append(QPointF((start + (peak - values.begin()) * step) / 1000, std::max(-140.0, *peak)));
             }
         }
-        curve->setSamples(points);
+        plot->SetCurveData(curve, points);
     };
-    draw(maximum, held);
-    draw(live, spectrum.dbfs);
-    plot->replot();
+    draw(MAXIMUM, held);
+    draw(LIVE, spectrum.dbfs);
 }

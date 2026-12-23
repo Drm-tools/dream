@@ -25,10 +25,6 @@ cp "$root/COPYING" "$resources/"
 if grep -q '^ENABLE_VENDORED_FDK:BOOL=ON$' "$cache"; then
     cp "$root/libs/fdk-aac/NOTICE" "$resources/"
 fi
-qwt=$(sed -n 's/^QWT_SOURCE_DIR:PATH=//p' "$cache")
-if [ -n "$qwt" ]; then
-    cp "$qwt/COPYING" "$resources/Qwt-COPYING"
-fi
 
 plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
@@ -42,7 +38,7 @@ plutil -insert NSMicrophoneUsageDescription -string \
     "Dream uses audio input to decode radio signals or feed the DRM transmitter." "$plist"
 plutil -lint "$plist"
 
-macdeployqt "$app" "$@"
+macdeployqt "$app" "-qmldir=$root/src/GUI-QT/res" "$@"
 codesign --force --deep --sign - --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent "$app" "$out/Dream.zip"

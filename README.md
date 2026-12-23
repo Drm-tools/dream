@@ -74,36 +74,36 @@ and the source code.
 Building the Qt 6 application
 -----------------------------
 
-Use CMake 3.18 or newer, a C++17 compiler and Qt 6.4 or newer. The GUI
-uses Qwt for plots and gauges. On Debian 13, build Qwt 6.3 with Qt 6
-using the pinned source archive. The following commands build a receiver
+Use CMake 3.18 or newer, a C++17 compiler and Qt 6.10 or newer. The GUI
+uses Qt Graphs for the plots, so Debian 13 (Qt 6.8) is too old to build it.
+Qt Graphs is licensed under the GPLv3: binaries which include it have to be
+distributed under the terms of the GPLv3. The following commands build a receiver
 and transmitter with PulseAudio, SoapySDR and the optional
 [DRM AAC codecs](docs/TRANSMIT-AAC.md).
 
 ```sh
 sudo apt install build-essential cmake ninja-build pkg-config qt6-base-dev \
-    qt6-webengine-dev libfftw3-dev zlib1g-dev libpulse-dev libsoapysdr-dev libsoxr-dev
+    qt6-declarative-dev qt6-graphs-dev qt6-quick3d-dev qml6-module-qtgraphs \
+    qml6-module-qtquick-shapes qt6-webengine-dev libfftw3-dev zlib1g-dev libpulse-dev libsoapysdr-dev libsoxr-dev
 git submodule update --init libs/fdk-aac
-cmake -P cmake/FetchQwt.cmake
 cmake -S . -B build/qt6 -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DQWT_SOURCE_DIR="$PWD/libs/qwt-6.3.0" -DENABLE_VENDORED_FDK=ON \
+    -DENABLE_VENDORED_FDK=ON \
     -DENABLE_PULSEAUDIO=ON -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
 cmake --build build/qt6
 build/qt6/dream
 ```
 
 Run `build/qt6/dream -t` for the transmitter or `build/qt6/dream -n --help`
-for command-line options. With a system Qwt built for Qt 6, skip the
-fetch step and omit `QWT_SOURCE_DIR`. Use `-DENABLE_BWS=OFF` to omit the
+for command-line options. Use `-DENABLE_BWS=OFF` to omit the
 broadcast website viewer and its Qt WebEngine dependency. A standalone
-console build uses `-DUSE_QT=OFF` and needs neither Qt nor Qwt.
+console build uses `-DUSE_QT=OFF` and does not need Qt.
 
 To run the AAC and xHE-AAC round-trip tests, add
 `-DENABLE_CODEC_TESTS=ON` to the configure command, build and run
 `(cd build/qt6 && ctest --output-on-failure)`.
 
 For a Debian package, install the build dependencies from `debian/control`
-with `sudo apt build-dep .`, prepare the submodule and Qwt as above and
+with `sudo apt build-dep .`, prepare the submodule as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
 
 ### Transmitting an audio file
@@ -119,15 +119,16 @@ command line use `dream -t -I music.wav`; `audiofileloop=0` in the
 ### macOS
 
 The Intel macOS build was tested with Apple Clang 21, the macOS 26.5 SDK
-and Qt 6.8.3. Use PortAudio for Core Audio. With CMake, Ninja, pkg-config,
-FFTW, PortAudio, Hamlib, SoapySDR and libsoxr installed, prepare Qwt and
-the FDK submodule as above. If you installed Qt outside the default search
+and Qt 6.8.3, before the plots were moved to Qt Graphs. It now needs Qt 6.10
+or newer with the Qt Graphs module. Use PortAudio for Core Audio. With CMake, Ninja, pkg-config,
+FFTW, PortAudio, Hamlib, SoapySDR and libsoxr installed, prepare the
+FDK submodule as above. If you installed Qt outside the default search
 path, set `CMAKE_PREFIX_PATH` to its `macos` directory. For a separate
 dependency prefix, include its `lib/pkgconfig` in `PKG_CONFIG_PATH`.
 
 ```sh
 cmake -S . -B build/mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DQWT_SOURCE_DIR="$PWD/libs/qwt-6.3.0" -DENABLE_VENDORED_FDK=ON \
+    -DENABLE_VENDORED_FDK=ON \
     -DENABLE_PORTAUDIO=ON -DENABLE_HAMLIB=ON -DENABLE_CODEC_TESTS=ON \
     -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
 cmake --build build/mac
