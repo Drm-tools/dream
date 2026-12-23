@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dream
+GenericName=DRM radio receiver
+Comment=Software radio for AM and Digital Radio Mondiale (DRM)
+Exec=dream
+Icon=dream
+Terminal=false
+Categories=AudioVideo;Audio;HamRadio;
+Keywords=DRM;radio;SDR;shortwave;

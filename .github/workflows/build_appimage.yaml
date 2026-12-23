@@ -1,0 +1,144 @@
+name: Build AppImage
+
+permissions:
+  contents: write # draft release with the packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ '*' ]
+    # A release: see build_linux.yaml, which makes the draft release
+    tags: [ '[0-9]*' ]
+
+jobs:
+  build:
+    name: build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    # The AppImage needs the glibc of this system or a later one (2.35). In a container, to
+    # not depend on how long GitHub keeps the ubuntu-22.04 runners.
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash # the default in a container is sh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+
+    steps:
+    - name: Install dependencies
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        apt-get update
+        apt-get install -y \
+          git ca-certificates curl file build-essential cmake \
+          libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile1-dev \
+          zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
+          libqwt-qt5-dev libqt5svg5-dev libqt5opengl5-dev \
+          qtbase5-dev qtbase5-dev-tools qt5-qmake qtwebengine5-dev \
+          libjack-jackd2-dev soapysdr0.8-module-all
+        git config --global --add safe.directory '*'
+
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - name: Build
+      run: |
+        if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION=$GITHUB_REF_NAME; else VERSION=${GITHUB_SHA::7}; fi
+        linux/appimage/build.sh "$VERSION"
+
+    - name: Check that the program has fdk-aac and the broadcast website viewer
+      run: |
+        for s in "AAC Decoder Lib" "AAC Encoder" "dream-bws"; do
+          grep -a -q "$s" build-appimage/AppDir/usr/bin/dream || { echo "no '$s'"; exit 1; }
+        done
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: dream-appimage-${{ matrix.arch }}
+        path: artifacts/*.AppImage
+
+  test:
+    needs: build
+    name: test ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # On the runners themselves: these have the AppArmor restriction of Ubuntu
+        - { name: ubuntu-24.04, arch: x86_64, runner: ubuntu-24.04, container: '', family: apt }
+        - { name: ubuntu-26.04, arch: x86_64, runner: ubuntu-26.04, container: '', family: apt }
+        - { name: ubuntu-24.04-arm, arch: aarch64, runner: ubuntu-24.04-arm, container: '', family: apt }
+        - { name: debian-12, arch: x86_64, runner: ubuntu-24.04, container: 'debian:12', family: apt }
+        - { name: debian-13, arch: x86_64, runner: ubuntu-24.04, container: 'debian:13', family: apt }
+        - { name: fedora, arch: x86_64, runner: ubuntu-24.04, container: 'fedora:latest', family: dnf }
+        - { name: arch, arch: x86_64, runner: ubuntu-24.04, container: 'archlinux:latest', family: pacman }
+
+    steps:
+    # Only what every desktop has: no Qt, JACK, libusb, SoapySDR or Hamlib
+    - name: Install the libraries of a desktop
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        SUDO=; [ "$(id -u)" = 0 ] || SUDO="sudo -E"
+        case ${{ matrix.family }} in
+          apt)
+            $SUDO apt-get update
+            $SUDO apt-get install -y git xvfb xauth procps libgl1 libgbm1 libfontconfig1 \
+              libharfbuzz0b libfribidi0 libx11-xcb1 libsm6 libice6 libcom-err2 libasound2-dev ;;
+          dnf)
+            dnf install -y git xorg-x11-server-Xvfb xorg-x11-xauth procps-ng mesa-libGL mesa-libgbm \
+              fontconfig harfbuzz fribidi libX11-xcb libSM libICE libcom_err alsa-lib ;;
+          pacman)
+            pacman -Syu --noconfirm git xorg-server-xvfb xorg-xauth procps-ng mesa libglvnd \
+              fontconfig harfbuzz fribidi libx11 libsm libice alsa-lib ;;
+        esac
+
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Download artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: dream-appimage-${{ matrix.arch }}
+
+    - name: Start it
+      run: |
+        chmod +x Dream-*.AppImage
+        linux/appimage/test.sh Dream-*.AppImage
+
+  release:
+    if: ${{ github.ref_type == 'tag' }}
+    needs: [ build, test ]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Download artifacts
+      uses: actions/download-artifact@v4
+      with:
+        pattern: dream-appimage-*
+        merge-multiple: true
+
+    - name: Attach to the draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        # build_linux.yaml makes the draft
+        for i in {1..30}; do
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break
+          sleep 20
+        done
+        gh release upload "$GITHUB_REF_NAME" Dream-*.AppImage --clobber

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Start script of the AppImage: what Dream needs to know about its place and the system
+dir="$(dirname "$(readlink -f "$0")")"
+
+# Use the SoapySDR modules in the AppImage and not those of the distribution, which may be
+# built for another SoapySDR. SOAPY_SDR_PLUGIN_PATH adds others.
+export SOAPY_SDR_ROOT="$dir/usr"
+
+# Only the X11 plugin is in the AppImage. On a Wayland desktop it works through XWayland.
+case "${QT_QPA_PLATFORM:-}" in
+    wayland*) export QT_QPA_PLATFORM=xcb ;;
+esac
+
+# Ubuntu 23.10 and later refuse user namespaces to programs without an AppArmor profile, which
+# an AppImage cannot bring. The website viewer, started together with the main window, may end
+# the program then. This leaves out only that layer, the seccomp sandbox stays.
+if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+    export QTWEBENGINE_CHROMIUM_FLAGS="${QTWEBENGINE_CHROMIUM_FLAGS:+$QTWEBENGINE_CHROMIUM_FLAGS }--disable-namespace-sandbox"
+fi
+
+# libjack must match the running JACK server and libusb the system, so those of the
+# distribution come first. Dream does not start without them: use ours if they are missing.
+libs="$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null)"
+for fallback in "$dir"/usr/fallback/*; do
+    lib="$(basename "$fallback")"
+    case "$libs" in
+        *"$lib (libc6,x86-64"*|*"$lib (libc6,AArch64"*) ;;
+        *) export LD_LIBRARY_PATH="$fallback${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
+done
+
+exec "$dir/usr/bin/dream" "$@"
