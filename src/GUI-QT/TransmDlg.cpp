@@ -426,6 +426,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
     // Route all entry points through the same dialog and TX interlock.
     auto sdrAction = menu_Settings->addAction(tr("SDR output…"));
+    menu_Settings->addAction(tr("TX spectrum…"), sdrButton, &SoapyTxButton::showSpectrum);
     connect(sdrAction, &QAction::triggered, sdrButton, &QPushButton::click);
     connect(menu_Settings, &QMenu::aboutToShow, this, [this, sdrAction] {
         sdrAction->setEnabled(!tx.isRunning());

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include "TxSpectrumTap.h"
 #include <atomic>
 #include <memory>
 #include <string>
@@ -21,6 +22,7 @@ struct SoapyTxLevels {
     std::atomic<bool> audioClock{false};
     std::atomic<float> audioPpm{0};
     std::atomic<unsigned> audioUnderruns{0}, audioOverruns{0};
+    TxSpectrumTap spectrum;
 };
 
 // Explicit TX selection, independent of the receiver's sound output.
