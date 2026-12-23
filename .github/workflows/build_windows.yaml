@@ -53,7 +53,7 @@ jobs:
 
     - name: Install dependencies with vcpkg
       run: |
-        vcpkg --triplet x64-windows install vcpkg-pkgconfig-get-modules qtwebengine fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile fdk-aac[he-aac] opus speexdsp soapysdr
+        vcpkg --triplet x64-windows install vcpkg-pkgconfig-get-modules qtwebengine qtgraphs fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile fdk-aac[he-aac] opus speexdsp soapysdr
 
     - name: Download hamlib
       uses: robinraju/release-downloader@v1
@@ -69,9 +69,6 @@ jobs:
         robocopy /s $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/lib lib
         robocopy /s hamlib-w64-4.6.5/include include
         lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:lib/hamlib.lib
-        mkdir include/qwt
-        copy buaabyl-qwt_windows-d0644a6/src/*.h include/qwt
-        copy qt-5.12.4-msvc2017_amd64/* lib
 
     - name: Build
       run: |
@@ -83,7 +80,7 @@ jobs:
         nmake clean
         qmake
         nmake
-        windeployqt -opengl -printsupport release
+        windeployqt -opengl -printsupport --qmldir src/GUI-QT/res release
         copy cdream.exe release
 
     - name: Copy DLLs to release folder

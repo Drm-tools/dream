@@ -154,7 +154,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QwtCounter" name="QwtCounterFrequency">
+            <widget class="CFrequencyCounter" name="CounterFrequency">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Fixed" vsizetype="Maximum">
                <horstretch>0</horstretch>
@@ -184,7 +184,7 @@
               <bool>false</bool>
              </property>
              <property name="buddy">
-              <cstring>QwtCounterFrequency</cstring>
+              <cstring>CounterFrequency</cstring>
              </property>
             </widget>
            </item>
@@ -223,7 +223,7 @@
         </widget>
        </item>
        <item>
-        <widget class="QwtThermo" name="ProgrSigStrength">
+        <widget class="CLevelMeter" name="ProgrSigStrength">
          <property name="sizePolicy">
           <sizepolicy hsizetype="Fixed" vsizetype="Maximum">
            <horstretch>0</horstretch>
@@ -405,14 +405,14 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>QwtCounter</class>
+   <class>CFrequencyCounter</class>
    <extends>QWidget</extends>
-   <header>qwt_counter.h</header>
+   <header>Gauges.h</header>
   </customwidget>
   <customwidget>
-   <class>QwtThermo</class>
+   <class>CLevelMeter</class>
    <extends>QWidget</extends>
-   <header>qwt_thermo.h</header>
+   <header>Gauges.h</header>
   </customwidget>
  </customwidgets>
  <resources>

@@ -216,27 +216,17 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     connect(pAnalogDemDlg, SIGNAL(About()), this, SLOT(OnHelpAbout()));
 
     /* Init progress bar for input signal level */
-#if QWT_VERSION < 0x060100
-    ProgrInputLevel->setRange(-50.0, 0.0);
-    ProgrInputLevel->setOrientation(Qt::Vertical, QwtThermo::LeftScale);
-#else
     ProgrInputLevel->setScale(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Vertical);
-    ProgrInputLevel->setScalePosition(QwtThermo::TrailingScale);
-#endif
+    ProgrInputLevel->setScalePosition(CLevelMeter::TrailingScale);
     ProgrInputLevel->setAlarmLevel(-12.5);
     QColor alarmColor(QColor(255, 0, 0));
     QColor fillColor(QColor(0, 190, 0));
-#if QWT_VERSION < 0x060000
-    ProgrInputLevel->setAlarmColor(alarmColor);
-    ProgrInputLevel->setFillColor(fillColor);
-#else
     QPalette newPalette = FrameMainDisplay->palette();
     newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));
     newPalette.setColor(QPalette::ButtonText, fillColor);
     newPalette.setColor(QPalette::Highlight, alarmColor);
     ProgrInputLevel->setPalette(newPalette);
-#endif
 
 #ifdef HAVE_LIBHAMLIB
     connect(pStationsDlg, SIGNAL(subscribeRig()), &rig, SLOT(subscribe()));

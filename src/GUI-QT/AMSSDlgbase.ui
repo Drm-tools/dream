@@ -3666,7 +3666,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QwtDial" name="PhaseDialAMSS">
+         <widget class="CPhaseDial" name="PhaseDialAMSS">
           <property name="minimumSize">
            <size>
             <width>0</width>
@@ -3675,9 +3675,6 @@
           </property>
           <property name="focusPolicy">
            <enum>Qt::NoFocus</enum>
-          </property>
-          <property name="lineWidth">
-           <number>4</number>
           </property>
          </widget>
         </item>
@@ -3691,9 +3688,9 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>QwtDial</class>
+   <class>CPhaseDial</class>
    <extends>QWidget</extends>
-   <header>qwt_dial.h</header>
+   <header>Gauges.h</header>
   </customwidget>
  </customwidgets>
  <resources>

@@ -9,7 +9,7 @@
  *  David Flamand
  *
  * Description:
- *	Custom settings of the qwt-plot, Support Qwt version 5.0.0 to 6.1.0(+)
+ *	Charts of the receiver, displayed with CGraphWidget
  *
  ******************************************************************************
  *
@@ -36,121 +36,30 @@
 #include "../matlib/MatlibSigProToolbox.h"
 
 /* Implementation *************************************************************/
-CDRMPlot::CDRMPlot(QWidget* parent, QwtPlot* SuppliedPlot) :
+CDRMPlot::CDRMPlot(QWidget* parent, CGraphWidget* SuppliedPlot) :
 	SuppliedPlot(SuppliedPlot), DialogPlot(nullptr), bActive(false),
 	CurCharType(NONE_OLD), InitCharType(NONE_OLD),
 	eLastSDCCodingScheme((ECodScheme)-1), eLastMSCCodingScheme((ECodScheme)-1),
 	bLastAudioDecoder(false), pDRMRec(nullptr),
-	WaterfallWidget(nullptr), iAudSampleRate(0), iSigSampleRate(0),
+	iAudSampleRate(0), iSigSampleRate(0),
 	iLastXoredSampleRate(0), iLastChanMode(-1)
 {
 	/* Create new plot if none is supplied */
 	if (SuppliedPlot == nullptr)
 	{
-		DialogPlot = new QwtPlotDialog(parent);
+		DialogPlot = new CPlotDialog(parent);
 		plot = DialogPlot->GetPlot();
 	}
 	else
 		plot = SuppliedPlot;
-
-	/* Setup plot */
-	plot->setAutoDelete(false);
-	plot->setAutoReplot(false);
-
-	/* Base font */
-	QFont basefont;
-	basefont.setPointSize(PLOT_FONT_SIZE);
-	basefont.setStyleHint(QFont::SansSerif, QFont::PreferOutline);
-
-	/* Legend creation */
-	legend = new QwtLegend();
-	QFont legendfont(basefont);
-	legend->setFont(legendfont);
-	plot->insertLegend(legend, QwtPlot::RightLegend);
-
-	/* Curve defaults (other curves are set by PlotDefaults) */
-	curve4.setItemAttribute(QwtPlotItem::Legend, false);
-	curve5.setItemAttribute(QwtPlotItem::Legend, false);
-	vcurvegrid.setItemAttribute(QwtPlotItem::Legend, false);
-	hcurvegrid.setItemAttribute(QwtPlotItem::Legend, false);
-#ifndef QWT_WORKAROUND_XFY
-	vcurvegrid.setStyle(QwtPlotCurve::Sticks);
-	hcurvegrid.setStyle(QwtPlotCurve::Sticks);
-#else
-	vcurvegrid.setStyle(QwtPlotCurve::Steps);
-	hcurvegrid.setStyle(QwtPlotCurve::Steps);
-#endif
-#if QWT_VERSION < 0x060000
-# ifndef QWT_WORKAROUND_XFY
-	vcurvegrid.setCurveType(QwtPlotCurve::Yfx);
-	hcurvegrid.setCurveType(QwtPlotCurve::Xfy);
-# endif
-#else
-	vcurvegrid.setOrientation(Qt::Vertical);
-	hcurvegrid.setOrientation(Qt::Horizontal);
-#endif
-
-	/* Grid */
-	grid.enableXMin(false);
-	grid.enableYMin(false);
-	grid.attach(plot);
-
-	/* Axis and title fonts */
-	QFont axisfont(basefont);
-	QFont titlefont(basefont);
-	titlefont.setWeight(QFont::Bold);
-	plot->setAxisFont(QwtPlot::xBottom, axisfont);
-	plot->setAxisFont(QwtPlot::yLeft, axisfont);
-	plot->setAxisFont(QwtPlot::yRight, axisfont);
-	QwtText title;
-	title.setFont(titlefont);
-	plot->setTitle(title);
-
-	/* Axis titles */
-	bottomTitle.setFont(axisfont);
-	plot->setAxisTitle(QwtPlot::xBottom, bottomTitle);
-	leftTitle.setFont(axisfont);
-	plot->setAxisTitle(QwtPlot::yLeft, leftTitle);
-	rightTitle.setFont(axisfont);
-	plot->setAxisTitle(QwtPlot::yRight, rightTitle);
-
-	/* Global frame */
-	plot->setFrameStyle(QFrame::Plain|QFrame::NoFrame);
-	plot->setLineWidth(0);
-	plot->setContentsMargins(
-		WINDOW_MARGIN, WINDOW_MARGIN,
-		WINDOW_MARGIN, WINDOW_MARGIN);
-
-	/* Canvas */
-#if QWT_VERSION < 0x060100
-	plot->setCanvasLineWidth(0);
-#else
-	((QFrame*)plot->canvas())->setLineWidth(0);
-#endif
-	plot->canvas()->setBackgroundRole(QPalette::Window);
-
-	/* Picker */
-	picker = new QwtPlotPicker(plot->canvas());
-#if QWT_VERSION < 0x060000
-	picker->setSelectionFlags(QwtPicker::PointSelection | QwtPicker::ClickSelection);
-#else
-	picker->initMousePattern(1);
-	QwtPickerClickPointMachine *machine = new QwtPickerClickPointMachine();
-	picker->setStateMachine(machine);
-#endif
 
 	/* Set default style */
 	SetPlotStyle(0);
 
 	/* Connections */
 	connect(&TimerChart, SIGNAL(timeout()), this, SLOT(OnTimerChart()));
-#if QWT_VERSION < 0x060000
-	connect(picker, SIGNAL(selected(const QwtDoublePoint &)),
-		this, SLOT(OnSelected(const QwtDoublePoint &)));
-#else
-	connect(picker, SIGNAL(selected(const QPointF &)),
+	connect(plot, SIGNAL(selected(const QPointF &)),
 		this, SLOT(OnSelected(const QPointF &)));
-#endif
 	if (DialogPlot != nullptr)
 	{
 		connect(DialogPlot, SIGNAL(activate()), this, SLOT(activate()));
@@ -176,7 +85,6 @@ void CDRMPlot::UpdateAnalogBWMarker()
 		/* Prepare graph and set data */
         SetDCCarrier(pDRMRec->GetAMMixerFrequencyOffset());
 		SetBWMarker(rCenterFreq, rBandwidth);
-		plot->replot();
 	}
 }
 
@@ -249,7 +157,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 
 		if (change) SetupTranFct();
 		/* Prepare graph and set data */
-		plot->setAxisScale(QwtPlot::xBottom, (double) 0.0, (double) vecrScale.Size());
+		plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) 0.0, (double) vecrScale.Size());
 		SetData(vecrData, vecrData2, vecrScale);
 		break;
 
@@ -306,7 +214,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
         pDRMRec->GetInputPSD(vecrData, vecrScale);
         pDRMRec->GetAMBWParameters(rCenterFreq, rBandwidth);
 
-		if (change) SetupInpPSD(true);
+		if (change) SetupInpPSD();
 		/* Prepare graph and set data */
         SetDCCarrier(pDRMRec->GetAMMixerFrequencyOffset());
 		SetBWMarker(rCenterFreq, rBandwidth);
@@ -333,7 +241,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 
 		if (change) SetupFreqSamOffsHist();
 		/* Prepare graph and set data */
-		plot->setAxisTitle(QwtPlot::yLeft, tr("Freq. Offset [Hz] rel. to ")
+		plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Freq. Offset [Hz] rel. to ")
             + QString().setNum(pDRMRec->ConvertFrequency(rFreqAcquVal))
 			+ " Hz");
 		AutoScale(vecrData, vecrData2, vecrScale);
@@ -346,7 +254,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 
 		if (change) SetupDopplerDelayHist();
 		/* Prepare graph and set data */
-		plot->setAxisScale(QwtPlot::xBottom, (double) vecrScale[0], (double) 0.0);
+		plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) vecrScale[0], (double) 0.0);
 		SetData(vecrData, vecrData2, vecrScale);
 		break;
 
@@ -409,8 +317,6 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 	case NONE_OLD:
 		break;
 	}
-
-	plot->replot();
 }
 
 void CDRMPlot::SetupChart(const ECharType eNewType)
@@ -526,187 +432,86 @@ void CDRMPlot::SetPlotStyle(const int iNewStyleID)
 	}
 
 	/* Apply colors */
-	grid.SETMAJORPEN(QPen(MainGridColorPlot, 0, Qt::DotLine));
-	grid.SETMINORPEN(QPen(MainGridColorPlot, 0, Qt::DotLine));
-	vcurvegrid.setPen(QPen(MainGridColorPlot, 1, Qt::DotLine));
-	hcurvegrid.setPen(QPen(MainGridColorPlot, 1, Qt::DotLine));
-	plot->setCanvasBackground(QColor(BckgrdColorPlot));
+	plot->SetColors(BckgrdColorPlot, MainGridColorPlot);
 
 	/* Make sure that plot are being initialized again */
 	InitCharType = NONE_OLD;
 }
 
+static QList<QPointF> ToPoints(const CVector<_REAL>& vecrScale,
+                              const CVector<_REAL>& vecrData)
+{
+	const int iSize = std::min(vecrScale.Size(), vecrData.Size());
+	QList<QPointF> Points;
+	Points.reserve(iSize);
+	for (int i = 0; i < iSize; i++)
+	{
+		/* The logarithm of an empty bin is not finite */
+		if (std::isfinite(vecrData[i]))
+			Points.append(QPointF(vecrScale[i], vecrData[i]));
+	}
+	return Points;
+}
+
 void CDRMPlot::SetData(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
-	const int size = vecrData.Size();
-	main1curve.SETDATA(size ? &vecrScale[0] : nullptr, size ? &vecrData[0] : nullptr, size);
+	plot->SetCurveData(CGraphWidget::CURVE_1, ToPoints(vecrScale, vecrData));
 }
 
 void CDRMPlot::SetData(CVector<_REAL>& vecrData1, CVector<_REAL>& vecrData2,
                        CVector<_REAL>& vecrScale)
 {
-	const int size1 = vecrData1.Size();
-	main1curve.SETDATA(size1 ? &vecrScale[0] : nullptr, size1 ? &vecrData1[0] : nullptr, size1);
-	const int size2 = vecrData2.Size();
-	main2curve.SETDATA(size2 ? &vecrScale[0] : nullptr, size2 ? &vecrData2[0] : nullptr, size2);
+	plot->SetCurveData(CGraphWidget::CURVE_1, ToPoints(vecrScale, vecrData1));
+	plot->SetCurveData(CGraphWidget::CURVE_2, ToPoints(vecrScale, vecrData2));
 }
 
-void CDRMPlot::SetData(QwtPlotCurve& curve, CVector<_COMPLEX>& veccData)
+void CDRMPlot::SetData(CGraphWidget::ECloud eCloud, CVector<_COMPLEX>& veccData)
 {
-	const int size = veccData.Size();
-	if (size)
-	{
-		vector<double> r(size), im(size);
-		for(int i=0; i<size; i++)
-		{
-			r[i] = veccData[i].real();
-			im[i] = veccData[i].imag();
-		}
-		curve.SETDATA(&r[0], &im[0], size);
-	}
-	else
-        curve.setSamples(static_cast<const double*>(nullptr),
-                        static_cast<const double*>(nullptr),
-                        0);
-
+	const int iSize = veccData.Size();
+	QList<QPointF> Points;
+	Points.reserve(iSize);
+	for (int i = 0; i < iSize; i++)
+		Points.append(QPointF(veccData[i].real(), veccData[i].imag()));
+	plot->SetCloudData(eCloud, Points);
 }
 
 void CDRMPlot::SetData(CVector<_COMPLEX>& veccData)
 {
-	SetData(curve1, veccData);
+	SetData(CGraphWidget::CLOUD_1, veccData);
 }
 
 void CDRMPlot::SetData(CVector<_COMPLEX>& veccMSCConst,
                        CVector<_COMPLEX>& veccSDCConst,
                        CVector<_COMPLEX>& veccFACConst)
 {
-	SetData(curve1, veccMSCConst);
-	SetData(curve2, veccSDCConst);
-	SetData(curve3, veccFACConst);
+	SetData(CGraphWidget::CLOUD_1, veccMSCConst);
+	SetData(CGraphWidget::CLOUD_2, veccSDCConst);
+	SetData(CGraphWidget::CLOUD_3, veccFACConst);
 }
 
 void CDRMPlot::PlotDefaults()
 {
 	/* Set default value of plot items */
-	Canvas = QPixmap();
-	Image = QImage();
-	curve1.detach();
-	curve2.detach();
-	curve3.detach();
-	curve4.detach();
-	curve5.detach();
-	hcurvegrid.detach();
-	vcurvegrid.detach();
-	main1curve.detach();
-	main2curve.detach();
-    curve1.setSamples(QPolygonF());
-    curve2.setSamples(QPolygonF());
-    curve3.setSamples(QPolygonF());
-    curve4.setSamples(QPolygonF());
-    curve5.setSamples(QPolygonF());
-    hcurvegrid.setSamples(QPolygonF());
-    vcurvegrid.setSamples(QPolygonF());
-    main1curve.setSamples(QPolygonF());
-    main2curve.setSamples(QPolygonF());
-
-#if QWT_VERSION < 0x060000
-	curve1.setSymbol(QwtSymbol());
-    curve2.setSymbol(QwtSymbol());
-	curve3.setSymbol(QwtSymbol());
-#else
-	curve1.setSymbol(nullptr);
-	curve2.setSymbol(nullptr);
-	curve3.setSymbol(nullptr);
-	curve1.setLegendAttribute(QwtPlotCurve::LegendShowSymbol, false);
-	curve2.setLegendAttribute(QwtPlotCurve::LegendShowSymbol, false);
-	curve3.setLegendAttribute(QwtPlotCurve::LegendShowSymbol, false);
-#endif
-	grid.enableX(true);
-	grid.enableY(true);
-	grid.SETMAJORPEN(QPen(MainGridColorPlot, 0, Qt::DotLine));
-	grid.SETMINORPEN(QPen(MainGridColorPlot, 0, Qt::DotLine));
-	curve1.setItemAttribute(QwtPlotItem::Legend, false);
-	curve2.setItemAttribute(QwtPlotItem::Legend, false);
-	curve3.setItemAttribute(QwtPlotItem::Legend, false);
-	main1curve.setItemAttribute(QwtPlotItem::Legend, false);
-	main2curve.setItemAttribute(QwtPlotItem::Legend, false);
-	plot->setCanvasBackground(QColor(BckgrdColorPlot));
-	if (WaterfallWidget != nullptr)
-	{
-		delete WaterfallWidget;
-		WaterfallWidget = nullptr;
-	}
-}
-
-void CDRMPlot::PlotSetLegendFont()
-{
-#if QWT_VERSION < 0x060100
-	foreach(QWidget* item, legend->legendItems())
-		item->setFont(legend->font());
-#endif
-}
-
-void CDRMPlot::PlotForceUpdate()
-{
-	/* Force the plot to update */
-#if QWT_VERSION >= 0x050200
-	plot->updateAxes();
-	plot->updateLayout();
-#else
-	plot->replot();
-#endif
-
-	/* Get window background color */
-	const QPalette& palette(plot->palette());
-	BackgroundColor = palette.color(QPalette::Window);
-
-	/* Get/Set various size */
-	scaleWidth = plot->axisScaleDraw(QwtPlot::xBottom)->length();
-#if QWT_VERSION >= 0x060000
-	QRect rect(plot->plotLayout()->canvasRect().toRect());
-#else
-	QRect rect(plot->plotLayout()->canvasRect());
-#endif
-	QSize CanvSize(scaleWidth, rect.height());
-	LastPlotCanvRect = rect;
-
-	/* Update waterfall widget geometry */
-	WaterfallWidget->setGeometry(rect.x() + (rect.width()-scaleWidth)/2, rect.y(), CanvSize.width(), CanvSize.height());
-
-	/* Allocate the new canvas */
-	Canvas = QPixmap(CanvSize);
-	Canvas.fill(BackgroundColor);
-	Image = QImage(scaleWidth, 1, QImage::Format_RGB32);
-	imageData = (QRgb*)Image.bits();
+	plot->Reset();
+	plot->SetColors(BckgrdColorPlot, MainGridColorPlot);
 }
 
 void CDRMPlot::SetupAvIR()
 {
 	/* Init chart for averaged impulse response */
-	plot->setTitle(tr("Channel Impulse Response"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Time [ms]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("IR [dB]"));
+	plot->SetTitle(tr("Channel Impulse Response"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Time [ms]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("IR [dB]"));
 
 	/* Curves color */
-	curve1.setPen(QPen(SpecLine1ColorPlot, 1, MARKER_STYLE));
-	curve2.setPen(QPen(SpecLine1ColorPlot, 1, MARKER_STYLE));
-	curve3.setPen(QPen(SpecLine2ColorPlot, 1, MARKER_STYLE));
-	curve4.setPen(QPen(SpecLine2ColorPlot, 1, MARKER_STYLE));
-	curve5.setPen(QPen(SpecLine1ColorPlot, 1, MARKER_STYLE));
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-
-	/* Curves title */
-	main1curve.setTitle(tr("Channel Impulse Response"));
-
-	/* Insert curves */
-	curve1.attach(plot);
-	curve2.attach(plot);
-	curve3.attach(plot);
-	curve4.attach(plot);
-	curve5.attach(plot);
-	main1curve.attach(plot);
+	plot->SetupMarker(CGraphWidget::MARKER_1, Qt::Vertical, SpecLine1ColorPlot);
+	plot->SetupMarker(CGraphWidget::MARKER_2, Qt::Vertical, SpecLine1ColorPlot);
+	plot->SetupMarker(CGraphWidget::MARKER_3, Qt::Vertical, SpecLine2ColorPlot);
+	plot->SetupMarker(CGraphWidget::MARKER_4, Qt::Vertical, SpecLine2ColorPlot);
+	plot->SetupMarker(CGraphWidget::MARKER_5, Qt::Horizontal, SpecLine1ColorPlot);
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2);
 }
 
 
@@ -717,136 +522,86 @@ void CDRMPlot::SetVerticalBounds(
 	/* Fixed scale */
 	const double cdAxMinLeft = (double) -20.0;
 	const double cdAxMaxLeft = (double) 40.0;
-	plot->setAxisScale(QwtPlot::yLeft, cdAxMinLeft, cdAxMaxLeft);
-
-	/* Vertical bounds -------------------------------------------------- */
-	double dX[2], dY[2];
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, cdAxMinLeft, cdAxMaxLeft);
 
 	/* These bounds show the beginning and end of the guard-interval */
-	dY[0] = cdAxMinLeft;
-	dY[1] = cdAxMaxLeft;
+	plot->SetMarkerPos(CGraphWidget::MARKER_1, rStartGuard);
+	plot->SetMarkerPos(CGraphWidget::MARKER_2, rEndGuard);
 
-	/* Left bound */
-	dX[0] = dX[1] = rStartGuard;
-	curve1.SETDATA(dX, dY, 2);
-
-	/* Right bound */
-	dX[0] = dX[1] = rEndGuard;
-	curve2.SETDATA(dX, dY, 2);
-
-	/* Estimated begin of impulse response */
-	dX[0] = dX[1] = rBeginIR;
-	curve3.SETDATA(dX, dY, 2);
-
-	/* Estimated end of impulse response */
-	dX[0] = dX[1] = rEndIR;
-	curve4.SETDATA(dX, dY, 2);
+	/* Estimated begin and end of impulse response */
+	plot->SetMarkerPos(CGraphWidget::MARKER_3, rBeginIR);
+	plot->SetMarkerPos(CGraphWidget::MARKER_4, rEndIR);
 }
 
 void CDRMPlot::SetHorizontalBounds( _REAL rScaleMin, _REAL rScaleMax, _REAL rLowerB, _REAL rHigherB)
 {
 	/* Adjust scale for x-axis */
-	plot->setAxisScale(QwtPlot::xBottom, (double) rScaleMin, (double) rScaleMax);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) rScaleMin, (double) rScaleMax);
 
-	double dX[2], dY[2];
-	/* These bounds show the peak detection bound from timing tracking */
-	dX[0] = rScaleMin;
-	dX[1] = rScaleMax;
-
-	/* Only include highest bound */
-	dY[0] = dY[1] = Max(rHigherB, rLowerB);
-	curve5.SETDATA(dX, dY, 2);
+	/* This bound shows the peak detection bound from timing tracking. Only
+	   include highest bound */
+	plot->SetMarkerPos(CGraphWidget::MARKER_5, Max(rHigherB, rLowerB));
 }
 
 void CDRMPlot::SetupTranFct()
 {
 	/* Init chart for transfer function */
-	plot->setTitle(tr("Channel Transfer Function / Group Delay"));
-	plot->enableAxis(QwtPlot::yRight);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Carrier Index"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("TF [dB]"));
+	plot->SetTitle(tr("Channel Transfer Function / Group Delay"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, true);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Carrier Index"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("TF [dB]"));
 
-	plot->setAxisTitle(QwtPlot::yRight, tr("Group Delay [ms]"));
-	plot->setAxisScale(QwtPlot::yRight, (double) -50.0, (double) 50.0);
+	plot->SetAxisTitle(CGraphWidget::Y_RIGHT, tr("Group Delay [ms]"));
+	plot->SetAxisScale(CGraphWidget::Y_RIGHT, (double) -50.0, (double) 50.0);
 
 	/* Fixed scale */
-	plot->setAxisScale(QwtPlot::yLeft, (double) -85.0, (double) -35.0);
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, (double) -85.0, (double) -35.0);
 
 	/* Curve colors */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-	main2curve.setPen(QPen(SpecLine2ColorPlot, 1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-
-	/* Set legends */
-	main1curve.setItemAttribute(QwtPlotItem::Legend, true);
-	main2curve.setItemAttribute(QwtPlotItem::Legend, true);
-
-	/* Add main curves */
-	main1curve.setTitle(tr("Transf. Fct."));
-	main1curve.attach(plot);
-	main2curve.setTitle(tr("Group Del."));
-	main2curve.setYAxis(QwtPlot::yRight);
-	main2curve.attach(plot);
-	PlotSetLegendFont();
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2, tr("Transf. Fct."));
+	plot->SetupCurve(CGraphWidget::CURVE_2, SpecLine2ColorPlot, 1, tr("Group Del."));
 }
 
 void CDRMPlot::SetupAudioSpec(bool bAudioDecoder)
 {
 	/* Init chart for audio spectrum */
 	if (bAudioDecoder)
-		plot->setTitle(tr("Audio Spectrum"));
+		plot->SetTitle(tr("Audio Spectrum"));
 	else
 	{
-		plot->setTitle(tr("No audio decoding possible"));
-        main1curve.setSamples(QPolygonF());
+		plot->SetTitle(tr("No audio decoding possible"));
+		plot->SetCurveData(CGraphWidget::CURVE_1, QList<QPointF>());
 	}
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency [kHz]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, "AS [dB]");
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Frequency [kHz]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, "AS [dB]");
 
 	/* Fixed scale */
-	plot->setAxisScale(QwtPlot::yLeft, (double) -100.0, (double) -20.0);
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, (double) -100.0, (double) -20.0);
 	int iMaxAudioFrequency = MAX_SPEC_AUDIO_FREQUENCY;
 	if (iMaxAudioFrequency > iAudSampleRate/2)
 		iMaxAudioFrequency = iAudSampleRate/2;
 	const double dBandwidth = double(iMaxAudioFrequency) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, (double) 0.0, dBandwidth);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) 0.0, dBandwidth);
 
 	/* Curve color */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-
-	/* Add main curve */
-	main1curve.setTitle(tr("Audio Spectrum"));
-	main1curve.attach(plot);
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2);
 }
 
 void CDRMPlot::SetupFreqSamOffsHist()
 {
 	/* Init chart for transfer function. Enable right axis, too */
-	plot->setTitle(tr("Rel. Frequency Offset / Sample Rate Offset History"));
-	plot->enableAxis(QwtPlot::yRight);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Time [s]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yRight, tr("Sample Rate Offset [Hz]"));
+	plot->SetTitle(tr("Rel. Frequency Offset / Sample Rate Offset History"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, true);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Time [s]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_RIGHT, tr("Sample Rate Offset [Hz]"));
 
 	/* Curve colors */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-	main2curve.setPen(QPen(SpecLine2ColorPlot, 1, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-
-	/* Set legends */
-	main1curve.setItemAttribute(QwtPlotItem::Legend, true);
-	main2curve.setItemAttribute(QwtPlotItem::Legend, true);
-
-	/* Add main curves */
-	main1curve.setTitle(tr("Freq."));
-	main1curve.attach(plot);
-	main2curve.setTitle(tr("Samp."));
-	main2curve.setYAxis(QwtPlot::yRight);
-	main2curve.attach(plot);
-	PlotSetLegendFont();
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2, tr("Freq."));
+	plot->SetupCurve(CGraphWidget::CURVE_2, SpecLine2ColorPlot, 1, tr("Samp."));
 }
 
 void CDRMPlot::AutoScale(CVector<_REAL>& vecrData,
@@ -880,73 +635,45 @@ void CDRMPlot::AutoScale(CVector<_REAL>& vecrData,
 	}
 
 	/* Apply scale to plot */
-	plot->setAxisScale(QwtPlot::yLeft, (double) Floor(MinFreq / rMinScaleRange),
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, (double) Floor(MinFreq / rMinScaleRange),
 		(double) Ceil(MaxFreq / rMinScaleRange));
-	plot->setAxisScale(QwtPlot::yRight, (double) Floor(MinSam / rMinScaleRange),
+	plot->SetAxisScale(CGraphWidget::Y_RIGHT, (double) Floor(MinSam / rMinScaleRange),
 		(double) Ceil(MaxSam / rMinScaleRange));
-	plot->setAxisScale(QwtPlot::xBottom, (double) vecrScale[0], (double) 0.0);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) vecrScale[0], (double) 0.0);
 }
 
 void CDRMPlot::SetupDopplerDelayHist()
 {
 	/* Init chart for transfer function. Enable right axis, too */
-	plot->setTitle(tr("Delay / Doppler History"));
-	plot->enableAxis(QwtPlot::yRight);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Time [min]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Delay [ms]"));
-	plot->setAxisTitle(QwtPlot::yRight, tr("Doppler [Hz]"));
+	plot->SetTitle(tr("Delay / Doppler History"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, true);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Time [min]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Delay [ms]"));
+	plot->SetAxisTitle(CGraphWidget::Y_RIGHT, tr("Doppler [Hz]"));
 
 	/* Fixed scale */
-	plot->setAxisScale(QwtPlot::yLeft, (double) 0.0, (double) 10.0);
-	plot->setAxisScale(QwtPlot::yRight, (double) 0.0, (double) 4.0);
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, (double) 0.0, (double) 10.0);
+	plot->SetAxisScale(CGraphWidget::Y_RIGHT, (double) 0.0, (double) 4.0);
 
 	/* Curve colors */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-	main2curve.setPen(QPen(SpecLine2ColorPlot, 1, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-
-	/* Set legends */
-	main1curve.setItemAttribute(QwtPlotItem::Legend, true);
-	main2curve.setItemAttribute(QwtPlotItem::Legend, true);
-
-	/* Add main curves */
-	main1curve.setTitle(tr("Delay"));
-	main1curve.attach(plot);
-	main2curve.setTitle(tr("Doppler"));
-	main2curve.setYAxis(QwtPlot::yRight);
-	main2curve.attach(plot);
-	PlotSetLegendFont();
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2, tr("Delay"));
+	plot->SetupCurve(CGraphWidget::CURVE_2, SpecLine2ColorPlot, 1, tr("Doppler"));
 }
 
 void CDRMPlot::SetupSNRAudHist()
 {
 	/* Init chart for transfer function. Enable right axis, too */
-	plot->setTitle(tr("SNR / Correctly Decoded Audio History"));
-	plot->enableAxis(QwtPlot::yRight);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Time [min]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("SNR [dB]"));
-	plot->setAxisTitle(QwtPlot::yRight, tr("Corr. Dec. Audio / DRM-Frame"));
+	plot->SetTitle(tr("SNR / Correctly Decoded Audio History"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, true);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Time [min]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("SNR [dB]"));
+	plot->SetAxisTitle(CGraphWidget::Y_RIGHT, tr("Corr. Dec. Audio / DRM-Frame"));
 
 	/* Curve colors */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-	main2curve.setPen(QPen(SpecLine2ColorPlot, 1, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-
-	/* Set legends */
-	main1curve.setItemAttribute(QwtPlotItem::Legend, true);
-	main2curve.setItemAttribute(QwtPlotItem::Legend, true);
-
-	/* Add main curves */
-	main1curve.setTitle(tr("SNR"));
-	main1curve.attach(plot);
-	main2curve.setTitle(tr("Audio"));
-	main2curve.setYAxis(QwtPlot::yRight);
-	main2curve.attach(plot);
-	PlotSetLegendFont();
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2, tr("SNR"));
+	plot->SetupCurve(CGraphWidget::CURVE_2, SpecLine2ColorPlot, 1, tr("Audio"));
 }
 
 void CDRMPlot::AutoScale2(CVector<_REAL>& vecrData,
@@ -987,9 +714,9 @@ void CDRMPlot::AutoScale2(CVector<_REAL>& vecrData,
 	const double dMaxYScaleAudio = dMaxYScaleSNR * (double) rRatioAudSNR;
 
 	/* Apply scale to plot */
-	plot->setAxisScale(QwtPlot::yLeft, (double) 0.0, dMaxYScaleSNR);
-	plot->setAxisScale(QwtPlot::yRight, (double) 0.0, dMaxYScaleAudio);
-	plot->setAxisScale(QwtPlot::xBottom, (double) vecrScale[0], (double) 0.0);
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, (double) 0.0, dMaxYScaleSNR);
+	plot->SetAxisScale(CGraphWidget::Y_RIGHT, (double) 0.0, dMaxYScaleAudio);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) vecrScale[0], (double) 0.0);
 }
 
 void CDRMPlot::AutoScale3(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
@@ -997,7 +724,7 @@ void CDRMPlot::AutoScale3(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 	const int iSize = vecrScale.Size();
 
 	/* Fixed scale for x-axis */
-	plot->setAxisScale(QwtPlot::xBottom, (double) 0.0, (double) iSize);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, (double) 0.0, (double) iSize);
 
 	/* Fixed / variable scale (if SNR is in range, use fixed scale otherwise enlarge scale) */
 	/* Get maximum value */
@@ -1017,244 +744,141 @@ void CDRMPlot::AutoScale3(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 	}
 
 	/* Set scale */
-	plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_SNR_SPEC_Y_AXIS_DB, dMaxScaleYAxis);
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_SNR_SPEC_Y_AXIS_DB, dMaxScaleYAxis);
 }
 
 void CDRMPlot::SetupPSD()
 {
 	/* Init chart for power spectram density estimation */
-	plot->setTitle(tr("Shifted Power Spectral Density of Input Signal"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency [kHz]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("PSD [dB]"));
+	plot->SetTitle(tr("Shifted Power Spectral Density of Input Signal"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Frequency [kHz]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("PSD [dB]"));
 
 	/* Fixed scale */
-	plot->setAxisScale(QwtPlot::xBottom,
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM,
 		(double) 0.0, (double) iSigSampleRate / 2000);
 
-	plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_SHIF_PSD_Y_AXIS_DB,
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_SHIF_PSD_Y_AXIS_DB,
 		MAX_VAL_SHIF_PSD_Y_AXIS_DB);
 
-	double dX[2], dY[2];
-    dX[0] = dX[1] = VIRTUAL_INTERMED_FREQ / 1000.0;
-
-	/* Take the min-max values from scale to get vertical line */
-	dY[0] = MIN_VAL_SHIF_PSD_Y_AXIS_DB;
-	dY[1] = MAX_VAL_SHIF_PSD_Y_AXIS_DB;
-
-	curve1.SETDATA(dX, dY, 2);
-
 	/* Insert line for DC carrier */
-	curve1.setPen(QPen(SpecLine1ColorPlot, 1, MARKER_STYLE));
-	curve1.attach(plot);
+	plot->SetupMarker(CGraphWidget::MARKER_1, Qt::Vertical, SpecLine1ColorPlot);
+	plot->SetMarkerPos(CGraphWidget::MARKER_1, VIRTUAL_INTERMED_FREQ / 1000.0);
 
 	/* Curve color */
-	main1curve.setPen(QPen(MainPenColorPlot, 1, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-
-	/* Add main curve */
-	main1curve.setTitle(tr("Shifted PSD"));
-	main1curve.attach(plot);
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 1);
 }
 
 void CDRMPlot::SetupSNRSpectrum()
 {
 	/* Init chart for power spectram density estimation */
-	plot->setTitle(tr("SNR Spectrum (Weighted MER on MSC Cells)"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Carrier Index"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("WMER [dB]"));
+	plot->SetTitle(tr("SNR Spectrum (Weighted MER on MSC Cells)"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Carrier Index"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("WMER [dB]"));
 
 	/* Curve color */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-
-	/* Add main curve */
-	main1curve.setTitle(tr("SNR Spectrum"));
-	main1curve.attach(plot);
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2);
 }
 
 void CDRMPlot::SetupInpSpec()
 {
 	/* Init chart for power spectram density estimation */
-	plot->setTitle(tr("Input Spectrum"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency [kHz]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Input Spectrum [dB]"));
+	plot->SetTitle(tr("Input Spectrum"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Frequency [kHz]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Input Spectrum [dB]"));
 
 	/* Fixed scale */
     const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
     const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, dXScaleMin, dXScaleMax);
 
-	plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_INP_SPEC_Y_AXIS_DB,
+	plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_INP_SPEC_Y_AXIS_DB,
 		MAX_VAL_INP_SPEC_Y_AXIS_DB);
 
 	/* Insert line for DC carrier */
-	curve1.setPen(QPen(SpecLine1ColorPlot, 1, MARKER_STYLE));
-	curve1.attach(plot);
+	plot->SetupMarker(CGraphWidget::MARKER_1, Qt::Vertical, SpecLine1ColorPlot);
 
 	/* Curve color */
-	main1curve.setPen(QPen(MainPenColorPlot, 1, Qt::SolidLine, Qt::RoundCap,
-		Qt::RoundJoin));
-
-	/* Add main curve */
-	main1curve.setTitle(tr("Input spectrum"));
-	main1curve.attach(plot);
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 1);
 }
 
 void CDRMPlot::SetDCCarrier(const _REAL rDCFreq)
 {
 	/* Insert line for DC carrier */
-	double dX[2], dY[2];
-	dX[0] = dX[1] =
-        pDRMRec->ConvertFrequency(rDCFreq) / 1000;
-
-	/* Take the min-max values from scale to get vertical line */
-	dY[0] = MIN_VAL_INP_SPEC_Y_AXIS_DB;
-	dY[1] = MAX_VAL_INP_SPEC_Y_AXIS_DB;
-
-	curve1.SETDATA(dX, dY, 2);
+	plot->SetMarkerPos(CGraphWidget::MARKER_1,
+		pDRMRec->ConvertFrequency(rDCFreq) / 1000);
 }
 
-void CDRMPlot::SetupInpPSD(bool bAnalog)
+void CDRMPlot::SetupInpPSD()
 {
 	/* Init chart for power spectram density estimation */
-	plot->setTitle(tr("Input PSD"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency [kHz]"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Input PSD [dB]"));
+	plot->SetTitle(tr("Input PSD"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Frequency [kHz]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Input PSD [dB]"));
 
 	/* Fixed scale */
     const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
     const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, dXScaleMin, dXScaleMax);
 
-    plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_INP_SPEC_Y_AXIS_DB, MAX_VAL_INP_SPEC_Y_AXIS_DB);
-
-	/* Insert line for bandwidth marker */
-	if (bAnalog)
-	{
-		QColor color = PassBandColorPlot;
-		color.setAlpha(125);
-		QBrush brush(color);
-		brush.setStyle(Qt::SolidPattern);
-		curve2.setBrush(QBrush(color));
-		curve2.setBaseline(MIN_VAL_INP_SPEC_Y_AXIS_DB);
-		curve2.setPen(QPen(Qt::NoPen));
-		curve2.attach(plot);
-	}
+    plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_INP_SPEC_Y_AXIS_DB, MAX_VAL_INP_SPEC_Y_AXIS_DB);
 
 	/* Insert line for DC carrier */
-	curve1.setPen(QPen(SpecLine1ColorPlot, 1, MARKER_STYLE));
-	curve1.attach(plot);
+	plot->SetupMarker(CGraphWidget::MARKER_1, Qt::Vertical, SpecLine1ColorPlot);
 
 	/* Curve color */
-	main1curve.setPen(QPen(MainPenColorPlot, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-
-	/* Add main curve */
-	main1curve.setTitle(tr("Input PSD"));
-	main1curve.attach(plot);
+	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2);
 }
 
 void CDRMPlot::SetBWMarker(const _REAL rBWCenter, const _REAL rBWWidth)
 {
-	double	dX[2], dY[2];
 	/* Insert marker for filter bandwidth if required */
 	if (rBWWidth != (_REAL) 0.0)
 	{
-        dX[0] = pDRMRec->ConvertFrequency(
-			(rBWCenter - rBWWidth / 2) * (double)iSigSampleRate) / 1000.0;
-        dX[1] = pDRMRec->ConvertFrequency(
-			(rBWCenter + rBWWidth / 2) * (double)iSigSampleRate) / 1000.0;
-
-		/* Take the min-max values from scale to get vertical line */
-		dY[0] = MAX_VAL_INP_SPEC_Y_AXIS_DB;//MIN_VAL_INP_SPEC_Y_AXIS_DB;
-		dY[1] = MAX_VAL_INP_SPEC_Y_AXIS_DB;//MIN_VAL_INP_SPEC_Y_AXIS_DB;
-
-		curve2.SETDATA(dX, dY, 2);
+		QColor Color = PassBandColorPlot;
+		Color.setAlpha(125);
+		plot->SetBand(
+			pDRMRec->ConvertFrequency(
+			(rBWCenter - rBWWidth / 2) * (double)iSigSampleRate) / 1000.0,
+			pDRMRec->ConvertFrequency(
+			(rBWCenter + rBWWidth / 2) * (double)iSigSampleRate) / 1000.0,
+			Color);
 	}
 	else
-        curve2.setSamples(QPolygonF());
+		plot->ClearBand();
 }
 
 void CDRMPlot::SetupInpSpecWaterf()
 {
 	/* Init chart for waterfall input spectrum */
-	plot->setTitle(tr("Waterfall Input Spectrum"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency [kHz]"));
-	plot->enableAxis(QwtPlot::yLeft, false);
-	grid.enableX(false);
-	grid.enableY(false);
-
-	/* Create a new waterfall widget if not exists */
-	if (WaterfallWidget == nullptr)
-		WaterfallWidget = new CWidget(plot, Canvas);
-
-	/* Set plot background color */
-	const QPalette& palette(plot->palette());
-	plot->setCanvasBackground(palette.color(QPalette::Window));
+	plot->SetTitle(tr("Waterfall Input Spectrum"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Frequency [kHz]"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, false);
+	plot->SetGridVisible(false);
+	plot->SetWaterfallVisible(true);
 
 	/* Fixed scale */
     const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
     const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
+	plot->SetAxisScale(CGraphWidget::X_BOTTOM, dXScaleMin, dXScaleMax);
 }
 
 void CDRMPlot::SetInpSpecWaterf(CVector<_REAL>& vecrData, CVector<_REAL>&)
 {
-	/* No WaterfallWidget so return */
-	if (WaterfallWidget == nullptr)
+	/* One value for each pixel of the plot */
+	const int scaleWidth = plot->GetPlotWidth();
+	if (scaleWidth <= 0 || vecrData.Size() == 0)
 		return;
-
-	/* Check if the canvas size has changed */
-	bool bWidthChanged, bHeightChanged;
-	QSize CanvSize(Canvas.size());
-#if QWT_VERSION >= 0x060000
-	QRect PlotCanvRect(plot->plotLayout()->canvasRect().toRect());
-#else
-	QRect PlotCanvRect(plot->plotLayout()->canvasRect());
-#endif
-	bWidthChanged = LastPlotCanvRect.width() != PlotCanvRect.width();
-	bHeightChanged = LastPlotCanvRect.height() != PlotCanvRect.height();
-	if (Canvas.size().isEmpty() || bWidthChanged)
-	{
-		/* Force plot update */
-		PlotForceUpdate();
-
-		/* Update current canvas size */
-		CanvSize = Canvas.size();
-	}
-
-	/* If only the height has changed, then copy the content
-	   to the newly allocated Canvas */
-	if (!bWidthChanged && bHeightChanged)
-	{
-		QPixmap tmpPixmap = QPixmap(Canvas);
-		Canvas = QPixmap(CanvSize);
-
-		/* Force plot update */
-		PlotForceUpdate();
-
-		/* Update current canvas size */
-		CanvSize = Canvas.size();
-		if (CanvSize.isEmpty())
-			return;
-
-		QPainter p(&Canvas);
-		int width = CanvSize.width();
-		int height = CanvSize.height();
-		p.drawPixmap(0, 0, width, height, tmpPixmap, 0, 0, width, height);
-	}
-
-	/* Check if the canvas is valid */
-	if (CanvSize.isEmpty())
-		return;
+	QList<QRgb> vecLine(scaleWidth);
 
 	/* Resample input data */
 	CVector<_REAL> *pvecrResampledData;
@@ -1294,216 +918,88 @@ void CDRMPlot::SetInpSpecWaterf(CVector<_REAL>& vecrData, CVector<_REAL>&)
 
 		/* Generate pixel */
 		color.setHsv(iFinalCol, iCurSat, iCurSat);
-		imageData[i] = color.rgb();
+		vecLine[i] = color.rgb();
 	}
 
-	/* Scroll Canvas */
-	Canvas.scroll(0, 1, 0, 0, CanvSize.width(), CanvSize.height(), 0);
-
-	/* Paint new line (top line) */
-	QPainter Painter;
-	if (Painter.begin(&Canvas)) {
-		/* Draw pixel line to canvas */
-		Painter.drawImage(0, 0, Image);
-
-		Painter.end();
-
-		WaterfallWidget->repaint();
-	}
+	plot->AddWaterfallLine(vecLine);
 }
 
 void CDRMPlot::SetupFACConst()
 {
 	/* Init chart for FAC constellation */
-	plot->setTitle(tr("FAC Constellation"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Real"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Imaginary"));
+	plot->SetTitle(tr("FAC Constellation"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Real"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Imaginary"));
 
 	/* Set fixed scale */
 	SetQAMGrid(CS_1_SM);
 
-#if QWT_VERSION < 0x060000
-	QwtSymbol *MarkerSym1_ptr = &MarkerSym1;
-#else
-	QwtSymbol *MarkerSym1, *MarkerSym1_ptr;
-	MarkerSym1 = MarkerSym1_ptr = new QwtSymbol();
-#endif
-
 	/* Set marker symbol */
-	MarkerSym1_ptr->setStyle(QwtSymbol::Ellipse);
-	MarkerSym1_ptr->setSize(FAC_SYMBOL_SIZE);
-	MarkerSym1_ptr->setPen(QPen(MainPenColorConst));
-	MarkerSym1_ptr->setBrush(QBrush(MainPenColorConst));
-
-	curve1.setPen(QPen(Qt::NoPen));
-	curve1.setSymbol(MarkerSym1);
-	curve1.attach(plot);
+	plot->SetupCloud(CGraphWidget::CLOUD_1, CGraphWidget::SYM_ELLIPSE,
+		FAC_SYMBOL_SIZE, MainPenColorConst);
 }
 
 void CDRMPlot::SetupSDCConst(const ECodScheme eNewCoSc)
 {
 	/* Init chart for SDC constellation */
-	plot->setTitle(tr("SDC Constellation"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Real"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Imaginary"));
+	plot->SetTitle(tr("SDC Constellation"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Real"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Imaginary"));
 
 	/* Set fixed scale */
 	SetQAMGrid(eNewCoSc);
 
-#if QWT_VERSION < 0x060000
-	QwtSymbol *MarkerSym1_ptr = &MarkerSym1;
-#else
-	QwtSymbol *MarkerSym1, *MarkerSym1_ptr;
-	MarkerSym1 = MarkerSym1_ptr = new QwtSymbol();
-#endif
-
 	/* Set marker symbol */
-	MarkerSym1_ptr->setStyle(QwtSymbol::Ellipse);
-	MarkerSym1_ptr->setSize(SDC_SYMBOL_SIZE);
-	MarkerSym1_ptr->setPen(QPen(MainPenColorConst));
-	MarkerSym1_ptr->setBrush(QBrush(MainPenColorConst));
-
-	curve1.setPen(QPen(Qt::NoPen));
-	curve1.setSymbol(MarkerSym1);
-	curve1.attach(plot);
+	plot->SetupCloud(CGraphWidget::CLOUD_1, CGraphWidget::SYM_ELLIPSE,
+		SDC_SYMBOL_SIZE, MainPenColorConst);
 }
 
 void CDRMPlot::SetupMSCConst(const ECodScheme eNewCoSc)
 {
 	/* Init chart for MSC constellation */
-	plot->setTitle(tr("MSC Constellation"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Real"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Imaginary"));
+	plot->SetTitle(tr("MSC Constellation"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Real"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Imaginary"));
 
 	/* Set fixed scale */
 	SetQAMGrid(eNewCoSc);
 
-#if QWT_VERSION < 0x060000
-	QwtSymbol *MarkerSym1_ptr = &MarkerSym1;
-#else
-	QwtSymbol *MarkerSym1, *MarkerSym1_ptr;
-	MarkerSym1 = MarkerSym1_ptr = new QwtSymbol();
-#endif
-
 	/* Set marker symbol */
-	MarkerSym1_ptr->setStyle(QwtSymbol::Ellipse);
-	MarkerSym1_ptr->setSize(MSC_SYMBOL_SIZE);
-	MarkerSym1_ptr->setPen(QPen(MainPenColorConst));
-	MarkerSym1_ptr->setBrush(QBrush(MainPenColorConst));
-
-	curve1.setPen(QPen(Qt::NoPen));
-	curve1.setSymbol(MarkerSym1);
-	curve1.attach(plot);
+	plot->SetupCloud(CGraphWidget::CLOUD_1, CGraphWidget::SYM_ELLIPSE,
+		MSC_SYMBOL_SIZE, MainPenColorConst);
 }
 
 void CDRMPlot::SetupAllConst()
 {
 	/* Init chart for constellation */
-	plot->setTitle(tr("MSC / SDC / FAC Constellation"));
-	plot->enableAxis(QwtPlot::yRight, false);
-	plot->setAxisTitle(QwtPlot::xBottom, tr("Real"));
-	plot->enableAxis(QwtPlot::yLeft, true);
-	plot->setAxisTitle(QwtPlot::yLeft, tr("Imaginary"));
+	plot->SetTitle(tr("MSC / SDC / FAC Constellation"));
+	plot->EnableAxis(CGraphWidget::Y_RIGHT, false);
+	plot->SetAxisTitle(CGraphWidget::X_BOTTOM, tr("Real"));
+	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
+	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Imaginary"));
 
 	/* Set fixed scale */
 	SetGrid(1.5, 3, 5);
 
-#if QWT_VERSION < 0x060000
-	QwtSymbol *MarkerSym1_ptr;
-	QwtSymbol *MarkerSym2_ptr;
-	QwtSymbol *MarkerSym3_ptr;
-	MarkerSym1_ptr = &MarkerSym1;
-	MarkerSym2_ptr = &MarkerSym2;
-	MarkerSym3_ptr = &MarkerSym3;
-#else
-	QwtSymbol *MarkerSym1, *MarkerSym1_ptr;
-	QwtSymbol *MarkerSym2, *MarkerSym2_ptr;
-	QwtSymbol *MarkerSym3, *MarkerSym3_ptr;
-	MarkerSym1 = MarkerSym1_ptr = new QwtSymbol();
-	MarkerSym2 = MarkerSym2_ptr = new QwtSymbol();
-	MarkerSym3 = MarkerSym3_ptr = new QwtSymbol();
-	curve1.setLegendAttribute(QwtPlotCurve::LegendShowSymbol, true);
-	curve2.setLegendAttribute(QwtPlotCurve::LegendShowSymbol, true);
-	curve3.setLegendAttribute(QwtPlotCurve::LegendShowSymbol, true);
-#endif
-
 	/* Set marker symbols */
-	/* MSC */
-	MarkerSym1_ptr->setStyle(QwtSymbol::Rect);
-	MarkerSym1_ptr->setSize(ALL_MSC_SYMBOL_SIZE);
-	MarkerSym1_ptr->setPen(QPen(MainPenColorConst));
-	MarkerSym1_ptr->setBrush(QBrush(MainPenColorConst));
-	/* SDC */
-	MarkerSym2_ptr->setStyle(QwtSymbol::XCross);
-	MarkerSym2_ptr->setSize(ALL_SDC_SYMBOL_SIZE);
-	MarkerSym2_ptr->setPen(QPen(SpecLine1ColorPlot));
-	MarkerSym2_ptr->setBrush(QBrush(SpecLine1ColorPlot));
-	/* FAC */
-	MarkerSym3_ptr->setStyle(QwtSymbol::Ellipse);
-	MarkerSym3_ptr->setSize(ALL_FAC_SYMBOL_SIZE);
-	MarkerSym3_ptr->setPen(QPen(SpecLine2ColorPlot));
-	MarkerSym3_ptr->setBrush(QBrush(SpecLine2ColorPlot));
-
-	/* Insert "dummy" curves for legend */
-	curve1.setTitle(QString("MSC"));
-	curve1.setSymbol(MarkerSym1);
-	curve1.setPen(QPen(Qt::NoPen));
-	curve1.setItemAttribute(QwtPlotItem::Legend, true);
-	curve2.setTitle(QString("SDC"));
-	curve2.setSymbol(MarkerSym2);
-	curve2.setPen(QPen(Qt::NoPen));
-	curve2.setItemAttribute(QwtPlotItem::Legend, true);
-	curve3.setTitle(QString("FAC"));
-	curve3.setSymbol(MarkerSym3);
-	curve3.setPen(QPen(Qt::NoPen));
-	curve3.setItemAttribute(QwtPlotItem::Legend, true);
-
-	curve1.attach(plot);
-	curve2.attach(plot);
-	curve3.attach(plot);
-	PlotSetLegendFont();
+	plot->SetupCloud(CGraphWidget::CLOUD_1, CGraphWidget::SYM_RECT,
+		ALL_MSC_SYMBOL_SIZE, MainPenColorConst, QString("MSC"));
+	plot->SetupCloud(CGraphWidget::CLOUD_2, CGraphWidget::SYM_XCROSS,
+		ALL_SDC_SYMBOL_SIZE, SpecLine1ColorPlot, QString("SDC"));
+	plot->SetupCloud(CGraphWidget::CLOUD_3, CGraphWidget::SYM_ELLIPSE,
+		ALL_FAC_SYMBOL_SIZE, SpecLine2ColorPlot, QString("FAC"));
 }
 
 void CDRMPlot::SetGrid(double div, int step, int substep)
 {
-	int i;
-	_REAL pos;
-#if QWT_VERSION < 0x060000
-	QwtValueList ticks[3];
-#else
-	QList <double> ticks[3];
-#endif
-
-	for (i=0; i<=step*2; i++)
-	{
-		pos = -div + div / step * i;
-		/* Keep 2 digit after the point */
-		pos = Round(pos * 100.0) / 100.0;
-		ticks[2].push_back((double)pos);
-	}
-
-	substep *= step;
-	for (i=0; i<=substep*2; i++)
-	{
-		pos = -div + div / substep * i;
-		/* Keep 2 digit after the point */
-		pos = Round(pos * 100.0) / 100.0;
-		ticks[1].push_back((double)pos);
-	}
-
-	/* Keep 2 digit after the point */
-	div = (double)Round(div * 100.0) / 100.0;
-
-	/* Set the scale */
-	QwtScaleDiv scaleDiv(-div, div, ticks);
-	plot->setAxisScaleDiv(QwtPlot::xBottom, scaleDiv);
-	plot->setAxisScaleDiv(QwtPlot::yLeft, scaleDiv);
+	plot->SetAxisDivisions(CGraphWidget::X_BOTTOM, div, step, substep);
+	plot->SetAxisDivisions(CGraphWidget::Y_LEFT, div, step, substep);
 }
 
 void CDRMPlot::SetQAMGrid(const ECodScheme eCoSc)
@@ -1524,18 +1020,10 @@ void CDRMPlot::SetQAMGrid(const ECodScheme eCoSc)
 	}
 }
 
-#if QWT_VERSION < 0x060000
-void CDRMPlot::OnSelected(const QwtDoublePoint &pos)
-#else
 void CDRMPlot::OnSelected(const QPointF &pos)
-#endif
 {
 	/* Send normalized frequency to receiver */
-#if QWT_VERSION < 0x060100
-	const double dMaxxBottom = plot->axisScaleDiv(QwtPlot::xBottom)->UPPERBOUND();
-#else
-	const double dMaxxBottom = plot->axisScaleDiv(QwtPlot::xBottom).UPPERBOUND();
-#endif
+	const double dMaxxBottom = plot->GetAxisMax(CGraphWidget::X_BOTTOM);
 
 	/* Check if dMaxxBottom is valid */
 	if (dMaxxBottom > 0.0)

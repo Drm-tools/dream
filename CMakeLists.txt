@@ -21,7 +21,6 @@ option(ENABLE_SNDFILE "Enable libsndfile" OFF)
 option(ENABLE_SPEEXDSP "Enable speexdsp" OFF)
 option(ENABLE_GPS "Enable libgps" OFF)
 option(ENABLE_HAMLIB "Enable hamlib" OFF)
-option(ENABLE_QWT "Enable Qwt support" OFF)
 option(ENABLE_ALSA "Enable ALSA support" OFF)
 option(ENABLE_PORTAUDIO "Enable PortAudio support" OFF)
 option(ENABLE_PULSEAUDIO "Enable PulseAudio support" OFF)
@@ -328,21 +327,6 @@ dream_configure_backend(dream)
 target_include_directories(${PROJECT_NAME} PRIVATE ${INCLUDE_DIRS})
 target_link_libraries(${PROJECT_NAME} PRIVATE ${EXTRA_LIBS})
 
-if(ENABLE_QWT)
-    find_path(QWT_INCLUDE_DIR qwt_dial.h
-              PATHS /usr/include /usr/include/qt6 /usr/include/qwt /usr/include/qt6/qwt)
-
-    find_library(QWT_LIB qwt-qt6 qwt)
-
-    if(QWT_INCLUDE_DIR)
-        target_include_directories(${PROJECT_NAME} PRIVATE ${QWT_INCLUDE_DIR})
-    endif()
-
-    if(QWT_LIB)
-        target_link_libraries(${PROJECT_NAME} PRIVATE ${QWT_LIB})
-    endif()
-endif()
-
 if(UNIX AND NOT CROSS_COMPILE)
     if(DEFINED ENABLE_LIBPCAP)
         target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_LIBPCAP)
@@ -355,7 +339,8 @@ endif()
 
 # try to find Qt6
 if(USE_QT AND QT_MAJOR_VERSION STREQUAL "6")
-	find_package(Qt6 COMPONENTS Core Widgets Network Xml Svg WebEngineWidgets Gui REQUIRED)
+	# The plots need the per-series axes of Qt Graphs, which exist since Qt 6.10
+	find_package(Qt6 6.10 COMPONENTS Core Widgets Network Xml Svg WebEngineWidgets Gui Quick QuickWidgets Graphs REQUIRED)
 	
     if(TARGET Qt6::WebEngineWidgets)
         list(APPEND FORMS
@@ -374,6 +359,9 @@ if(USE_QT AND QT_MAJOR_VERSION STREQUAL "6")
         Qt6::Network
         Qt6::Xml
         Qt6::Svg
+        Qt6::Quick
+        Qt6::QuickWidgets
+        Qt6::Graphs
     )
     if(TARGET Qt6::WebEngineWidgets)
         target_link_libraries(dream PRIVATE Qt6::WebEngineWidgets)
