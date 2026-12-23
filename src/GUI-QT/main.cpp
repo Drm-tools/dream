@@ -88,7 +88,6 @@ void guirx(CSettings &Settings, QApplication &app) {
 #endif
   trx = new CRx(DRMReceiver);
   Worker worker(trx);
-  QObject::connect(&worker, SIGNAL(finished()), &app, SLOT(OnWorkingThreadFinished()), Qt::QueuedConnection);
 
 #ifdef HAVE_LIBHAMLIB
   DRMReceiver.SetTuner(&rig);
@@ -96,11 +95,11 @@ void guirx(CSettings &Settings, QApplication &app) {
   if (DRMReceiver.GetDownstreamRSCIOutEnabled()) {
     rig.subscribe();
   }
-  FDRMDialog *pMainDlg = new FDRMDialog(dynamic_cast<CRx*>(trx), Settings, rig);
+  FDRMDialog mainDlg(dynamic_cast<CRx*>(trx), Settings, rig);
 #else
-  FDRMDialog *pMainDlg = new FDRMDialog(dynamic_cast<CRx*>(trx), Settings);
+  FDRMDialog mainDlg(dynamic_cast<CRx*>(trx), Settings);
 #endif
-  (void)pMainDlg;
+  // Destroy child windows (including WebEngine pages) before QApplication exits.
   trx->LoadSettings(); // load settings after GUI initialised so LoadSettings
                      // signals get captured
 
@@ -109,6 +108,8 @@ void guirx(CSettings &Settings, QApplication &app) {
 
   /* Set main window */
   app.exec();
+  static_cast<CRx*>(trx)->Stop();
+  worker.wait();
 
 #ifdef HAVE_LIBHAMLIB
   if (DRMReceiver.GetDownstreamRSCIOutEnabled()) {

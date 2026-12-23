@@ -23,4 +23,3 @@ public slots:
 };
 
 #endif // CTRX_H
-

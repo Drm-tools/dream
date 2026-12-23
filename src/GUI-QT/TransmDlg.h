@@ -68,7 +68,7 @@ public:
 	virtual ~TransmDialog();
 
 protected:
-	void closeEvent(QCloseEvent* ce) override; 
+	void closeEvent(QCloseEvent* ce) override;
 	void DisableAllControlsForSet();
 	void EnableAllControlsForSet();
 	void TabWidgetEnableTabs(QTabWidget* tabWidget, bool enable);

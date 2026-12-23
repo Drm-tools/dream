@@ -143,7 +143,6 @@ void CTx::Stop()
         eRunState = STOP_REQUESTED;
 }
 
-
 CSettings* CTx::GetSettings()
 {
     return tx.GetSettings();

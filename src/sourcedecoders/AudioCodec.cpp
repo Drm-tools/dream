@@ -28,6 +28,7 @@
 
 #include "AudioCodec.h"
 #include "null_codec.h"
+#include "aac_codec.h"
 #include "opus_codec.h"
 #ifdef HAVE_LIBFDK_AAC
 # include "fdk_aac_codec.h"
@@ -118,7 +119,6 @@ CAudioCodec::GetEncoder(CAudioParam::EAudCod eAudioCoding, bool bCanReturnNullPt
 	for (size_t i = 1; i < size; i++)
 		if (CodecList[i]->CanEncode(eAudioCoding))
 			return CodecList[i];
-	//Else
 	/* Fallback to null codec */
     return bCanReturnNullPtr ? nullptr : CodecList[0]; // ie the null codec
 }

@@ -62,10 +62,8 @@ public slots:
     virtual void Stop();
     virtual void SetSettings(CSettings* pNewSettings) override;
     virtual void SetTextMessage(std::string);
-    void SetTextMessage(const QString &msg);
     virtual void ClearTextMessage();
     virtual void SetPicFileName(std::string, std::string);
-    void SetPicFileName(const QString &name, const QString &desc);
     virtual void SetPathRemoval(bool);
     virtual void ClearPicFileNames();
     virtual void SetHighQualityIQ(bool);
@@ -73,11 +71,6 @@ public slots:
     virtual void SetCarrierOffset(_REAL);
     virtual void SetIQOutput(int);
     virtual void SetFrequency(int) override;
-    
-signals:
-	void OutputDeviceChanged(const QString &device);
-	void InputDeviceChanged(const QString &device);
-
 private:
     CDRMTransmitter& tx;
     std::atomic<ERunState> eRunState;

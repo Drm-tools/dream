@@ -437,20 +437,8 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
 	/* Connections ---------------------------------------------------------- */
 	/* Push buttons */
-	connect(ButtonStartStop, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonStartStop()));
-	connect(ButtonCodec, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonCodec()));
-	connect(CheckBoxXHEStereo, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnCheckBoxXHEStereo(bool)));
-	connect(PushButtonAddText, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnPushButtonAddText()));
-	connect(PushButtonClearAllText, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonClearAllText()));
-	connect(PushButtonAddFile, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnPushButtonAddFileName()));
-	connect(PushButtonClearAllFileNames, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonClearAllFileNames()));
+	connect(ButtonStartStop, &QPushButton::clicked,
+			this, &TransmDialog::OnButtonStartStop);
 
 	connect(ButtonCodec, &QPushButton::clicked,
 			this, &TransmDialog::OnButtonCodec);
@@ -466,8 +454,11 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
 	connect(PushButtonClearAllFileNames, &QPushButton::clicked,
 			this, &TransmDialog::OnButtonClearAllFileNames);
-			
+
 	/* Check boxes */
+	connect(CheckBoxXHEStereo, &QCheckBox::toggled,
+			this, &TransmDialog::OnCheckBoxXHEStereo);
+
 	connect(CheckBoxHighQualityIQ, &QCheckBox::toggled,
 			this, &TransmDialog::OnToggleCheckBoxHighQualityIQ);
 
@@ -521,8 +512,8 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 			this, &TransmDialog::OnRadioCodec);
 	connect(ButtonGroupCurrentTime, &QButtonGroup::idClicked,
 			this, &TransmDialog::OnRadioCurrentTime);
-			
-		/* Line edits */
+
+	/* Line edits */
     connect(LineEditServiceLabel, &QLineEdit::textChanged,
             this, &TransmDialog::OnTextChangedServiceLabel);
 

@@ -40,7 +40,7 @@
 //#define FRAGSIZE 1024
 
 /* Classes ********************************************************************/
-class CSoundOutAlsa : public CSoundOutInterface, public CSelectionInterface
+class CSoundOutAlsa : public CSoundOutInterface
 {
 public:
     CSoundOutAlsa();
@@ -50,7 +50,7 @@ public:
 
     virtual void Enumerate(std::vector<std::string>&, std::vector<std::string>&, std::string&);
     virtual void SetItem(std::string sNewDevice);
-    virtual std::string GetItemName();
+    std::string GetItemName() override;
 
     bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking = false);
     bool Write(CVector<short>& psData);
@@ -68,8 +68,8 @@ protected:
     {
     public:
         virtual ~CPlayThread() {
-            SoundBuf.keep_running = false; 
-            wait();
+            SoundBuf.keep_running = false;
+            wait(1000);
         }
         virtual void run();
         CSoundBuf SoundBuf;

@@ -28,7 +28,7 @@
 #include "Version.h"
 #include "GlobalDefinitions.h"
 
-const char dream_manufacturer[] = "dream";
+const char dream_manufacturer[] = "drea";
 #ifdef QT_CORE_LIB
 #if QT_VERSION >= 0x060000
 const char dream_implementation[] = "Q6";

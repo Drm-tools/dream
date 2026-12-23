@@ -31,6 +31,7 @@
 # include "../util-QT/Rig.h"
 # include "RigDlg.h"
 #endif
+#include <QActionGroup>
 #include <QHideEvent>
 #include <QShowEvent>
 #include <QNetworkRequest>
@@ -203,7 +204,7 @@ void StationsDlg::OnShowPreviewMenu(int iID)
     UpdateTransmissionStatus();
 }
 
-void StationsDlg::on_ComboBoxFilterStation_activated(const QString& s)
+void StationsDlg::on_ComboBoxFilterStation_textActivated(const QString& s)
 {
     if (schedule.GetSchedMode() == CSchedule::SM_DRM)
         schedule.stationFilterdrm = s;
@@ -212,9 +213,8 @@ void StationsDlg::on_ComboBoxFilterStation_activated(const QString& s)
     UpdateTransmissionStatus();
 }
 
-void StationsDlg::on_ComboBoxFilterTarget_activated(const QString& s)
+void StationsDlg::on_ComboBoxFilterTarget_textActivated(const QString& s)
 {
-    QString s = ComboBoxFilterTarget->itemText(index);
 	if (schedule.GetSchedMode() == CSchedule::SM_DRM)
 		schedule.targetFilterdrm = s;
 	else
@@ -222,9 +222,8 @@ void StationsDlg::on_ComboBoxFilterTarget_activated(const QString& s)
     UpdateTransmissionStatus();
 }
 
-void StationsDlg::on_ComboBoxFilterCountry_activated(int index)
+void StationsDlg::on_ComboBoxFilterCountry_textActivated(const QString& s)
 {
-    QString s = ComboBoxFilterCountry->itemText(index);
 	if (schedule.GetSchedMode() == CSchedule::SM_DRM)
 		schedule.countryFilterdrm = s;
 	else
@@ -232,9 +231,8 @@ void StationsDlg::on_ComboBoxFilterCountry_activated(int index)
     UpdateTransmissionStatus();
 }
 
-void StationsDlg::on_ComboBoxFilterLanguage_activated(int index)
+void StationsDlg::on_ComboBoxFilterLanguage_textActivated(const QString& s)
 {
-    QString s = ComboBoxFilterLanguage->itemText(index);
 	if (schedule.GetSchedMode() == CSchedule::SM_DRM)
 		schedule.languageFilterdrm = s;
 	else

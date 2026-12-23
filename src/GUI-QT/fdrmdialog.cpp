@@ -147,23 +147,10 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     connect(actionDisplayColor, SIGNAL(triggered()), this, SLOT(OnMenuSetDisplayColor()));
 
     /* Plot style settings */
-    QSignalMapper* plotStyleMapper = new QSignalMapper(this);
     QActionGroup* plotStyleGroup = new QActionGroup(this);
     plotStyleGroup->addAction(actionBlueWhite);
     plotStyleGroup->addAction(actionGreenBlack);
     plotStyleGroup->addAction(actionBlackGrey);
-    plotStyleMapper->setMapping(actionBlueWhite, 0);
-    plotStyleMapper->setMapping(actionGreenBlack, 1);
-    plotStyleMapper->setMapping(actionBlackGrey, 2);
-
-    /* Old Qt5 implementation */
-    /*
-    connect(actionBlueWhite, SIGNAL(triggered()), plotStyleMapper, SLOT(map()));
-    connect(actionGreenBlack, SIGNAL(triggered()), plotStyleMapper, SLOT(map()));
-    connect(actionBlackGrey, SIGNAL(triggered()), plotStyleMapper, SLOT(map()));
-    connect(plotStyleMapper, SIGNAL(mappedInt(int)), this, SIGNAL(plotStyleChanged(int)));
-     */
-    /* These 3 might cause breakage, Qt6 deprecated QSignalMapper and the Qt5 implementation */
     connect(actionBlueWhite, &QAction::triggered, this, [this]() {
         emit plotStyleChanged(0);
     });
@@ -175,11 +162,6 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     connect(actionBlackGrey, &QAction::triggered, this, [this]() {
         emit plotStyleChanged(2);
     });
-
-    connect(plotStyleMapper,
-            &QSignalMapper::mappedInt,
-            this,
-            &FDRMDialog::plotStyleChanged);
 
     switch(getSetting("plotstyle", int(0), true))
     {
@@ -308,7 +290,11 @@ FDRMDialog::~FDRMDialog()
 {
     /* Destroying logger */
     delete pLogging;
-    /* Destroying top level windows, children are automaticaly destroyed */
+    // CWindow tracks visibility separately from Qt parent ownership. Destroy
+    // the top-level browser before WebEngine shuts down with QApplication.
+#ifdef QT_WEBENGINEWIDGETS_LIB
+    delete pBWSDlg;
+#endif
     delete pAnalogDemDlg;
     delete pFMDlg;
 }

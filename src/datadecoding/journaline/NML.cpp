@@ -330,7 +330,7 @@ NML* NMLFactory::CreateNML( const NML::RawNewsObject_t& rno, const NMLEscapeCode
 	// at least header needs to be present
 	if( rno.nml_len < 4 )
 	{
-        	snprintf( error, sizeof(buf), "Error: NML has only %u bytes", rno.nml_len );
+            snprintf( error, sizeof(buf), "Error: NML has only %u bytes", rno.nml_len );
 		n->SetErrorDump( 0x0815, rno, error );
 		return n;
 	}
@@ -341,7 +341,7 @@ NML* NMLFactory::CreateNML( const NML::RawNewsObject_t& rno, const NMLEscapeCode
 	// check for reserved object types
 	if( ( ( rno.nml[2] >> 5 ) == 0 ) || ( ( rno.nml[2] >> 5 ) > NML::LIST ) )
 	{
-        	snprintf( error, sizeof(buf), "Error: NML has illegal object type 0x%02x", rno.nml[2] >> 5 );
+            snprintf( error, sizeof(buf), "Error: NML has illegal object type 0x%02x", rno.nml[2] >> 5 );
 		n->SetErrorDump( n->_news.object_id, rno, error );
 		return n;
 	}
