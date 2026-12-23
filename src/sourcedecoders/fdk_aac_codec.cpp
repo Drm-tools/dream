@@ -29,9 +29,9 @@
 #include "fdk_aac_codec.h"
 #include <fdk-aac/aacenc_lib.h>
 #include <fdk-aac/FDK_audio.h>
-#include "src/SDC/SDC.h"
 #include <cstring>
 #include <iomanip>
+#include <sstream>
 
 FdkAacCodec::FdkAacCodec() :
     hDecoder(nullptr), hEncoder(nullptr),bUsac(false),decode_buf()

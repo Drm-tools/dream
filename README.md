@@ -98,3 +98,25 @@ To run the AAC and xHE-AAC round-trip tests, add
 For a Debian package, install the build dependencies from `debian/control`
 with `sudo apt build-dep .`, prepare the submodule and Qwt as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
+
+### macOS
+
+The Intel macOS build was tested with Apple Clang 21, the macOS 26.5 SDK
+and Qt 6.8.3. Use PortAudio for Core Audio. With CMake, Ninja, pkg-config,
+FFTW, PortAudio, Hamlib, SoapySDR and libsoxr installed, prepare Qwt and
+the FDK submodule as above. If you installed Qt outside the default search
+path, set `CMAKE_PREFIX_PATH` to its `macos` directory. For a separate
+dependency prefix, include its `lib/pkgconfig` in `PKG_CONFIG_PATH`.
+
+```sh
+cmake -S . -B build/mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DQWT_SOURCE_DIR="$PWD/libs/qwt-6.3.0" -DENABLE_VENDORED_FDK=ON \
+    -DENABLE_PORTAUDIO=ON -DENABLE_HAMLIB=ON -DENABLE_CODEC_TESTS=ON \
+    -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
+cmake --build build/mac
+(cd build/mac && ctest --output-on-failure)
+build/mac/dream
+```
+
+This builds a local executable. A distributable app bundle needs a
+separate deployment and signing step.

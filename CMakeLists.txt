@@ -14,6 +14,22 @@ if(ENABLE_VENDORED_FDK)
 endif()
 if(USE_QT)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Xml)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND TARGET WrapOpenGL::WrapOpenGL)
+        # Qt 6.8 can pick up the host's legacy AGL framework even when the
+        # selected SDK no longer ships it. Keep the actual OpenGL dependency.
+        set(dream_sdk "${CMAKE_OSX_SYSROOT}")
+        if(NOT IS_ABSOLUTE "${dream_sdk}")
+            execute_process(COMMAND xcrun --sdk macosx --show-sdk-path
+                OUTPUT_VARIABLE dream_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+        endif()
+        if(dream_sdk AND NOT EXISTS "${dream_sdk}/System/Library/Frameworks/AGL.framework")
+            get_target_property(qt_gl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+            if(qt_gl_libs)
+                list(REMOVE_ITEM qt_gl_libs "-framework AGL" "${WrapOpenGL_AGL}")
+                set_property(TARGET WrapOpenGL::WrapOpenGL PROPERTY INTERFACE_LINK_LIBRARIES "${qt_gl_libs}")
+            endif()
+        endif()
+    endif()
     include(cmake/Qwt.cmake)
 endif()
 
