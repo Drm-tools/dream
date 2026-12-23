@@ -29,36 +29,36 @@
 #ifndef _DRM_PORTAUDIO_H
 #define _DRM_PORTAUDIO_H
 
-#include "../sound/soundinterface.h"
+#include "soundinterface.h"
+#include "selectioninterface.h"
 #include <portaudio.h>
 #include "pa_ringbuffer.h"
 
-class CPaCommon: public CSelectionInterface
+class CPaCommon : public CSelectionInterface
 {
 public:
     CPaCommon(bool);
-    virtual 		~CPaCommon();
+    virtual ~CPaCommon();
 
-    virtual void	Enumerate(std::vector<std::string>& names, std::vector<std::string>& descriptions, std::string& defaultDevice);
-    virtual void	SetDev(std::string sNewDevice);
-    virtual std::string	GetDev();
+    virtual void Enumerate(std::vector<std::string> &names, std::vector<std::string> &descriptions, std::string &defaultDevice);
+    virtual void SetItem(std::string sNewDevice);
+    virtual std::string GetItemName();
 
-    bool		Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
-    void			ReInit();
-    bool		Read(CVector<short>& psData, CParameter& Parameters);
-    bool		Write(CVector<short>& psData);
-    void			Close();
+    bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
+    void ReInit();
+    bool Read(CVector<short> &psData, const CSoundInInterface& input);
+    bool Write(CVector<short> &psData);
+    void Close();
 
     PaUtilRingBuffer ringBuffer;
     int xruns;
 
 protected:
-
     PaStream *stream;
     std::vector<std::string> names;
     std::vector<PaDeviceIndex> devices;
     std::string dev;
-    bool is_capture,blocking,device_changed,xrun;
+    bool is_capture, blocking, device_changed, xrun;
     int framesPerBuffer;
     int iBufferSize;
     char *ringBufferData;
@@ -67,64 +67,64 @@ protected:
     static int pa_count;
 };
 
-class CPaIn: public CSoundInInterface
+class CPaIn : public CSoundInInterface
 {
 public:
     CPaIn();
-    virtual 		~CPaIn();
-    virtual void Enumerate(std::vector<std::string>& names, std::vector<std::string>& descriptions, std::string& defaultDevice)
+    virtual ~CPaIn();
+    virtual void Enumerate(std::vector<std::string> &names, std::vector<std::string> &descriptions, std::string &defaultDevice)
     {
         hw.Enumerate(names, descriptions, defaultDevice);
     }
-    virtual void	SetDev(std::string sNewDevice)
+    virtual void SetItem(std::string sNewDevice)
     {
-        hw.SetDev(sNewDevice);
+        hw.SetItem(sNewDevice);
     }
-    virtual std::string	GetDev()
+    virtual std::string GetItemName()
     {
-        return hw.GetDev();
+        return hw.GetItemName();
     }
-    virtual std::string	GetVersion()
+    virtual std::string GetVersion()
     {
         return Pa_GetVersionInfo()->versionText;
     }
+    virtual CSoundInInterface* GetItem() { return this; }
 
-    virtual bool	Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
-    virtual void		Close();
-    virtual bool	Read(CVector<short>& psData, CParameter& Parameters) override;
+    virtual bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
+    virtual void Close();
+    virtual bool Read(CVector<short> &psData, CParameter &Parameters);
 
 protected:
-
     CPaCommon hw;
 };
 
-class CPaOut: public CSoundOutInterface
+class CPaOut : public CSoundOutInterface
 {
 public:
     CPaOut();
-    virtual 			~CPaOut();
-    virtual void	Enumerate(std::vector<std::string>& names, std::vector<std::string>& descriptions, std::string& defaultOutput)
+    virtual ~CPaOut();
+    virtual void Enumerate(std::vector<std::string> &names, std::vector<std::string> &descriptions, std::string &defaultOutput)
     {
         hw.Enumerate(names, descriptions, defaultOutput);
     }
-    virtual void	SetDev(std::string sNewDevice)
+    virtual void SetItem(std::string sNewDevice)
     {
-        hw.SetDev(sNewDevice);
+        hw.SetItem(sNewDevice);
     }
-    virtual std::string	GetDev()
+    virtual std::string GetItemName()
     {
-        return hw.GetDev();
+        return hw.GetItemName();
     }
-    virtual std::string	GetVersion()
+    virtual std::string GetVersion()
     {
         return Pa_GetVersionInfo()->versionText;
     }
-    virtual bool	Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
-    virtual void		Close();
-    virtual bool	Write(CVector<short>& psData);
+    virtual CSoundOutInterface* GetItem() { return this; }
+    virtual bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
+    virtual void Close();
+    virtual bool Write(CVector<short> &psData);
 
 protected:
-
     CPaCommon hw;
 };
 

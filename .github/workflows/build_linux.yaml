@@ -1,65 +1,145 @@
 name: Build Linux
 
 permissions:
+  contents: write # draft release with the packages
   packages: write
 
 on:
+  workflow_dispatch:
   push:
     branches: [ '*' ]
-  release:
-    branches: [ main ]
+    # A release: push its tag (git tag 2.4.0 && git push <remote> 2.4.0). The packages are
+    # attached to a draft release, to be checked and published by hand. Published releases
+    # are immutable in this repository: nothing can be attached to them.
+    tags: [ '[0-9]*' ]
 
 jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      if: ${{ github.ref_type == 'tag' }}
+      uses: actions/checkout@v4
+
+    # here and not in both workflows, so that there is only one draft
+    - name: Make the draft release
+      if: ${{ github.ref_type == 'tag' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        PRE=
+        case "$GITHUB_REF_NAME" in *alpha*|*beta*|*pre*|*rc*) PRE=--prerelease;; esac
+        gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || \
+          gh release create "$GITHUB_REF_NAME" --draft $PRE --verify-tag --title "Dream $GITHUB_REF_NAME" --notes "Notes to be written"
+
   build:
-    runs-on: ${{ matrix.os }}
+    needs: draft # one draft release, and all the builds attach to it
+    name: ${{ matrix.distro }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash # the default in a container is sh
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        arch: [x64]
+        include:
+        - distro: ubuntu-26.04
+          arch: amd64
+          runner: ubuntu-26.04
+          container: ''
+        - distro: debian-13
+          arch: amd64
+          runner: ubuntu-24.04
+          container: debian:trixie
+        # built for any 64 bit ARM, also the Raspberry Pi 3
+        - distro: debian-13
+          arch: arm64
+          runner: ubuntu-24.04-arm
+          container: debian:trixie
 
     steps:
+    - name: Prepare the container
+      if: matrix.container != ''
+      run: |
+        apt-get update
+        apt-get install -y sudo git gh ca-certificates
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
     - name: Checkout code
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
-  
-    - name: Install dependencies (Ubuntu)
-      if: matrix.os == 'ubuntu-latest'
+        submodules: true
+
+    - name: Install dependencies
       run: |
         sudo apt-get update
 
         sudo apt-get install -y \
           libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile-dev \
-          zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev \
-          qt6-tools-dev qt6-svg-dev \
-          build-essential debhelper qtchooser fakeroot git2cl
+          zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
+          libqwt-qt5-dev libqt5svg5-dev libqt5opengl5-dev libqt5gui5 libqt5widgets5 \
+          qtbase5-dev qtbase5-dev-tools qt5-qmake qtwebengine5-dev build-essential \
+          debhelper qtchooser fakeroot git2cl cmake \
+          libjack-jackd2-dev libasound2-dev
 
-    - name: Install dependencies (vcpkg)
-      if: matrix.arch == 'x64'
+    - name: Check transmit filter gain and image rejection
       run: |
-       vcpkg install --triplet ${{ matrix.arch }}-linux fdk-aac[he-aac]
-       echo "PKG_CONFIG_PATH=$VCPKG_INSTALLATION_ROOT/installed/${{ matrix.arch }}-linux/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
+        g++ -std=c++11 -O1 -DNO_QT -pthread DreamTests/tst_txfilter.cpp \
+          src/tables/TableCarMap.cpp src/util/Utilities.cpp src/matlib/MatlibStdToolbox.cpp \
+          src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-txfilter
+        ./test-txfilter
+
+    - name: Test MDI and live audio clock compensation
+      run: |
+        g++ -std=c++11 -O2 -DNO_QT -pthread DreamTests/tst_txclock.cpp \
+          src/resample/TxClock.cpp src/resample/Resample.cpp src/resample/ResampleFilter.cpp \
+          src/sound/TxAudioCapture.cpp -o test-txclock
+        timeout 30 ./test-txclock
+
+    - name: Test SoapySDR TX with a simulated device
+      run: |
+        g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
+          -lSoapySDR -lsoxr -o test-soapytx
+        ./test-soapytx
 
     - name: changelog
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        echo RELEASE_TAG=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'` >> $GITHUB_ENV
-        truncate -s 0 debian/changelog
-        for r in `gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'`
-        do
-          echo "dream ($r) unstable; urgency=medium" >> debian/changelog
-          echo >> debian/changelog
-          git log -1 --format='  * %s' $r -- >> debian/changelog
-          echo >> debian/changelog
-          git log -1 --format=' -- %an <%ae>  %aD' $r -- >> debian/changelog
-        done
-        python3 -c "print('ARCH='+{'x64': 'amd64'}['${{matrix.arch}}'])" >> $GITHUB_ENV
+        TAGS=`gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'`
+        if [ "$GITHUB_REF_TYPE" = tag ]; then
+          # the version is the tag of this release, 2.4.0pre1 as 2.4.0~pre1 so that 2.4.0 is newer
+          VERSION=`echo "$GITHUB_REF_NAME" | sed -E 's/^v//; s/[-~]?(alpha|beta|pre|rc)/~\1/'`
+          echo RELEASE_TAG=$VERSION >> $GITHUB_ENV
+          {
+            echo "dream ($VERSION) unstable; urgency=medium"
+            echo
+            echo "  * Release $GITHUB_REF_NAME"
+            echo
+            git log -1 --format=' -- %an <%ae>  %aD'
+          } > debian/changelog
+        elif [ -n "$TAGS" ]; then
+          echo RELEASE_TAG=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'` >> $GITHUB_ENV
+          truncate -s 0 debian/changelog
+          for r in $TAGS
+          do
+            echo "dream ($r) unstable; urgency=medium" >> debian/changelog
+            echo >> debian/changelog
+            git log -1 --format='  * %s' $r -- >> debian/changelog
+            echo >> debian/changelog
+            git log -1 --format=' -- %an <%ae>  %aD' $r -- >> debian/changelog
+          done
+        else
+          # only pre-releases so far: keep debian/changelog as it is
+          echo RELEASE_TAG=`dpkg-parsechangelog -S Version` >> $GITHUB_ENV
+        fi
+        echo ARCH=${{ matrix.arch }} >> $GITHUB_ENV
 
     - name: Package
       run: |
-        ls
-        tar zcf dream_${{ github.run_id }}.orig.tar.gz AUTHORS COPYING ChangeLog INSTALL NEWS README TODO CMakeLists.txt cmake libs linux src
+        tar zcf dream_${{ github.run_id }}.orig.tar.gz AUTHORS COPYING ChangeLog DreamTests INSTALL NEWS README TODO dream.pro libs linux macx src windows
         mkdir build
         cp -r debian build
         cd build
@@ -67,20 +147,34 @@ jobs:
         dpkg-buildpackage -us -uc -b
         cd ..
         mkdir artifacts
-        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.os }}.deb
+        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+
+    - name: Check that the package has fdk-aac
+      run: |
+        dpkg-deb -x artifacts/*.deb check
+        grep -a -q "AAC Decoder Lib" check/usr/bin/dream
+        grep -a -q "AAC Encoder" check/usr/bin/dream
+
+    - name: Check that the package has the broadcast website viewer
+      run: grep -a -q "dream-bws" check/usr/bin/dream
+
+    - name: Check that the package can be installed
+      run: |
+        sudo apt-get install -y ./artifacts/*.deb
+        ! ldd /usr/bin/dream | grep "not found"
 
     - name: Upload artifact
-      if: ${{ github.event_name == 'push' }}
+      if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       uses: actions/upload-artifact@v4
       with:
-        name: dream_${{ env.ARCH}}_${{ matrix.os }}
+        name: dream_${{ env.ARCH}}_${{ matrix.distro }}
         path: artifacts
     
-    - name: Upload release binaries
-      if: ${{ github.event_name == 'release' }}
-      uses: svenstaro/upload-release-action@v2
-      with:
-        repo_token: ${{ secrets.GITHUB_TOKEN }}
-        file: artifacts/*
-        file_glob: true
-        tag: ${{ github.ref }}
+    - name: Attach to the draft release
+      if: ${{ github.ref_type == 'tag' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        DEB=dream_${GITHUB_REF_NAME}_${ARCH}_${{ matrix.distro }}.deb
+        mv artifacts/*.deb "$DEB"
+        gh release upload "$GITHUB_REF_NAME" "$DEB" --clobber

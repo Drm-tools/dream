@@ -28,8 +28,6 @@
  *
 \******************************************************************************/
 
-#include "AnalogDemDlg.h"
-#include "DRMPlot.h"
 #include <QMessageBox>
 #include <QMenuBar>
 #include <QString>
@@ -51,9 +49,8 @@
 #include <qwt_dial.h>
 #include <qwt_dial_needle.h>
 #include <qwt_plot_layout.h>
-#if QWT_VERSION >= 0x060100
-# include <qwt_round_scale_draw.h>
-#endif
+#include <qwt_round_scale_draw.h>
+#include "AnalogDemDlg.h"
 
 /* Implementation *************************************************************/
 AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
@@ -72,36 +69,17 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
 	menu_Settings->addMenu(pSoundCardMenu);
 
-    connect(action_Stations_Dialog, &QAction::triggered,
-            this, &AnalogDemDlg::ViewStationsDlg);
-
-    connect(action_Live_Schedule_Dialog, &QAction::triggered,
-            this, &AnalogDemDlg::ViewLiveScheduleDlg);
-
-    connect(actionExit, &QAction::triggered,
-            this, &AnalogDemDlg::close);
-
-    connect(actionAM, &QAction::triggered,
-            this, &AnalogDemDlg::NewAMAcquisition);
-
-    connect(actionFM, &QAction::triggered,
-            this, &AnalogDemDlg::OnSwitchToFM);
-
-    connect(actionDRM, &QAction::triggered,
-            this, &AnalogDemDlg::OnSwitchToDRM);
-
-    connect(pFileMenu, &CFileMenu::soundFileChanged,
-            this, &AnalogDemDlg::OnSoundFileChanged);
-
-    connect(pSoundCardMenu, &CSoundCardSelMenu::soundSampleRateChanged,
-            this, &AnalogDemDlg::OnSampleRateChanged);
-
-    connect(actionAbout_Dream, &QAction::triggered,
-            this, &AnalogDemDlg::OnHelpAbout);
-
-    connect(actionWhats_This, &QAction::triggered,
-            this, &AnalogDemDlg::OnWhatsThis);
-
+	connect(action_Stations_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewStationsDlg()));
+	connect(action_Live_Schedule_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewLiveScheduleDlg()));
+	connect(actionExit, SIGNAL(triggered()), this, SLOT(close()));
+	connect(actionAM, SIGNAL(triggered()), this, SIGNAL(NewAMAcquisition()));
+	connect(actionFM, SIGNAL(triggered()), this, SLOT(OnSwitchToFM()));
+	connect(actionDRM, SIGNAL(triggered()), this, SLOT(OnSwitchToDRM()));
+    connect(pFileMenu, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
+    connect(pSoundCardMenu, SIGNAL(soundInSampleRateChanged(int)), this, SLOT(OnSampleRateInChanged(int)));
+    connect(pSoundCardMenu, SIGNAL(soundOutSampleRateChanged(int)), this, SLOT(OnSampleRateOutChanged(int)));
+	connect(actionAbout_Dream, SIGNAL(triggered()), this, SLOT(OnHelpAbout()));
+	connect(actionWhats_This, SIGNAL(triggered()), this, SLOT(OnWhatsThis()));
 	SliderBandwidth->setTickPosition(QSlider::TicksBothSides);
 	MainPlot = new CDRMPlot(nullptr, plot);
 
@@ -407,7 +385,12 @@ void AnalogDemDlg::UpdatePlotStyle(int iPlotstyle)
 		MainPlot->SetPlotStyle(iPlotstyle);
 }
 
-void AnalogDemDlg::OnSampleRateChanged(int)
+void AnalogDemDlg::OnSampleRateInChanged(int)
+{
+	UpdateSliderBandwidth();
+}
+
+void AnalogDemDlg::OnSampleRateOutChanged(int)
 {
 	UpdateSliderBandwidth();
 }

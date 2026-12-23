@@ -32,6 +32,12 @@
 #include "util/Modul.h"
 #include "sound/soundinterface.h"
 #include "util/Utilities.h"
+#include "resample/TxClock.h"
+#ifdef HAVE_SDR_TX
+#include "sound/SoapyTx.h"
+#endif
+#include <functional>
+#include <vector>
 #ifdef QT_MULTIMEDIA_LIB
 # include <QIODevice>
 #endif
@@ -73,15 +79,14 @@ public:
         rDefCarOffset = rNewCarOffset;
     }
 
-    void SetSoundInterface(std::string);
-    std::string GetSoundInterface() { return soundDevice; }
-    void Enumerate(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultOutput);
+    void SetSoundInterface(CSoundOutInterface* device) { pSound = device; }
     void Stop();
-#ifdef QT_MULTIMEDIA_LIB
-    std::string GetSoundInterfaceVersion() { return "QtMultimedia"; }
-#else
-    std::string GetSoundInterfaceVersion() { return pSound->GetVersion(); }
+#ifdef HAVE_SDR_TX
+    SoapyTxConfig sdrConfig;
+    void DrainSDR();
+    unsigned SDRUnderruns() const { return sdr.underruns(); }
 #endif
+    std::string GetSoundInterfaceVersion() { return pSound->GetVersion(); }
 
     void SetWriteToFile(const std::string strNFN)
     {
@@ -91,15 +96,30 @@ public:
 
     void FlushData();
 
+    /* MDI input: the output is resampled by 1 + rate() (a few hundred ppm at most) so the
+       transmitter follows the clock of the content server, see CMDIFeeder::UpdateRate */
+    void SetRateSource(std::function<_REAL()> rate) { rateSource = rate; }
+    /* MDI input to a program which reads the samples (radiod): it writes its input at the
+       rate of its own sample clock, so read as many samples as are written, which paces the
+       transmitter like the audio input does in the normal mode. nullptr: no pacing (a sound
+       card output paces by itself, the write blocks). */
+    void SetPaceInput(CSoundInInterface* p) { pPaceIn = p; }
+    /* the resampled samples which wait for a whole block to be sent, in seconds: output time
+       already made, which the rate lock adds to the latency it measures */
+    _REAL ResampledBacklog() const { return iSampleRate > 0 ? _REAL(resampler.Samples() / 2) / _REAL(iSampleRate) : 0; }
+    /* number of complete DRM frames written so far */
+    int GetFramesWritten() const { return iFramesWritten; }
+
 protected:
-    FILE*			pFileTransmitter;
-#ifdef QT_MULTIMEDIA_LIB
-    QIODevice*      pIODevice;
+#ifdef HAVE_SDR_TX
+    SoapyTx sdr;
 #endif
+    FILE*			pFileTransmitter;
     CSoundOutInterface*	pSound;
     std::string     soundDevice;
     CVector<short>	vecsDataOut;
     int				iBlockCnt;
+    int				iFramesWritten = 0;
     int				iNumBlocks;
     EOutFormat		eOutputFormat;
 
@@ -119,6 +139,16 @@ protected:
     CVector<_REAL>	vecrReHist;
 
     void HilbertFilt(_COMPLEX& vecData);
+    void WriteOut();
+    void SendBlock(CVector<short>& vecsOut);
+
+    std::function<_REAL()> rateSource;
+    CSoundInInterface* pPaceIn = nullptr;
+    bool bPaceFlush = false; /* the input which waited before the first block is thrown away */
+    CParameter* pParameters = nullptr;
+    CTxStereoResampler resampler;
+    CVector<short> vecsChunk;
+    CVector<short> vecsPace;
 
     virtual void InitInternal(CParameter& TransmParam);
     virtual void ProcessDataInternal(CParameter& Parameter);

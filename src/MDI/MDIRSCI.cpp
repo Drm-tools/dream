@@ -575,7 +575,7 @@ bool CUpstreamDI::SetOrigin(const string& str)
 	source = new CPacketSourceFile;
 	bool bOK = source->SetOrigin(str);
 
-	if(!bOK)
+	if(!bOK && !CPacketSourceFile::FileExists(str))
 	{
 		// try a socket
 		delete source;
@@ -603,8 +603,9 @@ bool CUpstreamDI::GetDestination(string& str)
 	return sink.GetDestination(str);
 }
 
-void CUpstreamDI::SetFrequency(int iNewFreqkHz)
+void CUpstreamDI::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
+    (void)useOffset;
 	if(bMDIOutEnabled==false)
 		return;
 	TagPacketGenerator.Reset();

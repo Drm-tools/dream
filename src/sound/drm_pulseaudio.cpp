@@ -328,7 +328,7 @@ void CSoundInPulse::Init_HW()
     ss.rate = uint32_t(iSampleRate);
 
     /* record device */
-    recdevice = sCurrentDevice.c_str();
+    recdevice = sCurrentDevice.empty() ? nullptr : sCurrentDevice.c_str();
 
     if (pa_init(&pa_obj, APP_NAME(1, bBlockingRec)) != PA_OK)
     {
@@ -406,7 +406,7 @@ int CSoundInPulse::Read_HW(void *recbuf, int size)
         }
 #endif
 
-        while ((size>0) && (pa_s != nullptr)) {
+        while ((size>0) && (pa_s != nullptr) && !Interrupted()) {
             if (!remaining_nbytes) {
                 nbytes = 0;
                 data   = nullptr;
@@ -496,7 +496,9 @@ void CSoundOutPulse::Init_HW()
     ss.rate = uint32_t(iSampleRate);
 
     /* playback device */
-    playdevice = sCurrentDevice.c_str();
+    /* an empty name is not a device for PulseAudio (the connection fails and every write
+       then reports an error): only a null pointer means the default device */
+    playdevice = sCurrentDevice.empty() ? nullptr : sCurrentDevice.c_str();
 
     if (pa_init(&pa_obj, APP_NAME(0, bBlockingPlay)) != PA_OK)
     {
@@ -532,7 +534,7 @@ void CSoundOutPulse::Init_HW()
           nullptr,								// Initial volume, or nullptr for default
           nullptr								// Synchronize this stream with the specified one, or nullptr for a standalone stream
           );
-    if (pa_s_sync(&pa_obj, pa_s, ret) != PA_OK)
+    if (pa_s_sync(&pa_obj, pa_s, ret) != PA_OK) {
         DEBUG_MSG("CSoundOutPulse::Init_HW pa_stream_connect_playback failed\n");
 
         pa_stream_notify_cb_userdata_underflow.SoundOutPulse = this;
@@ -547,13 +549,13 @@ void CSoundOutPulse::Init_HW()
         A.Init(1, 1.0);
         B.Init(NUM_TAPS_LATENCY_FILT);
         for (int i = 0; i < NUM_TAPS_LATENCY_FILT; i++)
-B[i] = dLatFilt[i];
+            B[i] = dLatFilt[i];
 #endif
-
+    }
 /* Clear mute error flag */
 bMuteError = false;
 
-DEBUG_MSG("pulseaudio output device '%s', init done\n", playdevice);
+DEBUG_MSG("pulseaudio output device '%s', init done\n", playdevice ? playdevice : "(default)");
 }
 
 int CSoundOutPulse::Write_HW(void *playbuf, int size)
@@ -755,7 +757,7 @@ void CSoundPulse::Enumerate(vector<string>& names, vector<string>& descriptions,
     }
 }
 
-void CSoundPulse::SetDev(string sNewDevice)
+void CSoundPulse::SetItem(string sNewDevice)
 {
     if (sNewDevice != sCurrentDevice)
     {
@@ -763,7 +765,7 @@ void CSoundPulse::SetDev(string sNewDevice)
     }
 }
 
-string CSoundPulse::GetDev()
+string CSoundPulse::GetItemName()
 {
     return sCurrentDevice;
 }
@@ -832,14 +834,17 @@ bool CSoundInPulse::Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocki
         bChanged = true;
     }
     else {
-        if (iBufferSize != iNewBufferSize)
+        /* The stream is gone after Close() (the transmitter stops and starts again with
+           the same rate and buffer size): open it again */
+        if (pa_s == nullptr) {
+            iBufferSize = iNewBufferSize;
+            Init_HW();
+            bChanged = true;
+        }
+        else if (iBufferSize != iNewBufferSize)
         {
             /* Save buffer size */
             iBufferSize = iNewBufferSize;
-
-	    if(pa_s == nullptr) {
-        	Init_HW();
-	    }
 
             /* Set buffer size */
             SetBufferSize_HW();
@@ -869,6 +874,13 @@ bool CSoundInPulse::Read(CVector<_SAMPLE>& psData, CParameter &Parameters)
     bBufferingError = false;
 
     return bError;
+}
+
+void CSoundInPulse::InterruptRead()
+{
+    CSoundInInterface::InterruptRead();
+    if (pa_obj.pa_m)
+        pa_mainloop_wakeup(pa_obj.pa_m);
 }
 
 void CSoundInPulse::Close()

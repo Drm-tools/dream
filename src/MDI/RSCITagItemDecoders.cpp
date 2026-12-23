@@ -172,35 +172,19 @@ void CTagItemDecoderRgps::DecodeTag(CVector<_BINARY>& vecbiTag, const int iLen)
         break;
     case 1:
         gps_data.set=STATUS_SET;
-        #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                gps_data.fix.status = STATUS_GPS;
-        #else
-                gps_data.status = 1;
-        #endif
+        gps_data.fix.status=1;
         break;
     case 2:
         gps_data.set=STATUS_SET;
-        #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                gps_data.fix.status = STATUS_DGPS;
-        #else
-                gps_data.status = 2;
-        #endif
+        gps_data.fix.status=2;
         break;
     case 3:
         gps_data.set=STATUS_SET;
-        #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                gps_data.fix.status = STATUS_UNK;
-        #else
-                gps_data.status = 0;
-        #endif
+        gps_data.fix.status=0;
         break;
     case 0xff:
         gps_data.set=0;
-        #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                gps_data.fix.status = STATUS_UNK;
-        #else
-                gps_data.status = 0;
-        #endif
+        gps_data.fix.status=0;
         break;
     default:
         cerr << "error decoding rgps" << endl;
@@ -271,14 +255,8 @@ void CTagItemDecoderRgps::DecodeTag(CVector<_BINARY>& vecbiTag, const int iLen)
         else
             unsetenv("TZ");
 #endif
-        //Fix for: no match for ‘operator=’ (operand types are ‘timespec_t’ {aka ‘timespec’} and ‘time_t’ {aka ‘long int’})
-
-        #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                gps_data.fix.time.tv_sec = t;
-                gps_data.fix.time.tv_nsec = 0;
-        #else
-                gps_data.fix.time = t;
-        #endif
+        gps_data.fix.time.tv_sec = t;
+        gps_data.fix.time.tv_nsec = 0;
         gps_data.set |= TIME_SET;
     }
 

@@ -37,12 +37,14 @@
  *
 \******************************************************************************/
 
-#include <time.h>
 #include "MDITagItems.h"
 #include <iostream>
 #include <fstream>
 #include <chrono>
 #include <ctime>
+#include <cstring>
+#include <time.h>
+
 using namespace std;
 
 #include "../util/LogPrint.h"
@@ -188,10 +190,10 @@ void CTagItemGeneratorFracModJulDate::GenTag()
 {
 
     using namespace std::chrono;
-    const time_point<high_resolution_clock> now = high_resolution_clock::now();
+    const time_point<system_clock> now = system_clock::now();
     auto ms = (duration_cast<milliseconds>(now.time_since_epoch()) % 1000);
 
-    auto timer = high_resolution_clock::to_time_t(now);
+    auto timer = system_clock::to_time_t(now);
     std::tm bt = *std::gmtime(&timer);
 
     // MJD calculation from TS 102 349, but with ceiling operator ignored
@@ -1066,17 +1068,8 @@ CTagItemGeneratorGPS::GenTag(bool bIsValid, gps_data_t& gps_data)	// Long/Lat in
 	{
 		uint32_t source = 0xff; // GPS_SOURCE_NOT_AVAILABLE
 		PrepareTag(26 * SIZEOF__BYTE);
-        //Fix for: struct gps_data_t has no member name status
-        int check_gps_status;
-
-        #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                check_gps_status = gps_data.fix.status;
-        #else
-                check_gps_status = gps_data.status;
-        #endif
-
-        if(gps_data.set&STATUS_SET) {
-            switch(check_gps_status) {
+		if(gps_data.set&STATUS_SET) {
+            switch(gps_data.fix.status) {
 			case 0: source = 3; break; // manual
 			case 1: source = 1; break; // gps
 			case 2: source = 2; break; // differential
@@ -1171,13 +1164,7 @@ CTagItemGeneratorGPS::GenTag(bool bIsValid, gps_data_t& gps_data)	// Long/Lat in
         //Fix for: invalid cast from timespec (struct) to time_t (long int)
         if (gps_data.set&TIME_SET)
 		{
-
-            time_t time;
-            #if defined(GPSD_API_MAJOR_VERSION) && GPSD_API_MAJOR_VERSION >= 10
-                        time = gps_data.fix.time.tv_sec;
-            #else
-                        time = gps_data.fix.time;        // old gpsd API
-            #endif
+            time_t time = (time_t) gps_data.fix.time.tv_sec;
 			struct tm * ptm;
 			ptm = gmtime ( &time );
 			Enqueue((uint32_t) ptm->tm_hour, SIZEOF__BYTE);

@@ -47,6 +47,8 @@ public:
 	void ResetPacketSink(void);
 	bool SetOrigin(const std::string& str);
 	bool GetOrigin(std::string& str) { (void)str; return false; }
+	/* True if the origin names a file that can be opened, whatever is in it */
+	static bool FileExists(const std::string& origin);
 	void poll();
 
 private:
@@ -60,6 +62,9 @@ private:
 
     CPacketSink		*pPacketSink;
     uint64_t		last_packet_time;
+    std::vector<_BYTE>	vecIPData;	/* IP datagram being put together from fragments */
+    uint32_t		ip_source;
+    int			ip_id;		/* -1: none */
     CPacer*		pacer;
     void*		pF;
     int 		wanted_dest_port;

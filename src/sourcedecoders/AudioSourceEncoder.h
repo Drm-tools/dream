@@ -39,6 +39,7 @@
 #include "../datadecoding/DataEncoder.h"
 #include "../util/Utilities.h"
 #include "AudioCodec.h"
+#include "../MSC/xheaacsuperframeenc.h"
 
 /* Definition */
 #define MAX_ENCODED_CHANNELS 2
@@ -71,8 +72,7 @@ public:
         bCanEncodeAAC = true;
         return true;
         case CAudioParam::AC_OPUS: return bCanEncodeOPUS;
-        case CAudioParam::AC_MPEGAAC: return false;
-        case CAudioParam::AC_xHE_AAC: return false; /*xHE-AAC encoding isn't supported by FDK AAC*/
+        case CAudioParam::AC_xHE_AAC: return bCanEncodeXHE;
         case CAudioParam::AC_RESERVED: return false;
         }
         return false;
@@ -113,6 +113,12 @@ protected:
 
 	bool				bCanEncodeAAC;
 	bool				bCanEncodeOPUS;
+	bool				bCanEncodeXHE;
+
+	/* xHE-AAC */
+	XHEAACSuperFrameEncoder	xheMux;
+	bool				bXheReady;
+	void ProcessXheSuperFrame(CVectorEx<_BINARY>* pvecOutputData);
 
 public:
 	virtual void InitInternalTx(CParameter& Parameters, int &iInputBlockSize, int &iOutputBlockSize);

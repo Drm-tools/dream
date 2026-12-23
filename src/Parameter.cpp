@@ -128,6 +128,7 @@ CParameter::CParameter():
     iNewAudSampleRate(0),
     iNewSoundcardSigSampleRate(0),
     iNewSigUpscaleRatio(0),
+    iNewSigDownscaleRatio(0),
     rSysSimSNRdB(0.0),
     iFrequency(0),
     bValidSignalStrength(false),
@@ -144,12 +145,7 @@ CParameter::CParameter():
     GenerateRandomSerialNumber();
     CellMappingTable.MakeTable(eRobustnessMode, eSpectOccup, iSigSampleRate);
     gps_data.set=0;
-    //gps_data no member status: API change in gpsd
-    #if GPSD_API_MAJOR_VERSION >= 10
-        gps_data.fix.status = STATUS_UNK;
-    #else
-        gps_data.status = 0;
-    #endif
+    gps_data.fix.status=0;
 #ifdef HAVE_LIBGPS
     gps_data.gps_fd = -1;
 #endif
@@ -247,6 +243,7 @@ CParameter::CParameter(const CParameter& p):
     iNewAudSampleRate(p.iNewAudSampleRate),
     iNewSoundcardSigSampleRate(p.iNewSoundcardSigSampleRate),
     iNewSigUpscaleRatio(p.iNewSigUpscaleRatio),
+    iNewSigDownscaleRatio(p.iNewSigDownscaleRatio),
     rSysSimSNRdB(p.rSysSimSNRdB),
     iFrequency(p.iFrequency),
     bValidSignalStrength(p.bValidSignalStrength),
@@ -358,6 +355,7 @@ CParameter& CParameter::operator=(const CParameter& p)
     iNewAudSampleRate = p.iNewAudSampleRate;
     iNewSoundcardSigSampleRate = p.iNewSoundcardSigSampleRate;
     iNewSigUpscaleRatio = p.iNewSigUpscaleRatio;
+    iNewSigDownscaleRatio = p.iNewSigDownscaleRatio;
     rSysSimSNRdB = p.rSysSimSNRdB;
     iFrequency = p.iFrequency;
     bValidSignalStrength = p.bValidSignalStrength;

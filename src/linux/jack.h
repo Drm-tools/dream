@@ -29,15 +29,11 @@
 #ifndef _JACK_H
 #define _JACK_H
 
-#include "../soundinterface.h"
-
-#ifdef _WIN32
-# include <windows.h>
-	typedef HANDLE pthread_t;
-#endif
+#include "../sound/soundinterface.h"
 #include <jack/jack.h>
 #include <jack/ringbuffer.h>
 #include <map>
+#include <utility>
 
 /* Classes ********************************************************************/
 
@@ -54,17 +50,6 @@ struct instance_data_t
     std::string peer_left, peer_right;
 };
 
-class CJackPorts
-{
-public:
-    CJackPorts():devices(),ports() {}
-    std::vector<std::string> devices;
-    void load(jack_client_t * client, unsigned long flags);
-    pair< std::string, std::string>get_ports(int dev);
-protected:
-    map<std::string, pair< std::string, std::string> > ports;
-};
-
 class CSoundInJack : public CSoundInInterface
 {
 public:
@@ -73,20 +58,21 @@ public:
     CSoundInJack(const CSoundInJack& e);
     CSoundInJack& operator=(const CSoundInJack& e);
 
-    virtual void		Init(int iNewBufferSize, bool bNewBlocking = true);
-    virtual bool	Read(CVector<short>& psData);
-    virtual void		Enumerate(std::vector<std::string>&);
-    virtual int			GetDev();
-    virtual void		SetDev(int iNewDev);
-    virtual void		Close();
-	virtual std::string		GetVersion() { return "JACK audio input"; }
+    virtual bool        Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking) override;
+    virtual bool	    Read(CVector<short>& psData, CParameter&) override;
+    virtual void		Enumerate(std::vector<std::string>&, std::vector<std::string>&, std::string&) override;
+    virtual std::string	GetItemName() override;
+    virtual CSoundInInterface* GetItem() override { return dynamic_cast<CSoundInInterface*>(this); }
+    virtual void		SetItem(std::string sNewDev) override;
+    virtual void		Close() override;
+	virtual std::string	GetVersion() override;
 protected:
+    int iSampleRate;
     int iBufferSize;
     bool bBlocking;
     bool device_changed;
     instance_data_t capture_data;
-    int dev;
-    CJackPorts ports;
+    std::string dev;
 };
 
 class CSoundOutJack : public CSoundOutInterface
@@ -97,20 +83,21 @@ public:
     CSoundOutJack(const CSoundOutJack& e);
     CSoundOutJack& operator=(const CSoundOutJack& e);
 
-    virtual void		Init(int iNewBufferSize, bool bNewBlocking = true);
-    virtual bool	Write(CVector<short>& psData);
-    virtual void		Enumerate(std::vector<std::string>&);
-    virtual int			GetDev();
-    virtual void		SetDev(int iNewDev);
-    virtual void		Close();
-	virtual std::string		GetVersion() { return "JACK audio output"; }
+    virtual bool        Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking) override;
+    virtual bool	    Write(CVector<short>& psData) override;
+    virtual void		Enumerate(std::vector<std::string>&, std::vector<std::string>&, std::string&) override;
+    virtual std::string	GetItemName() override;
+    virtual CSoundOutInterface* GetItem() override { return dynamic_cast<CSoundOutInterface*>(this); }
+    virtual void		SetItem(std::string) override;
+    virtual void		Close() override;
+	virtual std::string	GetVersion() override;
 protected:
+    int iSampleRate;
     int iBufferSize;
     bool bBlocking;
     bool device_changed;
     instance_data_t play_data;
-    int dev;
-    CJackPorts ports;
+    std::string dev;
 };
 
 #endif

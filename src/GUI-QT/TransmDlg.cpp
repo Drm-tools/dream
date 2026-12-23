@@ -31,11 +31,17 @@
 #include <QCloseEvent>
 #include <QTreeWidget>
 #include <QFileDialog>
+#include <QMessageBox>
+#include <QStatusBar>
 #include <QTextEdit>
 #include <QProgressBar>
 #include <QHeaderView>
 #include <QWhatsThis>
 #include "../main-Qt/ctx.h"
+#ifdef HAVE_SDR_TX
+#include "SoapyTxDlg.h"
+#include "../sound/SoapyTx.h"
+#endif
 
 TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	:
@@ -50,8 +56,10 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	setupUi(this);
 #if QWT_VERSION < 0x060100
     ProgrInputLevel->setScalePosition(QwtThermo::BottomScale);
+    ProgrInputLevelR->setScalePosition(QwtThermo::BottomScale);
 #else
     ProgrInputLevel->setScalePosition(QwtThermo::LeadingScale);
+    ProgrInputLevelR->setScalePosition(QwtThermo::LeadingScale);
 #endif
 
 	/* Load transmitter settings */
@@ -69,21 +77,30 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 #if QWT_VERSION < 0x060100
 	ProgrInputLevel->setRange(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Horizontal, QwtThermo::BottomScale);
+	ProgrInputLevelR->setRange(-50.0, 0.0);
+    ProgrInputLevelR->setOrientation(Qt::Horizontal, QwtThermo::BottomScale);
 #else
 	ProgrInputLevel->setScale(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Horizontal);
     ProgrInputLevel->setScalePosition(QwtThermo::LeadingScale);
+	ProgrInputLevelR->setScale(-50.0, 0.0);
+    ProgrInputLevelR->setOrientation(Qt::Horizontal);
+    ProgrInputLevelR->setScalePosition(QwtThermo::LeadingScale);
 #endif
 	ProgrInputLevel->setAlarmLevel(-5.0);
+	ProgrInputLevelR->setAlarmLevel(-5.0);
 #if QWT_VERSION < 0x060000
 	ProgrInputLevel->setAlarmColor(QColor(255, 0, 0));
 	ProgrInputLevel->setFillColor(QColor(0, 190, 0));
+	ProgrInputLevelR->setAlarmColor(QColor(255, 0, 0));
+	ProgrInputLevelR->setFillColor(QColor(0, 190, 0));
 #else
 	QPalette newPalette = palette();
 	newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));
 	newPalette.setColor(QPalette::ButtonText, QColor(0, 190, 0));
 	newPalette.setColor(QPalette::Highlight,  QColor(255, 0, 0));
 	ProgrInputLevel->setPalette(newPalette);
+	ProgrInputLevelR->setPalette(newPalette);
 #endif
 
 	/* Init progress bar for current transmitted picture */
@@ -313,7 +330,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	{
 	case CAudioParam::AC_AAC:
 		RadioButtonAAC->setChecked(true);
-        ShowButtonCodec(true, 1);
+        ShowButtonCodec(true, 1); /* the AAC options: channels, sampling rate, SBR */
 		break;
 
 	case CAudioParam::AC_OPUS:
@@ -321,9 +338,22 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 		ShowButtonCodec(true, 1);
 		break;
 
+	case CAudioParam::AC_xHE_AAC:
+		RadioButtonXHEAAC->setChecked(true);
+		CheckBoxXHEStereo->setEnabled(true);
+		CheckBoxXHEStereo->setChecked(Service.AudioParam.eAudioMode != CAudioParam::AM_MONO);
+		ShowButtonCodec(false, 1);
+		break;
+
 	default:
         ShowButtonCodec(false, 1);
 		break;
+	}
+    if (!tx.CanEncode(CAudioParam::AC_xHE_AAC)) {
+		RadioButtonXHEAAC->setText(tr("No xHE-AAC Codec"));
+		RadioButtonXHEAAC->setToolTip(tr("needs the fdk-xhe-aac library"));
+		RadioButtonXHEAAC->setEnabled(false);
+		CheckBoxXHEStereo->setEnabled(false);
 	}
     if (!tx.CanEncode(CAudioParam::AC_AAC)) {
 		RadioButtonAAC->setText(tr("No DRM capable AAC Codec"));
@@ -338,6 +368,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 		//RadioButtonOPUS->hide();
 	}
     if (!tx.CanEncode(CAudioParam::AC_AAC)
+        && !tx.CanEncode(CAudioParam::AC_xHE_AAC)
         && !tx.CanEncode(CAudioParam::AC_OPUS)) {
 		/* Let this service be an data service */
 		CheckBoxEnableAudio->setChecked(false);
@@ -388,14 +419,38 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
     menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+#ifdef HAVE_SDR_TX
+    sdrButton = new SoapyTxButton(tx, this);
+    statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
+    statusBar()->addPermanentWidget(sdrButton);
+    auto updateOutput = [this] {
+        const bool audio = tx.sdrConfig().device.empty();
+        GroupBoxOutput->setEnabled(audio);
+        GroupBoxOutputOption->setEnabled(audio);
+    };
+    connect(sdrButton, &QPushButton::clicked, this, updateOutput);
+    updateOutput();
+#endif
 
 	connect(actionAbout_Dream, &QAction::triggered, &AboutDlg, &QDialog::show);
 	connect(actionWhats_This, &QAction::triggered, this, &TransmDialog::OnWhatsThis);
 
 	/* Connections ---------------------------------------------------------- */
 	/* Push buttons */
-	connect(ButtonStartStop, &QPushButton::clicked,
-			this, &TransmDialog::OnButtonStartStop);
+	connect(ButtonStartStop, SIGNAL(clicked()),
+        reinterpret_cast<QObject*>(this), SLOT(OnButtonStartStop()));
+	connect(ButtonCodec, SIGNAL(clicked()),
+        reinterpret_cast<QObject*>(this), SLOT(OnButtonCodec()));
+	connect(CheckBoxXHEStereo, SIGNAL(toggled(bool)),
+        reinterpret_cast<QObject*>(this), SLOT(OnCheckBoxXHEStereo(bool)));
+	connect(PushButtonAddText, SIGNAL(clicked()),
+        reinterpret_cast<QObject*>(this), SLOT(OnPushButtonAddText()));
+	connect(PushButtonClearAllText, SIGNAL(clicked()),
+        reinterpret_cast<QObject*>(this), SLOT(OnButtonClearAllText()));
+	connect(PushButtonAddFile, SIGNAL(clicked()),
+        reinterpret_cast<QObject*>(this), SLOT(OnPushButtonAddFileName()));
+	connect(PushButtonClearAllFileNames, SIGNAL(clicked()),
+        reinterpret_cast<QObject*>(this), SLOT(OnButtonClearAllFileNames()));
 
 	connect(ButtonCodec, &QPushButton::clicked,
 			this, &TransmDialog::OnButtonCodec);
@@ -559,10 +614,21 @@ void TransmDialog::OnSysTrayActivated(QSystemTrayIcon::ActivationReason reason)
 
 void TransmDialog::OnTimer()
 {
+#ifdef HAVE_SDR_TX
+    sdrButton->refresh();
+#endif
+    if (bIsStarted && !TimerStop.isActive() && !tx.isRunning()) {
+        const auto error = tx.GetLastError();
+        OnTimerStop();
+        if (!error.empty())
+            QMessageBox::warning(this, tr("Transmitter stopped"), QString::fromStdString(error));
+        return;
+    }
 	/* Set value for input level meter (only in "start" mode) */
 	if (bIsStarted)
 	{
-		ProgrInputLevel->setValue(tx.GetLevelMeter());
+		ProgrInputLevel->setValue(tx.GetLevelMeterLeft());
+		ProgrInputLevelR->setValue(tx.GetLevelMeterRight());
 
 		string strCPictureName;
         _REAL rCPercent = 0.0;
@@ -673,7 +739,7 @@ void TransmDialog::OnButtonStartStop()
 				}
 			}
 
-            tx.start();
+            tx.Restart();
 
 			ButtonStartStop->setText(tr("&Stop"));
 			if (pActionStartStop)
@@ -965,7 +1031,10 @@ void TransmDialog::OnButtonCodec()
         }
         /* Toggle the visibility */
         if (pAACCodecDlg)
+        {
+            pAACCodecDlg->Refresh();
             pAACCodecDlg->Toggle();
+        }
     }
     else {
         if (!pOpusCodecDlg)
@@ -1351,22 +1420,55 @@ void TransmDialog::OnRadioCodec(int iID)
 	{
 	case 0:
 		eNewAudioCoding = CAudioParam::AC_AAC;
-        ShowButtonCodec(true, 1);
+        ShowButtonCodec(true, 1); /* the AAC options: channels, sampling rate, SBR */
 		break;
 
 	case 1:
 		eNewAudioCoding = CAudioParam::AC_OPUS;
 		ShowButtonCodec(true, 1);
 		break;
+
+	case 2:
+		eNewAudioCoding = CAudioParam::AC_xHE_AAC;
+		ShowButtonCodec(false, 1);
+		break;
 	}
+	CheckBoxXHEStereo->setEnabled(eNewAudioCoding == CAudioParam::AC_xHE_AAC);
 
     CParameter& Parameters = *tx.GetParameters();
 
 	Parameters.Lock();
 
 	/* Set new audio codec */
+	const CAudioParam::EAudCod ePrevAudioCoding = Parameters.Service[0].AudioParam.eAudioCoding;
 	Parameters.Service[0].AudioParam.eAudioCoding = eNewAudioCoding;
+	if (eNewAudioCoding == CAudioParam::AC_AAC && ePrevAudioCoding != CAudioParam::AC_AAC)
+	{
+		/* xHE-AAC and Opus leave the SBR flag cleared and a rate of their own: back to HE-AAC at 24 kHz */
+		Parameters.Service[0].AudioParam.eSBRFlag = CAudioParam::SB_USED;
+		Parameters.Service[0].AudioParam.eAudioSamplRate = CAudioParam::AS_24KHZ;
+		if (Parameters.Service[0].AudioParam.eAudioMode == CAudioParam::AM_RESERVED)
+			Parameters.Service[0].AudioParam.eAudioMode = CAudioParam::AM_MONO;
+	}
+	if (eNewAudioCoding == CAudioParam::AC_xHE_AAC)
+		Parameters.Service[0].AudioParam.eAudioMode = CheckBoxXHEStereo->isChecked()
+			? CAudioParam::AM_STEREO : CAudioParam::AM_MONO;
 
+	Parameters.Unlock();
+
+	/* Refresh() locks the parameters itself: only call it after the unlock */
+	if (eNewAudioCoding == CAudioParam::AC_AAC && pAACCodecDlg)
+		pAACCodecDlg->Refresh();
+}
+
+void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
+{
+	CParameter& Parameters = *tx.GetParameters();
+
+	Parameters.Lock();
+	if (Parameters.Service[0].AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC)
+		Parameters.Service[0].AudioParam.eAudioMode =
+			bChecked ? CAudioParam::AM_STEREO : CAudioParam::AM_MONO;
 	Parameters.Unlock();
 }
 
@@ -1387,6 +1489,7 @@ void TransmDialog::EnableAllControlsForSet()
 
 	/* Reset status bars */
 	ProgrInputLevel->setValue(RET_VAL_LOG_0);
+	ProgrInputLevelR->setValue(RET_VAL_LOG_0);
 	ProgressBarCurPict->setValue(0);
 	TextLabelCurPict->setText("");
 }

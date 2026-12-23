@@ -65,10 +65,12 @@ public:
     virtual bool GetReverbEffect();
     virtual EAcqStat GetAcquisitionState();
     virtual int GetFrequency() override;
-    virtual void EnumerateInputs(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultInput);
-    virtual void EnumerateOutputs(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultOutput);
+    virtual void EnumerateInputs(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultInput) override;
+    virtual void EnumerateOutputs(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultOutput) override;
     virtual CSettings* GetSettings() override;
     virtual CParameter*	GetParameters() override;
+    virtual std::string GetInputDevice() override;
+    virtual std::string GetOutputDevice() override;
 
 public slots:
     virtual void LoadSettings() override;
@@ -93,6 +95,8 @@ public slots:
     virtual void SetFrequencySyncAcquisitionFilter(bool);
     virtual void SetConsiderInterferer(bool);
     virtual void MuteAudio(bool);
+    int GetAudioGain();
+    void SetAudioGain(int);
     virtual void SetReverberationEffect(bool);
     virtual void SetReceiverMode(ERecMode);
     virtual void SetAMDemodulationType(EDemodType);
@@ -101,12 +105,14 @@ public slots:
     virtual void SetAMNoiseReductionType(ENoiRedType);
     virtual void SetAMNoiseReductionLevel(int);
     virtual void SetFrequency(int) override;
+    virtual void GetTunedFrequency(int& freq);
     virtual void SetAMDemodAcq(_REAL);
     virtual void EnableAMPLL(bool);
     virtual void EnableAutoFrequenctAcquisition(bool);
     virtual void onSoundInChannelChanged(int);
     virtual void onSoundOutChannelChanged(EOutChanSel);
-    virtual void onSoundSampleRateChanged(int);
+    virtual void onSoundInSampleRateChanged(int);
+    virtual void onSoundOutSampleRateChanged(int);
     virtual void SetSoundSignalUpscale(int) override;
 
 private:
@@ -157,6 +163,7 @@ signals:
     void drmModeStarted();
     void amModeStarted();
     void fmModeStarted();
+    void finished();
 };
 
 #endif // CRX_H

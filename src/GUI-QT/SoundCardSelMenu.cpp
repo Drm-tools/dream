@@ -89,7 +89,7 @@ static const int AudioSampleRateTable[] =
 
 static const int SignalSampleRateTable[] =
 {
-    -24000, -48000, -96000, -192000, 0
+    24000, 48000, 96000, 192000, 0
 };
 
 
@@ -123,13 +123,14 @@ CSoundCardSelMenu::CSoundCardSelMenu(CTRx& ntrx,
 
         connect(menuInputChannel, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundInChannel(QAction*)));
         connect(menuOutputChannel, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundOutChannel(QAction*)));
-        connect(menuInputSampleRate, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundSampleRate(QAction*)));
+        connect(menuInputSampleRate, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundInputSampleRate(QAction*)));
         menuOutputSampleRate = InitSampleRate(menuAudOutput, tr("Sample Rate"), AudioSampleRateTable);
-        connect(menuOutputSampleRate, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundSampleRate(QAction*)));
+        connect(menuOutputSampleRate, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundOutputSampleRate(QAction*)));
         actionUpscale = menuSigInput->addAction(tr("2:1 upscale"));
         connect(actionUpscale, SIGNAL(toggled(bool)), this, SLOT(OnSoundSignalUpscale(bool)));
         connect(this, SIGNAL(soundInDeviceChanged(QString)), &trx, SLOT(SetInputDevice(QString)));
-        connect(this, SIGNAL(soundSampleRateChanged(int)), &trx, SLOT(onSoundSampleRateChanged(int)));
+        connect(this, SIGNAL(soundInSampleRateChanged(int)), &trx, SLOT(onSoundInSampleRateChanged(int)));
+        connect(this, SIGNAL(soundOutSampleRateChanged(int)), &trx, SLOT(onSoundOutSampleRateChanged(int)));
         connect(this, SIGNAL(soundInDeviceChanged(QString)), &trx, SLOT(SetInputDevice(QString)));
         connect(this, SIGNAL(soundInChannelChanged(int)), &trx, SLOT(onSoundInChannelChanged(int)));
         connect(this, SIGNAL(soundOutChannelChanged(EOutChanSel)), &trx, SLOT(onSoundOutChannelChanged(EOutChanSel)));
@@ -158,13 +159,23 @@ CSoundCardSelMenu::CSoundCardSelMenu(CTRx& ntrx,
         QMenu* menuSignal = addMenu(tr("Signal Output"));
         menuOutputDev = menuSignal->addMenu(tr("Device"));
 
-        connect(InitSampleRate(menuAudio, tr("Sample Rate"), AudioSampleRateTable), SIGNAL(triggered(QAction*)), this, SLOT(OnSoundSampleRate(QAction*)));
-        connect(InitSampleRate(menuSignal, tr("Sample Rate"), SignalSampleRateTable), SIGNAL(triggered(QAction*)), this, SLOT(OnSoundSampleRate(QAction*)));
+        connect(InitSampleRate(menuAudio, tr("Sample Rate"), AudioSampleRateTable), SIGNAL(triggered(QAction*)), this, SLOT(OnSoundInputSampleRate(QAction*)));
+        connect(InitSampleRate(menuSignal, tr("Sample Rate"), SignalSampleRateTable), SIGNAL(triggered(QAction*)), this, SLOT(OnSoundOutputSampleRate(QAction*)));
+
+        /* choosing an input device, and filling the input device menu when the transmitter reports it */
+        connect(this, SIGNAL(soundInDeviceChanged(QString)), &trx, SLOT(SetInputDevice(QString)));
+        connect(&trx, SIGNAL(InputDeviceChanged(QString)), this, SLOT(OnSoundInDeviceChanged(QString)));
     }
 
     connect(menuOutputDev, SIGNAL(triggered(QAction*)), this, SLOT(OnSoundOutDevice(QAction*)));
     connect(this, SIGNAL(soundOutDeviceChanged(QString)), &trx, SLOT(SetOutputDevice(QString)));
     connect(&trx, SIGNAL(OutputDeviceChanged(QString)), this, SLOT(OnSoundOutDeviceChanged(QString)));
+
+    if (!bReceiver)
+    {   /* the transmitter loaded its settings before this menu existed: fill the device menus now */
+        OnSoundInDeviceChanged(QString::fromStdString(trx.GetInputDevice()));
+        OnSoundOutDeviceChanged(QString::fromStdString(trx.GetOutputDevice()));
+    }
 }
 
 void CSoundCardSelMenu::OnSoundInDevice(QAction* action)
@@ -189,9 +200,14 @@ void CSoundCardSelMenu::OnSoundOutChannel(QAction* action)
     emit soundOutChannelChanged(EOutChanSel(action->data().toInt()));
 }
 
-void CSoundCardSelMenu::OnSoundSampleRate(QAction* action)
+void CSoundCardSelMenu::OnSoundInputSampleRate(QAction* action)
 {
-    emit soundSampleRateChanged(EOutChanSel(action->data().toInt()));
+    emit soundInSampleRateChanged(EOutChanSel(action->data().toInt()));
+}
+
+void CSoundCardSelMenu::OnSoundOutputSampleRate(QAction* action)
+{
+    emit soundOutSampleRateChanged(EOutChanSel(action->data().toInt()));
 }
 
 void CSoundCardSelMenu::OnSoundSignalUpscale(bool bChecked)
@@ -352,8 +368,8 @@ void CSoundCardSelMenu::OnSoundFileChanged(QString filename)
         case FileTyper::raw_af:
         case FileTyper::raw_pft:
         case FileTyper::pcm:
-            menuSigInput->setEnabled(false);
-            menuInputDev->setEnabled(false);
+            // menuSigInput->setEnabled(false);
+            // menuInputDev->setEnabled(false);
             menuInputSampleRate->setEnabled(false);
         }
     }

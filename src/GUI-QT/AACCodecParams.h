@@ -39,6 +39,8 @@ public:
     AACCodecParams(CSettings&, CParameter&, int iShortID, QWidget* parent = nullptr);
 	virtual ~AACCodecParams();
 	void Toggle(void);
+	/* show the current parameters (another codec may have changed them) */
+	void Refresh(void);
 	void Show(bool bShow);
 
 protected:
@@ -50,6 +52,7 @@ protected:
 	int				iLastYPosition;
 	bool			bLastPositionValid;
 	void			GetDialogPosition(void);
+	void			ApplyConstraints(void);
 	virtual void	reject();
 
 public slots:

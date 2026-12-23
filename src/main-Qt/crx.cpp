@@ -1,9 +1,11 @@
 #include "crx.h"
+#include "qeventloop.h"
 #ifdef USE_CONSOLEIO
 # include "../linux/ConsoleIO.h"
 #endif
 
 #include "../DrmReceiver.h"
+#include "../util/Settings.h"
 
 CRx::CRx(CDRMReceiver& nRx, CTRx *trx): CTRx(trx), rx(nRx), eRunState(STOPPED)
 {
@@ -16,6 +18,7 @@ CRx::~CRx()
 void
 CRx::run()
 {
+    QEventLoop eventLoop;
     qDebug("Working thread started");
     try
     {
@@ -25,6 +28,8 @@ CRx::run()
             rx.SetFrequency(iFreqkHz);
 
 #ifdef USE_CONSOLEIO
+        if (rx.GetSettings() != nullptr)
+            CConsoleIO::SetStatusFile(rx.GetSettings()->Get("command", "statusfile", string()));
         CConsoleIO::Enter(&rx);
 #endif
         // emit any initial state needed by UI and not otherwise set
@@ -50,6 +55,7 @@ CRx::run()
             {
                 rx.updatePosition();
                 rx.process();
+                eventLoop.processEvents();
 		if (rx.GetNewReceiverMode() != rxMode && rx.GetNewReceiverMode() != RM_NONE)
 		  eRunState = RESTART;
 
@@ -80,6 +86,7 @@ CRx::run()
         qDebug("%s", strError.c_str());
     }
     qDebug("Receiver working thread complete");
+    emit finished();
 }
 
 void CRx::LoadSettings()
@@ -114,14 +121,21 @@ void CRx::SetInputDevice(string s)
     emit soundFileChanged(id); // TODO only send if it is a file!!!
 }
 
+std::string CRx::GetInputDevice() {
+    return rx.GetInputDevice();
+};
+
 void CRx::SetOutputDevice(QString s)
 {
     SetOutputDevice(s.toStdString());
 }
 
+std::string CRx::GetOutputDevice() {
+    return rx.GetOutputDevice();
+};
+
 void CRx::SetOutputDevice(string s)
 {
-    cerr << "CRx::SetOutputDevice " << s << endl;
     rx.SetOutputDevice(s);
     emit OutputDeviceChanged(QString::fromStdString(rx.GetOutputDevice()));
 }
@@ -434,6 +448,16 @@ void CRx::MuteAudio(bool b)
     rx.GetWriteData()->MuteAudio(b);
 }
 
+int CRx::GetAudioGain()
+{
+    return rx.GetWriteData()->GetAudioGainDb();
+}
+
+void CRx::SetAudioGain(int iDb)
+{
+    rx.GetWriteData()->SetAudioGainDb(iDb);
+}
+
 void CRx::SetReverberationEffect(bool b)
 {
     return rx.GetAudSorceDec()->SetReverbEffect(b);
@@ -470,9 +494,14 @@ void CRx::SetAMNoiseReductionLevel(int n)
     rx.GetAMDemod()->SetNoiRedLevel(n);
 }
 
+void CRx::GetTunedFrequency(int& freq)
+{
+    rx.GetTunedFrequency(freq, rx.GetReceiverMode() == RM_DRM);
+}
+
 void CRx::SetFrequency(int n)
 {
-    rx.SetFrequency(n);
+    rx.SetFrequency(n, rx.GetReceiverMode() == RM_DRM);
 }
 
 void CRx::SetAMDemodAcq(_REAL r)
@@ -502,7 +531,14 @@ void CRx::onSoundOutChannelChanged(EOutChanSel e)
     emit OutputChannelChanged(int(e));
 }
 
-void  CRx::onSoundSampleRateChanged(int n)
+void  CRx::onSoundInSampleRateChanged(int n)
+{
+    rx.GetParameters()->SetNewSoundcardSigSampleRate(n);
+    Restart();
+    emit inputSampleRateChanged(n);
+}
+
+void  CRx::onSoundOutSampleRateChanged(int n)
 {
     rx.GetParameters()->SetNewAudSampleRate(n);
     Restart();

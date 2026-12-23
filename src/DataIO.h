@@ -33,9 +33,8 @@
 #define DATA_H__3B0BA660_CA63_4344_BB2B_23E7A0D31912__INCLUDED_
 
 #include "sound/soundinterface.h"
-#ifdef QT_MULTIMEDIA_LIB
-#include <QIODevice>
-#include <QAudioOutput>
+#ifdef HAVE_SDR_TX
+#include "sound/TxAudioCapture.h"
 #endif
 #include "Parameter.h"
 #include "util/Modul.h"
@@ -72,30 +71,35 @@ public:
     _REAL GetLevelMeter() {
         return SignalLevelMeter.Level();
     }
-    void SetSoundInterface(std::string);
-    std::string GetSoundInterface() {
-        return soundDevice;
+    /* level of the left and of the right channel */
+    _REAL GetLevelMeterLeft() {
+        return SignalLevelMeterL.Level();
     }
-    void Enumerate(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultInput);
+    _REAL GetLevelMeterRight() {
+        return SignalLevelMeterR.Level();
+    }
+    void SetSoundInterface(CSoundInInterface* device) { pSound = device; }
     void Stop();
-#ifdef QT_MULTIMEDIA_LIB
-    std::string GetSoundInterfaceVersion() {
-        return "QtMultimedia";
+#ifdef HAVE_SDR_TX
+    void SetAudioClock(std::shared_ptr<SoapyTxLevels> status) {
+        capture.reset();
+        levels = status;
     }
-#else
+#endif
+    bool InputEnded() { return pSound != nullptr && pSound->IsEof(); }
     std::string GetSoundInterfaceVersion() {
         return pSound->GetVersion();
     }
-#endif
 
 protected:
-#ifdef QT_MULTIMEDIA_LIB
-    QIODevice*          pIODevice;
-#endif
     CSoundInInterface*  pSound;
-    std::string              soundDevice;
+#ifdef HAVE_SDR_TX
+    std::shared_ptr<SoapyTxLevels> levels;
+    std::unique_ptr<CTxAudioCapture> capture;
+#endif
     CVector<_SAMPLE> vecsSoundBuffer;
     CSignalLevelMeter SignalLevelMeter;
+    CSignalLevelMeter SignalLevelMeterL, SignalLevelMeterR;
     int iSampleRate;
 
     virtual void InitInternal(CParameter& TransmParam);
@@ -117,6 +121,16 @@ public:
     void MuteAudio(bool bNewMA) {
         bMuteAudio = bNewMA;
     }
+    /* output volume: 0 dB (unchanged) up to +24 dB, the samples are clipped */
+    void SetAudioGainDb(int iDb) {
+        if (iDb < 0) iDb = 0;
+        if (iDb > 24) iDb = 24;
+        rAudioGain = _REAL(pow(10.0, iDb / 20.0));
+        iAudioGainDb = iDb;
+    }
+    int GetAudioGainDb() {
+        return iAudioGainDb;
+    }
     bool GetMuteAudio() {
         return bMuteAudio;
     }
@@ -135,30 +149,17 @@ public:
     EOutChanSel GetOutChanSel() {
         return eOutChanSel;
     }
-    void SetSoundInterface(std::string);
-    std::string GetSoundInterface() {
-        return soundDevice;
-    }
-    void Enumerate(std::vector<string>& names, std::vector<string>& descriptions, std::string& defaultOutput);
-    void Stop();
-#ifdef QT_MULTIMEDIA_LIB
-    std::string GetSoundInterfaceVersion() {
-        return "QtMultimedia";
-    }
-#else
+    void SetSoundInterface(CSoundOutInterface* device) { pSound = device; }
+    void Stop() { if (pSound != nullptr) pSound->Close(); }
     std::string GetSoundInterfaceVersion() {
         return pSound->GetVersion();
     }
-#endif
 
 protected:
-#ifdef QT_MULTIMEDIA_LIB
-    QAudioOutput* pAudioOutput;
-    QIODevice* pIODevice;
-#endif
     CSoundOutInterface* pSound;
-    std::string                  soundDevice;
     bool bMuteAudio;
+    _REAL rAudioGain;
+    int iAudioGainDb;
     CWaveFile WaveFileAudio;
     bool bDoWriteWaveFile;
     bool bSoundBlocking;

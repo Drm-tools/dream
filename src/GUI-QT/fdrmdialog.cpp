@@ -37,7 +37,7 @@
 #include <QObject>
 #include "SlideShowViewer.h"
 #include "JLViewer.h"
-#ifdef QT_WEBENGINE_LIB
+#ifdef QT_WEBENGINEWIDGETS_LIB
 # include "BWSViewer.h"
 #endif
 #ifdef HAVE_LIBHAMLIB
@@ -106,7 +106,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     pLiveScheduleDlg = new LiveScheduleDlg(rx, Settings, parents);
 
     /* MOT broadcast website viewer window */
-#ifdef QT_WEBENGINE_LIB
+#ifdef QT_WEBENGINEWIDGETS_LIB
     pBWSDlg = new BWSViewer(rx, Settings, this);
 #endif
 
@@ -1026,7 +1026,7 @@ void FDRMDialog::OnSelectDataService(int shortId)
         pDlg = pEPGDlg;
         break;
     case DAB_AT_BROADCASTWEBSITE:
-#ifdef QT_WEBENGINE_LIB
+#ifdef QT_WEBENGINEWIDGETS_LIB
         pDlg = pBWSDlg;
 #endif
         break;

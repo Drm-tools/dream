@@ -142,8 +142,10 @@ bool CSoundInAlsa::Read(CVector<short>& psData, CParameter& Parameters)
     RecThread.SoundBuf.lock();  // we need exclusive access
 
     while ( RecThread.SoundBuf.GetFillLevel() < iInBufferSize ) {
-
-
+        if (Interrupted()) {
+            RecThread.SoundBuf.unlock();
+            return true;
+        }
         // not enough data, sleep a little
         RecThread.SoundBuf.unlock();
         usleep(1000); //1ms
@@ -179,7 +181,7 @@ void CSoundInAlsa::Close()
     bChangDev = true;
 }
 
-void CSoundInAlsa::SetDev(string sNewDevice)
+void CSoundInAlsa::SetItem(string sNewDevice)
 {
     /* Change only in case new device id is not already active */
     if (sNewDevice != sCurrentDevice)
@@ -190,7 +192,7 @@ void CSoundInAlsa::SetDev(string sNewDevice)
 }
 
 
-string CSoundInAlsa::GetDev()
+string CSoundInAlsa::GetItem()
 {
     return sCurrentDevice;
 }

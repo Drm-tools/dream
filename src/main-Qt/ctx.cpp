@@ -1,8 +1,10 @@
+#include <QEventLoop>
+#include <QThread>
+#include <ctime>
 #include "ctx.h"
-
 #include "../DrmTransmitter.h"
 
-CTx::CTx(CDRMTransmitter& nTx, CTRx *parent): CTRx(parent), tx(nTx), eRunState(STOPPED)
+CTx::CTx(CDRMTransmitter& nTx, CTRx *parent): CTRx(parent), tx(nTx), eRunState(STOPPED), bWaitForStart(false), bQuit(false)
 {
 
 }
@@ -15,40 +17,73 @@ CTx::~CTx()
 void
 CTx::run()
 {
+    QEventLoop eventLoop;
     qDebug("Working thread started");
-    try
+    do
     {
-        /* Set restart flag */
-        eRunState = RESTART;
-        do
+        if (bWaitForStart)
         {
-            /* Initialization of the modules */
-            tx.Init();
-            /* Set run flag */
-            eRunState = RUNNING;
-
-            /* Start the transmitter run routine */
-            tx.Run();
+            /* wait for the Start button (Restart()) or for the end of the program */
+            while (eRunState == STOPPED && !bQuit)
+            {
+                eventLoop.processEvents();
+                QThread::msleep(20);
+            }
+            if (bQuit)
+                break;
         }
-        while (eRunState == RESTART);
+        else
+            eRunState = RESTART;
 
-        /* Closing the sound interfaces */
+        try
+        {
+            do
+            {
+                /* Initialization of the modules */
+                tx.SetLastError("");
+                tx.Init();
+                /* Set run flag */
+                if (eRunState == STOP_REQUESTED || bQuit)
+                    break;
+                eRunState = RUNNING;
+
+                /* Start the transmitter run routine */
+                time_t tLastStatus = time(nullptr);
+                do
+                {
+                    tx.process();
+                    eventLoop.processEvents();
+                    if (tx.IsMDIInput() && time(nullptr) - tLastStatus >= 10)
+                    {
+                        /* the console has no window: say what is going on now and then */
+                        tLastStatus = time(nullptr);
+                        qInfo("MDI %s: %s", tx.MDIChannel().c_str(), tx.MDIStatus().c_str());
+                    }
+                } while (eRunState == RUNNING && !tx.CanSoftStopExit() && !bQuit);
+            }
+            while (eRunState == RESTART && !bQuit);
+        }
+        catch (CGenErr GenErr)
+        {
+            qDebug("%s", GenErr.strError.c_str());
+            tx.SetLastError(GenErr.strError);
+        }
+        catch (string strError)
+        {
+            qDebug("%s", strError.c_str());
+            tx.SetLastError(strError);
+        }
         tx.Close();
-    }
-    catch (CGenErr GenErr)
-    {
-        qDebug("%s", GenErr.strError.c_str());
-    }
-    catch (string strError)
-    {
-        qDebug("%s", strError.c_str());
-    }
+        eRunState = STOPPED;
+    } while (bWaitForStart && !bQuit);
     qDebug("Transmitter working thread complete");
 }
 
 void CTx::LoadSettings()
 {
     tx.LoadSettings();
+    emit InputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
+    emit OutputDeviceChanged(QString::fromStdString(tx.GetOutputDevice()));
 }
 
 void CTx::SaveSettings()
@@ -56,9 +91,20 @@ void CTx::SaveSettings()
     tx.SaveSettings();
 }
 
+void CTx::SetInputDevice(QString s)
+{
+    SetInputDevice(s.toStdString());
+}
+
+void CTx::SetOutputDevice(QString s)
+{
+    SetOutputDevice(s.toStdString());
+}
+
 void CTx::SetInputDevice(string s)
 {
     tx.SetInputDevice(s);
+    emit InputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
 }
 
 void CTx::SetOutputDevice(string s)
@@ -66,14 +112,14 @@ void CTx::SetOutputDevice(string s)
     tx.SetOutputDevice(s);
 }
 
-void CTx::GetInputDevice(string& s)
+std::string CTx::GetInputDevice()
 {
-    tx.GetInputDevice(s);
+    return tx.GetInputDevice();
 }
 
-void CTx::GetOutputDevice(string& s)
+std::string CTx::GetOutputDevice()
 {
-    tx.GetOutputDevice(s);
+    return tx.GetOutputDevice();
 }
 
 void CTx::EnumerateInputs(vector<string>& names, vector<string>& descriptions, string& defaultInput)
@@ -93,8 +139,8 @@ void CTx::Restart()
 
 void CTx::Stop()
 {
-    eRunState = STOP_REQUESTED;
-    tx.RequestStop();
+    if (eRunState != STOPPED)
+        eRunState = STOP_REQUESTED;
 }
 
 
@@ -136,6 +182,16 @@ bool CTx::CanEncode(int n)
 _REAL CTx::GetCarrierOffset()
 {
     return tx.GetCarOffset();
+}
+
+int CTx::GetLevelMeterLeft()
+{
+    return tx.GetReadData()->GetLevelMeterLeft();
+}
+
+int CTx::GetLevelMeterRight()
+{
+    return tx.GetReadData()->GetLevelMeterRight();
 }
 
 int CTx::GetLevelMeter()
@@ -203,23 +259,39 @@ void CTx::SetIQOutput(int n)
     tx.GetTransData()->SetIQOutput(CTransmitData::EOutFormat(n));
 }
 
-//Qt6 
-void CTx::SetInputDevice(const QString &device)
+void CTx::SetMDIInput(const std::string& s)
 {
-	SetInputDevice(device.toStdString());
+    tx.SetMDIInput(s);
 }
 
-void CTx::SetOutputDevice(const QString &device)
+std::string CTx::GetMDIInput()
 {
-	SetOutputDevice(device.toStdString());
+    return tx.GetMDIInput();
 }
 
-void CTx::SetTextMessage(const QString &msg)
+std::string CTx::MDIStatus()
 {
-	SetTextMessage(msg.toStdString());
+    return tx.MDIStatus();
 }
 
-void CTx::SetPicFileName(const QString &name, const QString &desc)
+std::string CTx::MDIChannel()
 {
-	SetPicFileName(name.toStdString(), desc.toStdString());
+    return tx.MDIChannel();
 }
+
+std::string CTx::GetLastError()
+{
+    return tx.GetLastError();
+}
+
+#ifdef HAVE_SDR_TX
+SoapyTxConfig& CTx::sdrConfig()
+{
+    return tx.GetTransData()->sdrConfig;
+}
+
+unsigned CTx::sdrUnderruns() const
+{
+    return tx.GetTransData()->SDRUnderruns();
+}
+#endif

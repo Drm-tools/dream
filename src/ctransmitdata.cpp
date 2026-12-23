@@ -29,105 +29,36 @@
 #include "ctransmitdata.h"
 #include "Parameter.h"
 #include "IQInputFilter.h"
-#ifdef QT_MULTIMEDIA_LIB
-# include <QSet>
-# include <QAudioOutput>
-#else
-# include "sound/soundinterfacefactory.h"
-#endif
+#include "sound/soundstdio.h"
+
 using namespace std;
 
 CTransmitData::CTransmitData() : pFileTransmitter(nullptr),
-#ifdef QT_MULTIMEDIA_LIB
-    pIODevice(nullptr),
-#endif
     pSound(nullptr),
     eOutputFormat(OF_REAL_VAL), rDefCarOffset(VIRTUAL_INTERMED_FREQ),
     strOutFileName("test/TransmittedData.txt"), bUseSoundcard(true),
     bAmplified(false), bHighQualityIQ(false)
 {
-
+    
 }
 
-void CTransmitData::Stop()
-{
-#ifdef QT_MULTIMEDIA_LIB
-    if(pIODevice!=nullptr) pIODevice->close();
-#endif
-    if(pSound!=nullptr) pSound->Close();
-}
-
-void CTransmitData::Enumerate(vector<string>& names, vector<string>& descriptions, string& defaultOutput)
-{
-#ifdef QT_MULTIMEDIA_LIB
-    QSet<QString> s;
-    QString def = QAudioDeviceInfo::defaultOutputDevice().deviceName();
-    defaultOutput = def.toStdString();
-cerr << "default output device is " << defaultOutput << endl;
-    foreach(const QAudioDeviceInfo& di, QAudioDeviceInfo::availableDevices(QAudio::AudioOutput))
-    {
-        s.insert(di.deviceName());
-    }
-    names.clear(); descriptions.clear();
-    foreach(const QString n, s) {
-cerr << "have output device " << n.toStdString() << endl;
-        names.push_back(n.toStdString());
-        if(n == def) {
-            descriptions.push_back("default");
-        }
-        else {
-            descriptions.push_back("");
-        }
-    }
-#else
-    if(pSound==nullptr) pSound = CSoundInterfaceFactory::CreateSoundOutInterface();
-    pSound->Enumerate(names, descriptions, defaultOutput);    
-#endif
-    cout << "default output is " << defaultOutput << endl;
-}
-
-void CTransmitData::SetSoundInterface(string device)
-{
-    soundDevice = device;
-#ifdef QT_MULTIMEDIA_LIB
-    QAudioFormat format;
-    if(iSampleRate==0) iSampleRate = 48000; // TODO get initialisation order right
-    format.setSampleRate(iSampleRate);
-    format.setSampleSize(16);
-    format.setSampleType(QAudioFormat::SignedInt);
-    format.setChannelCount(2); // TODO
-    format.setByteOrder(QAudioFormat::LittleEndian);
-    format.setCodec("audio/pcm");
-    foreach(const QAudioDeviceInfo& di, QAudioDeviceInfo::availableDevices(QAudio::AudioOutput))
-    {
-        if(device == di.deviceName().toStdString()) {
-            QAudioFormat nearestFormat = di.nearestFormat(format);
-            QAudioOutput* pAudioOutput = new QAudioOutput(di, nearestFormat);
-            pAudioOutput->setBufferSize(1000000);
-            pIODevice = pAudioOutput->start();
-            if(pAudioOutput->error()!=QAudio::NoError)
-            {
-                qDebug("Can't open audio output");
-            }
-        }
-    }
-#else
-    if(pSound != nullptr) {
-        delete pSound;
-        pSound = nullptr;
-    }
-    pSound = CSoundInterfaceFactory::CreateSoundOutInterface();
-    pSound->SetDev(device);
-#endif
-}
-
-void CTransmitData::ProcessDataInternal(CParameter&)
+void CTransmitData::ProcessDataInternal(CParameter& Parameters)
 {
     int i;
+    pParameters = &Parameters;
 
     /* Apply bandpass filter */
     BPFilter.Process(*pvecInputData);
 
+    EOutFormat format = eOutputFormat;
+    bool hilbert = bHighQualityIQ;
+#ifdef HAVE_SDR_TX
+    if (!sdrConfig.device.empty()) {
+        // Already complex OFDM. Reconstructing Q from real audio loses carriers.
+        format = OF_IQ_POS;
+        hilbert = false;
+    }
+#endif
     /* Convert vector type. Fill vector with symbols (collect them) */
     const int iNs2 = iInputBlockSize * 2;
     for (i = 0; i < iNs2; i += 2)
@@ -135,7 +66,7 @@ void CTransmitData::ProcessDataInternal(CParameter&)
         const int iCurIndex = iBlockCnt * iNs2 + i;
         _COMPLEX cInputData = (*pvecInputData)[i / 2];
 
-        if (bHighQualityIQ && eOutputFormat != OF_REAL_VAL)
+        if (hilbert && format != OF_REAL_VAL)
             HilbertFilt(cInputData);
 
         /* Imaginary, real */
@@ -150,7 +81,7 @@ void CTransmitData::ProcessDataInternal(CParameter&)
         const _SAMPLE sCurOutPhase = /* 2^15 / pi / 2 -> approx. 5000 */
             Real2Sample(Angle(cInputData) * 5000.0);
 
-        switch (eOutputFormat)
+        switch (format)
         {
         case OF_REAL_VAL:
             /* Use real valued signal as output for both sound card channels */
@@ -199,26 +130,11 @@ void CTransmitData::FlushData()
     }
 
     iBlockCnt = 0;
+    iFramesWritten++;
 
     if (bUseSoundcard)
     {
-        /* Write data to sound card. Must be a blocking function */
-
-#ifdef QT_MULTIMEDIA_LIB
-        bool bBad = true;
-        if(pIODevice)
-        {
-            qint64 n = 2*vecsDataOut.Size();
-            qint64 m = pIODevice->write(reinterpret_cast<char*>(&vecsDataOut[0]), n);
-            if(m==n)
-                bBad = false;
-        }
-	if(bBad) {
-		cerr << "problem writing to sound card" << endl;
-	}
-#else
-        pSound->Write(vecsDataOut);
-#endif
+        WriteOut();
     }
     else
     {
@@ -239,6 +155,68 @@ void CTransmitData::FlushData()
 
         /* Flush the file buffer */
         fflush(pFileTransmitter);
+    }
+}
+
+void CTransmitData::WriteOut()
+{
+    if (!rateSource)
+    {
+        SendBlock(vecsDataOut);
+        return;
+    }
+    resampler.Push(vecsDataOut, rateSource());
+    while (resampler.Pop(vecsChunk))
+        SendBlock(vecsChunk);
+}
+
+void CTransmitData::SendBlock(CVector<short>& vecsOut)
+{
+#ifdef HAVE_SDR_TX
+    if (!sdrConfig.device.empty()) {
+        try {
+            sdr.write(&vecsOut[0], vecsOut.Size() / 2);
+        } catch (const std::exception& e) {
+            throw CGenErr(string("SoapySDR TX: ") + e.what());
+        }
+        return;
+    }
+#endif
+    /* Write data to sound card. Must be a blocking function */
+#ifdef QT_MULTIMEDIA_LIB
+    bool bBad = true;
+    if(pIODevice)
+    {
+        qint64 n = 2*vecsOut.Size();
+        qint64 m = pIODevice->write(reinterpret_cast<char*>(&vecsOut[0]), n);
+        if(m==n)
+            bBad = false;
+    }
+    if(bBad) {
+        cerr << "problem writing to sound card" << endl;
+    }
+#else
+    pSound->Write(vecsOut);
+#endif
+
+    /* as many samples in as out: the reader of our output runs on the clock which writes our
+       input */
+    if (pPaceIn != nullptr && pParameters != nullptr) {
+        /* radiod writes our input from the moment it starts us and keeps what we do not read
+           (a pipe, and a ring behind it): what came while we waited for the first frames of
+           the content server would let us run ahead by that much, into its output queue, out
+           of the jitter buffer. Then the frames are used the moment they arrive, the latency
+           is near zero, and the rate lock no longer sees the clocks drift. */
+        if (bPaceFlush) {
+            bPaceFlush = false;
+            CSoundInStdin* pStdin = dynamic_cast<CSoundInStdin*>(pPaceIn);
+            if (pStdin != nullptr) {
+                const double t = pStdin->Flush();
+                if (t > 0)
+                    cerr << "MDI output: dropped " << int(t * 1000 + 0.5) << " ms of input which waited on stdin" << endl;
+            }
+        }
+        pPaceIn->Read(vecsPace, *pParameters);
     }
 }
 
@@ -270,16 +248,27 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     if (pFileTransmitter != nullptr)
     {
         fclose(pFileTransmitter);
+        pFileTransmitter = nullptr;
     }
 
     if (bUseSoundcard)
     {
-        /* Init sound interface */
-        if(pSound!=nullptr) pSound->Init(iSampleRate, iBigBlockSize, true);
+#ifdef HAVE_SDR_TX
+        if (!sdrConfig.device.empty()) {
+            try {
+                sdr.open(sdrConfig, iSampleRate, rDefCarOffset);
+            } catch (const std::exception& e) {
+                throw CGenErr(string("SoapySDR TX: ") + e.what());
+            }
+        } else
+#endif
+        {
+            if (pSound) pSound->Init(iSampleRate, iBigBlockSize, true);
+            if (pPaceIn) pPaceIn->Init(iSampleRate, iBigBlockSize, true);
+        }
     }
     else
     {
-
         /* Open file for writing data for transmitting */
 #ifdef FILE_DRM_USING_RAW_DATA
         pFileTransmitter = fopen(strOutFileName.c_str(), "wb");
@@ -291,7 +280,14 @@ void CTransmitData::InitInternal(CParameter& Parameters)
         if (pFileTransmitter == nullptr)
             throw CGenErr("The file " + strOutFileName + " cannot be created.");
     }
+    bPaceFlush = pPaceIn != nullptr;
+    vecsPace.Init(iBigBlockSize);
 
+    /* MDI rate lock */
+    if (rateSource) {
+        vecsChunk.Init(iBigBlockSize);
+        resampler.Init(iBigBlockSize);
+    }
 
     /* Init bandpass filter object */
     BPFilter.Init(iSampleRate, iSymbolBlockSize, rDefCarOffset, eSpecOcc, CDRMBandpassFilt::FT_TRANSMITTER);
@@ -303,10 +299,36 @@ void CTransmitData::InitInternal(CParameter& Parameters)
 
     /* Apply amplification factor, 4.0 = +12dB
        (the maximum without clipping, obtained through output tests) */
-    rNormFactor *= bAmplified ? 4.0 : 1.0;
+#ifdef HAVE_SDR_TX
+    if (sdrConfig.device.empty())
+#endif
+        rNormFactor *= bAmplified ? 4.0 : 1.0;
 
     /* Define block-size for input */
     iInputBlockSize = iSymbolBlockSize;
+}
+
+#ifdef HAVE_SDR_TX
+void CTransmitData::DrainSDR()
+{
+    try {
+        sdr.close(true);
+    } catch (const std::exception& e) {
+        throw CGenErr(string("SoapySDR TX: ") + e.what());
+    }
+}
+#endif
+
+void CTransmitData::Stop()
+{
+#ifdef HAVE_SDR_TX
+    if (!sdrConfig.device.empty()) {
+        sdr.close();
+        return;
+    }
+#endif
+    if (pSound)
+        pSound->Close();
 }
 
 CTransmitData::~CTransmitData()

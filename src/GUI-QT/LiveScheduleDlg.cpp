@@ -71,7 +71,6 @@ LiveScheduleDlg::ExtractTime(const CAltFreqSched& schedule)
         {
             /* Add information about days duration */
             if (iDays > 1)
-                //sprintf -> asprintf
                 sDays.asprintf(" (%d days)", iDays);
             iStopHours = iStopHours % 24;
         }

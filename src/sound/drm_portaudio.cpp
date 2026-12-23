@@ -139,7 +139,7 @@ CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions
 }
 
 void
-CPaCommon::SetDev(string sNewDevice)
+CPaCommon::SetItem(string sNewDevice)
 {
     if (dev != sNewDevice)
     {
@@ -149,7 +149,7 @@ CPaCommon::SetDev(string sNewDevice)
 }
 
 string
-CPaCommon::GetDev()
+CPaCommon::GetItemName()
 {
     return dev;
 }
@@ -253,6 +253,16 @@ CPaCommon::ReInit()
     /* See the specific host's API docs for info on using this field */
     pParameters.hostApiSpecificStreamInfo = nullptr;
 
+    // A capture callback can run as soon as Pa_StartStream is called.
+    unsigned long n = 2;
+    while (n < minRingBufferSize)
+        n <<= 2;				/* smallest power of 2 >= requested */
+
+    if (ringBufferData)
+        delete[] ringBufferData;
+    ringBufferData = new char[n];
+    PaUtil_InitializeRingBuffer(&ringBuffer, n, ringBufferData);
+
     /* flags that can be used to define dither, clip settings and more */
     if (is_capture)
     {
@@ -277,15 +287,6 @@ CPaCommon::ReInit()
             //throw string("PortAudio error: ") + Pa_GetErrorText(err);
         }
     }
-
-    unsigned long n = 2;
-    while (n < minRingBufferSize)
-        n <<= 2;				/* smallest power of 2 >= requested */
-
-    if (ringBufferData)
-        delete[] ringBufferData;
-    ringBufferData = new char[n];
-    PaUtil_InitializeRingBuffer(&ringBuffer, n, ringBufferData);
 
     device_changed = false;
     xrun = false;
@@ -313,7 +314,8 @@ CPaCommon::Close()
     }
 }
 
-bool CPaCommon::Read(CVector<short>& psData, CParameter& Parameters)
+bool
+CPaCommon::Read(CVector < short >&psData, const CSoundInInterface& input)
 {
     if (device_changed)
         ReInit();
@@ -325,6 +327,8 @@ bool CPaCommon::Read(CVector<short>& psData, CParameter& Parameters)
 
     while (PaUtil_GetRingBufferReadAvailable(&ringBuffer) < int(bytes))
     {
+        //cout << "Read: want " << bytes << " avail " << PaUtil_GetRingBufferReadAvailable(&ringBuffer) << endl;
+        if (input.Interrupted()) return true;
         Pa_Sleep(10);
     }
 
@@ -386,10 +390,10 @@ CPaIn::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
     return hw.Init(iSampleRate, iNewBufferSize, bNewBlocking);
 }
 
-bool CPaIn::Read(CVector<short>& psData, CParameter& Parameters)
+bool
+CPaIn::Read(CVector<short>& psData, CParameter& /*Parameters*/)
 {
-    // Forward the call to the PortAudio backend
-    return hw.Read(psData, Parameters);
+    return hw.Read(psData, *this);
 }
 
 void

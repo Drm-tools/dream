@@ -1,151 +1,70 @@
+# Dream
+[![Build for Linux](https://github.com/Drm-tools/dream/actions/workflows/build_linux.yaml/badge.svg)](https://github.com/Drm-tools/dream/actions/workflows/build_linux.yaml)
+[![Build for Windows](https://github.com/Drm-tools/dream/actions/workflows/build_windows.yaml/badge.svg)](https://github.com/Drm-tools/dream/actions/workflows/build_windows.yaml)
 
-# dream-qt6
+ * Parts (c) 2001-2003 Technische Universität Darmstadt, Institut für Fachbereich Übertragungstechnik
+ * Parts Copyright (c) 2003, 2004 Fraunhofer IIS, Erlangen, Germany
+ * Parts Copyright (c) 2004 - 2009 British Broadcasting Corporation
+ 
+Originally written by Volker Fischer and Alexander Kurpiers
+ 
+Additional contributions by Stephane Fillod, Andrea Russo, Julian Cable, Mark J Fine, David Flamand, Andrew Murphy, Oliver Haffenden, Tomi Manninen, Robert Kesterson
+   
+Introduction
+------------
 
-An experimental Qt6 port of the Dream AM/DRM Receiver program for GNU/Linux. 
+AAC / HE-AAC / xHE-AAC transmit: see [docs/TRANSMIT-AAC.md](docs/TRANSMIT-AAC.md).
+Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).
 
-Original starting point: https://sourceforge.net/p/drm/code/HEAD/tree/branches/dream-ollie-deployed/ \
-Starting point of this branch: https://github.com/Drm-tools/dream-legacy/tree/dream-ollie-deployed 
+Digital Radio Mondiale (DRM) is the digital radio standard for the long-,
+medium- and short-wave bands. The system is defined by ES 201 980 which
+is freely downloadable from the European Telecommunications Standards Insitute
+(ETSI). The system was designed by a consortium in co-operation with the 
+International Telecommunication Union (ITU). It offers radio stations and
+new service providers access to the multimedia age with small bit rates for 
+large target areas and long distances.
 
-Currently this program is tested on Fedora 44 and Arch Linux.
-
-Debian and RPM packages are in the works, I'll probably release a pre-alpha in the near future (transmitter part is broken without patched codecs)
-# Prerequisites (Qt6)
-## Debian Unstable (sid): 
-> [!IMPORTANT]
-> Enable the contrib and non-free repos: https://wiki.debian.org/SourcesList#debian.sources 
-
-### Install the following packages:
-```sh
-sudo apt-get install git build-essential cmake cmake-qt-gui qt6-base-dev qt6-base-dev-tools qt6-networkauth-dev qt6-declarative-dev qt6-declarative-dev-tools libqt6network6 qt6-webengine-dev libgps-dev libsndfile-dev libpcap-dev libfftw3-dev libfaad-dev libfaac-dev libpulse-dev libhamlib-dev libfdk-aac-dev libspeexdsp-dev speex libspeexdsp1 libsoapysdr-dev portaudio19-dev gpsd pipewire-alsa libqwt-qt6-dev
-```
-```sh
-sudo apt-get install libqt6svg6*
-```
-
-## Fedora 42/43: 
-> [!IMPORTANT]
-> Enable RPM Fusion at https://rpmfusion.org/Configuration \
-> Configure multimedia packages at https://rpmfusion.org/Howto/Multimedia
-
-### Install the following packages:
-```sh
-sudo dnf in g++ opus-devel libsndfile-devel portaudio-devel qmake fdk-aac-devel libpcap-devel qt6-qt5compat-devel qt6-qtbase-devel qwt-qt6 qwt-qt6-devel faad2-devel faac-devel hamlib-devel gpsd-devel qt6-qtsvg-devel qt6-qtwebengine-devel fftw-devel speex-devel speexdsp-devel pulseaudio-libs-devel qt6-qttools-devel
-```
-## Arch Linux: 
-### Install the following packages:
-```sh
-sudo pacman -S libsndfile portaudio fdkaac libpcap qt6-base qwt hamlib gpsd qt6-svg qt6-webengine fftw speex speexdsp qt6-tools cmake alsa-lib glibc libfdk-aac libgcc libstdc++ 
-```
-
-> [!TIP]
-> If you use PipeWire:
->```sh
->sudo pacman -S pipewire-pulse pipewire-alsa
->```
-
-> [!IMPORTANT]
-> ## Compiling on Arch Linux:
-> ```sh
->cmake -S . -B build -DUSE_QT=ON -DENABLE_SNDFILE=ON -DENABLE_SPEEXDSP=ON -DENABLE_ALSA=ON -DENABLE_QWT=ON -DENABLE_GPS=ON -DENABLE_FDK_AAC=ON -DENABLE_OPUS=ON -DENABLE_HAMLIB=ON -DCMAKE_BUILD_TYPE=Release -DQWT_LIB=/usr/lib/libqwt.so
->cmake --build build -- -j8
->cd build
->```
+For more information, visit www.drm.org. 
 
 
-# Compiling with CMake (this is an example)
-### Dream with GUI
-```sh
-mkdir build
-cmake -S . -B build -DUSE_QT=ON -DENABLE_SNDFILE=ON -DENABLE_SPEEXDSP=ON -DENABLE_ALSA=ON -DENABLE_QWT=ON -DENABLE_GPS=ON -DENABLE_FDK_AAC=ON -DENABLE_OPUS=ON -DENABLE_HAMLIB=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build -- -j8
-cd build
-```
-### CLI Dream (with QTConsole)
-```sh
-mkdir build
-cmake -S . -B build -DUSE_QT=ON -DQTCONSOLE=ON -DENABLE_SNDFILE=ON -DENABLE_SPEEXDSP=ON -DENABLE_ALSA=ON -DENABLE_QWT=ON -DENABLE_GPS=ON -DENABLE_FDK_AAC=ON -DENABLE_OPUS=ON -DENABLE_HAMLIB=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build -- -j8
-cd build
-```
-### CLI Dream (without QTConsole)
-```sh
-mkdir build
-cmake -S . -B build -DUSE_QT=ON -DCONSOLE=ON -DENABLE_SNDFILE=ON -DENABLE_SPEEXDSP=ON -DENABLE_ALSA=ON -DENABLE_QWT=ON -DENABLE_GPS=ON -DENABLE_FDK_AAC=ON -DENABLE_OPUS=ON -DENABLE_HAMLIB=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build -- -j8
-cd build
-```
+The bandwidth of a DRM bandpass signal is less than 20 kHz and the number of 
+carriers used in the OFDM-modulation is relatively small (max. 460). These
+features motivate a real-time software implementation of a DRM-receiver on a 
+conventional personal computer (PC) using the sound card as the input and output 
+device. A long, medium and short wave front-end with an intermediate frequency 
+(IF) between 5 kHz and 15 kHz is used to receive the DRM signal. Any commercial 
+front-end with an IF of 455 kHz should be usable by adding a 455 kHz to 12 kHz 
+adaptor (asumed the receiver bandwith is sufficient for a DRM signal). 
+Documentation of receiver modifications for DRM reception can be found at 
+www.drmrx.org. 
 
 
-For a complete list of CMake options, please refer to CMakeLists.txt.
-
-# Compiling with qmake
-> [!CAUTION]
-> Qt6 upstream is deprecating qmake, try using CMake if possible
-
-### qmake6 (alsa OR portaudio OR pulseaudio AND CONFIG+=sound):
-```sh
-qmake6 CONFIG+=alsa CONFIG+=sound
-make -j8
-```
-# Transmitter AAC fix 
-
-> [!CAUTION]
-> This method uses an older release of the FAAD and FAAC libraries, expect incompatibilities and vulnerabilities!
-
-> [!IMPORTANT]
-> FAAC/FAAD is deprecated, Dream will use an alternative encoder in the future (see: [#48](https://github.com/Drm-tools/dream/issues/48) ) 
+With this software project we intend to implement a working software receiver 
+with, at least, the basic features. Since this project is created at a university 
+and the fundamental idea of such an institution is to teach and stimulate the 
+creativity, this source-code is free under the GNU-General Public License (GPL). 
+Dream is a development project which uses the open source model to improve DRM 
+technology. The main aim of this project is to implement and test new research 
+results on an existing system, whereby the synchronization and channel 
+estimation is of special interest. 
 
 
-> [!IMPORTANT]
-> Remove all libfaad,libfaac and related packages (don't remove faad2 itself) 
+The programming-language is C++. Start of the project was June 2001. The
+software runs on Microsoft Windows, Linux and OSX
 
-## Build and install FAAD2 library
-```sh
-wget http://downloads.sourceforge.net/faac/faad2-2.7.tar.gz
-tar zxf faad2-2.7.tar.gz
-cd faad2-2.7
-. bootstrap
-./configure --enable-shared --without-xmms --with-drm --without-mpeg4ip
-make $MAKE_ARGS
-sudo cp include/faad.h include/neaacdec.h /usr/include
-sudo cp libfaad/.libs/libfaad.so.2.0.0 /usr/local/lib/libfaad2_drm.so.2.0.0
-sudo ln -s /usr/local/lib/libfaad2_drm.so.2.0.0 /usr/local/lib/libfaad2_drm.so.2
-sudo ln -s /usr/local/lib/libfaad2_drm.so.2.0.0 /usr/local/lib/libfaad2_drm.so
-cd ..
-```
-## Build and install FAAC library
-```sh
-wget http://downloads.sourceforge.net/faac/faac-1.28.tar.gz
-tar zxf faac-1.28.tar.gz
-cd faac-1.28
-. bootstrap
-./configure --with-pic --enable-shared --without-mp4v2 --enable-drm
-make $MAKE_ARGS
-sudo cp include/faaccfg.h  include/faac.h /usr/include
-sudo cp libfaac/.libs/libfaac.so.0.0.0 /usr/local/lib/libfaac_drm.so.0.0.0
-sudo ln -s /usr/local/lib/libfaac_drm.so.0.0.0 /usr/local/lib/libfaac_drm.so.0
-sudo ln -s /usr/local/lib/libfaac_drm.so.0.0.0 /usr/local/lib/libfaac_drm.so
-cd ..
-```
-[ source: https://gist.github.com/1zxLi/42e436e6ee638037d9e3060c808708fa ]
-# Running the program
 
-### Receiver:
-```sh
-./dream
-```
+Although this software is distributed as free software under the terms of the
+GPL this does not mean that its use is free of rights of others. The use may
+infringe third party IP and thus may not be legal in some countries.
 
-### Transmitter:
-```sh
-./dream -t
-```
-### Extra options:
-```sh
-./dream -h
-```
+The intended audience of the Dream software are people who are interested in
+how to decode a DRM stream and want to learn from the algorithms used in this
+software and people who want to help us improving the performance of the receiver
+and the source code.
 
-# Known bugs
-- Dream transmitter AAC and Opus codecs are broken (the distro packages are probably broken or have missing features)
-- Compile-time errors related to Qwt on Debian 13 (use libqwt version 6.3 or later, it's in the experimental repos)
-- If you encounter problems with SoapySDR, please open a new issue with full logs and outputs from the environment you're using (e.g. your terminal)
-- Sometimes Dream crashes when changing the signal source or sink. If this happens, try pavucontrol.
+
+
+Additional features
+===================
+
+To enable Broadcast Web Services feature you should have ``webenginewidgets`` available on your system. If not, it will be silently discarded from the build options.

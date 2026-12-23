@@ -565,10 +565,7 @@ void CDRMPlot::SetData(QwtPlotCurve& curve, CVector<_COMPLEX>& veccData)
 		curve.SETDATA(&r[0], &im[0], size);
 	}
 	else
-        curve.setSamples(static_cast<const double*>(nullptr),
-                        static_cast<const double*>(nullptr),
-                        0);
-
+		curve.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
 }
 
 void CDRMPlot::SetData(CVector<_COMPLEX>& veccData)
@@ -599,16 +596,15 @@ void CDRMPlot::PlotDefaults()
 	vcurvegrid.detach();
 	main1curve.detach();
 	main2curve.detach();
-    curve1.setSamples(QPolygonF());
-    curve2.setSamples(QPolygonF());
-    curve3.setSamples(QPolygonF());
-    curve4.setSamples(QPolygonF());
-    curve5.setSamples(QPolygonF());
-    hcurvegrid.setSamples(QPolygonF());
-    vcurvegrid.setSamples(QPolygonF());
-    main1curve.setSamples(QPolygonF());
-    main2curve.setSamples(QPolygonF());
-
+	curve1.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	curve2.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	curve3.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	curve4.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	curve5.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	hcurvegrid.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	vcurvegrid.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	main1curve.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
+	main2curve.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
 #if QWT_VERSION < 0x060000
 	curve1.setSymbol(QwtSymbol());
     curve2.setSymbol(QwtSymbol());
@@ -798,7 +794,7 @@ void CDRMPlot::SetupAudioSpec(bool bAudioDecoder)
 	else
 	{
 		plot->setTitle(tr("No audio decoding possible"));
-        main1curve.setSamples(QPolygonF());
+		main1curve.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
 	}
 	plot->enableAxis(QwtPlot::yRight, false);
 	plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency [kHz]"));
@@ -1179,7 +1175,7 @@ void CDRMPlot::SetBWMarker(const _REAL rBWCenter, const _REAL rBWWidth)
 		curve2.SETDATA(dX, dY, 2);
 	}
 	else
-        curve2.setSamples(QPolygonF());
+		curve2.SETDATA(static_cast<const double*>(nullptr), static_cast<const double*>(nullptr), 0);
 }
 
 void CDRMPlot::SetupInpSpecWaterf()

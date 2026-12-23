@@ -21,24 +21,11 @@ console {
     UI_MESSAGE = console mode
     VERSION_MESSAGE = No Qt
     SOURCES += src/main.cpp
+	DEFINES += NO_QT
 	unix:!cross_compile {
 		HEADERS += src/linux/ConsoleIO.h
 		SOURCES += src/linux/ConsoleIO.cpp
 		LIBS += -lpthread
-		message("with terminal user interface")
-	}
-}
-qtconsole {
-    QT -= gui
-    QT += xml network
-    greaterThan(QT_MAJOR_VERSION, 5) {
-        QT += core5compat         
-    }
-    UI_MESSAGE = console mode
-    SOURCES += src/main-Qt/main.cpp
-	unix:!cross_compile {
-		HEADERS += src/linux/ConsoleIO.h
-		SOURCES += src/linux/ConsoleIO.cpp
 		message("with terminal user interface")
 	}
 }
@@ -54,6 +41,8 @@ contains(QT,gui) {
     CONFIG += qwt
     UI_DIR = ui
     MOC_DIR = moc
+    # the viewer of broadcast websites, CONFIG+=no-bws leaves it out
+    !no-bws:qtHaveModule(webenginewidgets):QT += webenginewidgets
     contains(QT,webenginewidgets) {
         FORMS += BWSViewer.ui
         HEADERS += src/GUI-QT/BWSViewer.h
@@ -98,6 +87,7 @@ contains(QT,gui) {
         src/GUI-QT/StationsDlg.h \
         src/GUI-QT/OpusCodecParams.h \
         src/GUI-QT/AACCodecParams.h \
+        src/GUI-QT/MDITxDlg.h \
         src/GUI-QT/TransmDlg.h
     SOURCES += \
         src/GUI-QT/AnalogDemDlg.cpp \
@@ -120,6 +110,7 @@ contains(QT,gui) {
         src/GUI-QT/StationsDlg.cpp \
         src/GUI-QT/OpusCodecParams.cpp \
         src/GUI-QT/AACCodecParams.cpp \
+        src/GUI-QT/MDITxDlg.cpp \
         src/GUI-QT/TransmDlg.cpp \
         src/GUI-QT/main.cpp
 }
@@ -135,6 +126,37 @@ unix {
     message(building on $$UNAME for this platform)
   }
 }
+macx {
+    contains(QT, core) {
+        !sound {
+            QT += multimedia
+            CONFIG += sound
+        }
+    }
+    QT_CONFIG -= no-pkg-config
+    PKG_CONFIG = /usr/local/bin/pkg-config
+    INCLUDEPATH += /usr/local/include
+    LIBS += -L/usr/local/lib
+    QMAKE_LFLAGS += -F/usr/local/lib
+    LIBS += -framework CoreFoundation -framework CoreServices -lpcap
+    LIBS += -framework CoreAudio -framework AudioToolbox -framework AudioUnit
+    DEFINES += HAVE_LIBPCAP
+    packagesExist(sndfile) {
+        CONFIG += sndfile
+    }
+    packagesExist(hamlib) {
+        CONFIG += hamlib
+    }
+    packagesExist(speex) {
+        CONFIG += libspeexdsp
+    }
+    packagesExist(libgps) {
+        CONFIG += gps
+    }
+    packagesExist(fdk-aac) {
+        CONFIG += fdk-aac
+    }
+}
 linux-* {
   LIBS += -ldl -lrt
 }
@@ -145,8 +167,21 @@ unix {
     documentation.files = linux/dream.1
     INSTALLS += documentation
     INSTALLS += target
-    #CONFIG += link_pkgconfig fdk-aac
-    CONFIG += fdk-aac
+    CONFIG += link_pkgconfig
+    vendored-fdk {
+        include(libs/fdk-aac.pri)
+        CONFIG += fdk-aac fdk-xhe-aac
+    } else {
+        # optional: without it FAAD2 decodes AAC (see the message below)
+        packagesExist(fdk-aac) {
+            CONFIG += fdk-aac
+            PKGCONFIG += fdk-aac
+            packagesExist(fdk-xhe-aac) {
+                CONFIG += fdk-xhe-aac
+                PKGCONFIG += fdk-xhe-aac
+            }
+        }
+    }
     LIBS += -lfftw3 -lz
     SOURCES += src/linux/Pacer.cpp
     DEFINES += HAVE_DLFCN_H \
@@ -166,20 +201,14 @@ unix {
 unix:!cross_compile {
     DEFINES += HAVE_LIBPCAP
     LIBS += -lpcap
-    !sound {
-         # check for pulseaudio before portaudio
-         exists(/usr/include/pulse/pulseaudio.h) | \
-         exists(/usr/local/include/pulse/pulseaudio.h) {
-         #packagesExist(libpulse)
-          CONFIG += pulseaudio sound
-         }
-         else {
-           exists(/usr/include/portaudio.h) | \
-           exists(/usr/local/include/portaudio.h) {
-           #packagesExist(portaudio-2.0)
-              CONFIG += portaudio sound
-           }
-        }
+    packagesExist(libpulse) {
+        CONFIG += pulseaudio sound
+    }
+    packagesExist(portaudio-2.0) {
+        CONFIG += portaudio sound
+    }
+    packagesExist(jack) {
+        CONFIG += jack sound
     }
     qt5|contains(QT_VERSION, ^4\\.8.*) {
       packagesExist(sndfile) {
@@ -223,16 +252,70 @@ unix:!cross_compile {
        CONFIG += speexdsp
       }
     }
-
+}
+packagesExist(SoapySDR) | exists(include/SoapySDR) {
+       CONFIG += soapysdr
+}
+win32 {
+  vendored-fdk {
+    include(libs/fdk-aac.pri)
+    CONFIG += fdk-aac fdk-xhe-aac
+  } else {
+    exists($$PWD/include/fdk-aac/aacdecoder_lib.h) {
+      CONFIG += fdk-aac
+    }
+  }
+  LIBS += -lwpcap -lpacket -lmincore -lzlib -lfftw3 -lsetupapi -ldl
+  DEFINES += _USE_MATH_DEFINES HAVE_SETUPAPI HAVE_LIBZ _CRT_SECURE_NO_WARNINGS HAVE_LIBZ HAVE_LIBPCAP HAVE_STDINT_H
+  SOURCES += src/windows/Pacer.cpp src/windows/platform_util.cpp
+  HEADERS += src/windows/platform_util.h
+  contains(QT,multimedia) {
+	CONFIG += sound
+  }
+  else {
+    HEADERS += src/windows/Sound.h
+    SOURCES += src/windows/Sound.cpp
+    LIBS += -lwinmm
+    message("with mmsystem")
+	CONFIG += sound
+  }
+  win32-g++ {
+	LIBS += -lz
+  }
+  else {
+	DEFINES += NOMINMAX
+	QMAKE_LFLAGS_RELEASE += /NODEFAULTLIB:libcmt.lib
+	QMAKE_LFLAGS_DEBUG += /NODEFAULTLIB:libcmtd.lib
+	QMAKE_LFLAGS_DEBUG += /NODEFAULTLIB:libcmt.lib
+  }
+  exists($$PWD/include/speex/speex_preprocess.h) {
+    CONFIG += speexdsp
+  }
+  exists($$PWD/include/hamlib/rig.h) {
+    CONFIG += hamlib
+  }
+  exists($$PWD/include/sndfile.h) {
+    CONFIG += sndfile
+  }
+  exists($$PWD/include/opus/opus.h) {
+    CONFIG += opus
+  }
+}
+fdk-xhe-aac {
+     DEFINES += HAVE_LIBFDK_XHE_AAC
+     message("with fdk-xhe-aac (xHE-AAC encoder)")
 }
 
 fdk-aac {
      DEFINES += HAVE_LIBFDK_AAC HAVE_USAC
      LIBS += -lfdk-aac
-     LIBS += -L/usr/lib64/fdk-aac -lfdk-aac
-     HEADERS += src/sourcedecoders/fdk_aac_codec.h
-     SOURCES += src/sourcedecoders/fdk_aac_codec.cpp
+     HEADERS += src/sourcedecoders/fdk_aac_codec.h src/sourcedecoders/fdk_aac_enc_codec.h
+     SOURCES += src/sourcedecoders/fdk_aac_codec.cpp src/sourcedecoders/fdk_aac_enc_codec.cpp
      message("with fdk-aac")
+} else {
+     message("WITHOUT fdk-aac: no xHE-AAC and no AAC transmission. AAC is received with FAAD2, if its")
+     message("DRM library (libfaad_drm, FAAD2 2.11.4 or older) is installed when Dream runs.")
+     message("For all codecs: git submodule update --init, then qmake CONFIG+=vendored-fdk")
 }
 opus {
     DEFINES += HAVE_LIBOPUS USE_OPUS_LIBRARY
@@ -241,7 +324,8 @@ opus {
 }
 sndfile {
      DEFINES += HAVE_LIBSNDFILE
-     unix:LIBS += -lsndfile1
+     LIBS += -lsndfile
+     win32:LIBS += -lvorbisenc -lvorbis -lFLAC -logg
      message("with libsndfile")
 }
 speexdsp {
@@ -256,7 +340,8 @@ gps {
 }
 hamlib {
      DEFINES += HAVE_LIBHAMLIB
-     unix:LIBS += -lhamlib
+     macx:LIBS += -framework IOKit
+     !macx:LIBS += -lhamlib
      HEADERS += src/util/Hamlib.h
      SOURCES += src/util/Hamlib.cpp
      contains(QT,core) {
@@ -272,7 +357,19 @@ hamlib {
 }
 qwt {
     message("with Qwt")
-    QT += svg
+    macx {
+        INCLUDEPATH += /Library/Frameworks/qwt.framework/Headers
+        LIBS += -framework qwt
+    }
+    win32 {
+        INCLUDEPATH += $$PWD/include/qwt
+        CONFIG(debug, debug|release) {
+            LIBS += -lqwtd
+        }
+        CONFIG(release, debug|release) {
+            LIBS += -lqwt
+        }
+    }
     unix!macx {
         # unix | win release
         LIBS += -lqwt-qt5
@@ -290,7 +387,7 @@ alsa {
     DEFINES += USE_ALSA
     HEADERS += src/linux/alsain.h src/linux/alsaout.h src/linux/alsacommon.h
     SOURCES += src/linux/alsain.cpp src/linux/alsaout.cpp src/linux/alsacommon.cpp
-    LIBS += -lasound
+    PKG_CONFIG += alsa
     message("with alsa")
 }
 portaudio {
@@ -315,7 +412,39 @@ pulseaudio {
     }
     message("with pulseaudio")
 }
-
+jack {
+    DEFINES += USE_JACK
+    PKG_CONFIG += jack
+    HEADERS += src/linux/jack.h
+    SOURCES += src/linux/jack.cpp
+    message("with jack")
+}
+soapysdr {
+    DEFINES += USE_SOAPYSDR
+	HEADERS += src/sound/drm_soapySDR.h
+	SOURCES += src/sound/drm_soapySDR.cpp
+    LIBS += -lSoapySDR
+    message("with SoapySDR")
+    !no-sdr-tx {
+        packagesExist(soxr) {
+            CONFIG += link_pkgconfig sdr-tx
+            PKGCONFIG += soxr
+        } else:exists($$PWD/include/soxr.h) {
+            CONFIG += sdr-tx
+            LIBS += -lsoxr
+        }
+        sdr-tx {
+            DEFINES += HAVE_SDR_TX
+            HEADERS += src/sound/SoapyTx.h src/sound/TxAudioCapture.h
+            SOURCES += src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp
+            contains(QT,gui) {
+                HEADERS += src/GUI-QT/SoapyTxDlg.h
+                SOURCES += src/GUI-QT/SoapyTxDlg.cpp
+            }
+            message("with SoapySDR TX and libsoxr")
+        }
+    }
+}
 
 HEADERS += \
     src/AMDemodulation.h \
@@ -364,6 +493,7 @@ HEADERS += \
     src/MDI/MDIDefinitions.h \
     src/MDI/MDIInBuffer.h \
     src/MDI/MDIRSCI.h \
+    src/MDI/MDISource.h \
     src/MDI/MDITagItemDecoders.h \
     src/MDI/MDITagItems.h \
     src/MDI/PacketInOut.h \
@@ -395,6 +525,7 @@ HEADERS += \
     src/PlotManager.h \
     src/ReceptLog.h \
     src/resample/ResampleFilter.h \
+    src/resample/TxClock.h \
     src/resample/Resample.h \
     src/Scheduler.h \
     src/SDC/SDC.h \
@@ -404,6 +535,7 @@ HEADERS += \
     src/sound/selectioninterface.h \
     src/sound/soundinterface.h \
     src/sound/soundnull.h \
+    src/sound/soundstdio.h \
     src/sourcedecoders/aac_codec.h \
     src/sourcedecoders/AudioCodec.h \
     src/sourcedecoders/AudioSourceDecoder.h \
@@ -442,6 +574,8 @@ HEADERS += \
     src/MSC/audiosuperframe.h \
     src/MSC/aacsuperframe.h \
     src/MSC/xheaacsuperframe.h \
+    src/MSC/xheaacsuperframeenc.h \
+    src/sourcedecoders/xhe_aac_codec.h \
     src/MSC/frameborderdescription.h \
     src/resample/speexresampler.h \
     src/resample/cspectrumresample.h \
@@ -449,8 +583,8 @@ HEADERS += \
     src/sourcedecoders/reverb.h \
     src/sourcedecoders/caudioreverb.h \
     src/tuner.h \
-    src/sound/soundinterfacefactory.h \
-    src/MDI/PacketSocketHTTP.h
+    src/sound/soundfactory.h
+
 SOURCES += \
     src/AMDemodulation.cpp \
     src/AMSSDemodulation.cpp \
@@ -491,6 +625,7 @@ SOURCES += \
     src/MDI/MDIDecode.cpp \
     src/MDI/MDIInBuffer.cpp \
     src/MDI/MDIRSCI.cpp \
+    src/MDI/MDISource.cpp \
     src/MDI/MDITagItemDecoders.cpp \
     src/MDI/MDITagItems.cpp \
     src/MDI/PacketSinkFile.cpp \
@@ -521,6 +656,7 @@ SOURCES += \
     src/Parameter.cpp \
     src/PlotManager.cpp \
     src/ReceptLog.cpp \
+    src/resample/TxClock.cpp \
     src/resample/Resample.cpp \
     src/resample/ResampleFilter.cpp \
     src/Scheduler.cpp \
@@ -554,13 +690,14 @@ SOURCES += \
     src/util/Utilities.cpp \
     src/Version.cpp \
     src/sound/soundnull.cpp \
+    src/sound/soundstdio.cpp \
     src/DrmTransceiver.cpp \
-    src/sound/soundinterface.cpp \
-    src/sound/selectioninterface.cpp \
     src/MSC/logicalframe.cpp \
     src/MSC/audiosuperframe.cpp \
     src/MSC/aacsuperframe.cpp \
     src/MSC/xheaacsuperframe.cpp \
+    src/MSC/xheaacsuperframeenc.cpp \
+    src/sourcedecoders/xhe_aac_codec.cpp \
     src/MSC/frameborderdescription.cpp \
     src/resample/speexresampler.cpp \
     src/resample/cspectrumresample.cpp \
@@ -568,8 +705,7 @@ SOURCES += \
     src/sourcedecoders/reverb.cpp \
     src/sourcedecoders/caudioreverb.cpp \
     src/tuner.cpp \
-    src/sound/soundinterfacefactory.cpp \
-    src/MDI/PacketSocketHTTP.cpp
+    src/sound/soundfactory.cpp
 
 contains(QT,core) {
     HEADERS += \
@@ -579,7 +715,9 @@ contains(QT,core) {
         src/util-QT/Util.h \
         src/main-Qt/ctrx.h \
         src/main-Qt/crx.h \
-        src/main-Qt/ctx.h
+        src/main-Qt/ctx.h \
+		src/MDI/PacketSocketHTTP.h
+    unix!macx:HEADERS += src/linux/ConsoleIO.h
 
     SOURCES += \
         src/GUI-QT/Logging.cpp \
@@ -588,7 +726,9 @@ contains(QT,core) {
         src/util-QT/Util.cpp \
         src/main-Qt/ctrx.cpp \
         src/main-Qt/crx.cpp \
-        src/main-Qt/ctx.cpp
+        src/main-Qt/ctx.cpp \
+		src/MDI/PacketSocketHTTP.cpp
+	unix!macx:SOURCES += src/linux/ConsoleIO.cpp
 }
 !sound {
     error("no usable audio interface found - install pulseaudio or portaudio dev package")
