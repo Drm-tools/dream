@@ -47,7 +47,10 @@ if(WIN32)
     find_library(DL_LIBRARY dl REQUIRED)
     target_link_libraries(dream PRIVATE setupapi winmm ws2_32 "${DL_LIBRARY}")
     if(MSVC)
-        target_compile_options(dream PRIVATE /bigobj /utf-8)
+        # Parse WinSock and the SDK before legacy headers import std::byte
+        # into the global namespace, including in generated Qt moc sources.
+        target_compile_options(dream PRIVATE /bigobj /utf-8
+            "$<$<COMPILE_LANGUAGE:CXX>:/FIwinsock2.h>")
     endif()
 else()
     target_sources(dream PRIVATE src/linux/Pacer.cpp)
