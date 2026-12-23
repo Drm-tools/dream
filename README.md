@@ -118,5 +118,14 @@ cmake --build build/mac
 build/mac/dream
 ```
 
-This builds a local executable. A distributable app bundle needs a
-separate deployment and signing step.
+For local testing, put the matching Qt 6 `macdeployqt` on your `PATH` and run
+
+```sh
+macx/package-qt6.sh build/mac
+```
+
+The script writes `Dream.app` and `Dream.zip` to a new directory under
+`build/mac` and prints their paths. If libraries are installed outside
+the default search paths, append a `-libpath=/path/to/lib` argument for
+each directory. The script signs the app ad hoc and verifies the signature.
+It skips Developer ID signing and notarization.
