@@ -301,8 +301,11 @@ CAudioSourceDecoder::InitInternal(CParameter & Parameters)
             pAudioSuperFrame = p;
         }
         else {
+            const int partA = Parameters.Stream[curAudioStreamID].iLenPartA;
+            if (partA < 0 || partA > iTotalFrameSize)
+                throw CInitErr(ET_AUDDECODER);
             AACSuperFrame *p = new AACSuperFrame();
-            p->init(service.AudioParam,  Parameters.GetWaveMode(), unsigned(Parameters.Stream[curAudioStreamID].iLenPartA), unsigned(Parameters.Stream[curAudioStreamID].iLenPartB));
+            p->init(service.AudioParam, Parameters.GetWaveMode(), unsigned(partA), unsigned(iTotalFrameSize - partA));
             pAudioSuperFrame = p;
         }
         /* Get decoder instance */

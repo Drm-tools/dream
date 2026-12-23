@@ -93,6 +93,12 @@ jobs:
           src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-txfilter
         ./test-txfilter
 
+    - name: Check Dream Opus signalling and superframe boundaries
+      run: |
+        g++ -std=c++17 -O2 -DNO_QT DreamTests/tst_opusframing.cpp \
+          src/MSC/aacsuperframe.cpp src/MSC/audiosuperframe.cpp src/SDC/audioparam.cpp -o test-opusframing
+        ./test-opusframing
+
     - name: Test MDI and live audio clock compensation
       run: |
         g++ -std=c++11 -O2 -DNO_QT -pthread DreamTests/tst_txclock.cpp \
