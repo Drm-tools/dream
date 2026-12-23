@@ -6,10 +6,10 @@ modulator. GNU Radio and an audio loopback device are unnecessary.
 
 ## Build and device support
 
-Install the development packages for SoapySDR and libsoxr before running
-qmake. On Debian these are `libsoapysdr-dev` and `libsoxr-dev`. Look for
-`with SoapySDR TX and libsoxr` in the qmake output. Use `CONFIG+=no-sdr-tx`
-to build without this output. SoapySDR receiver support remains available.
+Install the SoapySDR and libsoxr development packages (`libsoapysdr-dev`
+and `libsoxr-dev` on Debian). Set `-DENABLE_SDR_TX=ON` when configuring
+[Dream with CMake](../README.md#building-the-qt-6-application). Set
+`-DENABLE_SOAPYSDR=ON` independently for SoapySDR reception.
 
 The Windows x64 ZIP includes HackRF, LimeSDR, PlutoSDR and USRP modules.
 Extract the whole ZIP and run `bin\dream.exe` or `bin\cdream.exe`. Keep

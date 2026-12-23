@@ -33,9 +33,6 @@ contains(QT,gui) {
     UI_MESSAGE = GUI mode
     RESOURCES = src/GUI-QT/res/icons.qrc
     QT += network xml widgets
-    greaterThan(QT_MAJOR_VERSION, 5) {
-        QT += core5compat         
-    }
    INCLUDEPATH += src/GUI-QT
     VPATH += src/GUI-QT
     CONFIG += qwt
@@ -372,7 +369,12 @@ qwt {
     }
     unix!macx {
         # unix | win release
-        LIBS += -lqwt-qt5
+        greaterThan(QT_MAJOR_VERSION, 5) {
+            isEmpty(QWT_LIB): QWT_LIB = -lqwt-qt6
+            LIBS += $$QWT_LIB
+        } else {
+            LIBS += -lqwt-qt5
+        }
     }
     !crosscompile {
         exists(/usr/include/qwt/qwt.h) {

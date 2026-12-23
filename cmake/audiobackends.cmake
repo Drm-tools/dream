@@ -1,109 +1,46 @@
-include_guard(GLOBAL)
-find_package(PkgConfig REQUIRED)
+option(ENABLE_ALSA "Enable ALSA" OFF)
+option(ENABLE_PORTAUDIO "Enable PortAudio" OFF)
+option(ENABLE_PULSEAUDIO "Enable PulseAudio" OFF)
+option(ENABLE_JACK "Enable JACK" OFF)
+option(ENABLE_SOAPYSDR "Enable SoapySDR reception" OFF)
+option(ENABLE_SDR_TX "Enable SoapySDR transmission using libsoxr" OFF)
 
-function(dream_enable_alsa target)
+if(ENABLE_ALSA)
     find_package(ALSA REQUIRED)
-
-    target_compile_definitions(${target} PRIVATE USE_ALSA)
-
-    target_sources(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/linux/alsain.cpp
-        ${CMAKE_SOURCE_DIR}/src/linux/alsaout.cpp
-        ${CMAKE_SOURCE_DIR}/src/linux/alsacommon.cpp
-    )
-
-    target_include_directories(${target} PRIVATE ${ALSA_INCLUDE_DIRS})
-    target_link_libraries(${target} PRIVATE ${ALSA_LIBRARIES})
-
-    message(STATUS "Audio backend: ALSA enabled")
-endfunction()
-
-function(dream_enable_portaudio target)
-    pkg_check_modules(PORTAUDIO REQUIRED portaudio-2.0)
-
-    target_compile_definitions(${target} PRIVATE USE_PORTAUDIO)
-
-    target_sources(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/sound/drm_portaudio.cpp
-        ${CMAKE_SOURCE_DIR}/src/sound/pa_ringbuffer.c
-    )
-
-    target_include_directories(${target} PRIVATE ${PORTAUDIO_INCLUDE_DIRS})
-    target_link_libraries(${target} PRIVATE ${PORTAUDIO_LIBRARIES})
-
-    message(STATUS "Audio backend: PortAudio enabled")
-endfunction()
-
-function(dream_enable_pulseaudio target)
-    find_package(PULSEAUDIO REQUIRED)
-
-    target_compile_definitions(${target} PRIVATE USE_PULSEAUDIO)
-
-    target_sources(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/sound/drm_pulseaudio.cpp
-    )
-
-    target_include_directories(${target} PRIVATE ${PULSE_INCLUDE_DIRS})
-    target_link_libraries(${target} PRIVATE ${PULSE_LIBRARIES})
-
-    message(STATUS "Audio backend: PulseAudio enabled")
-endfunction()
-
-function(dream_enable_soapy target)
-    find_package(SoapySDR REQUIRED)
-
-    target_compile_definitions(${target} PRIVATE USE_SOAPYSDR)
-
-    target_sources(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/sound/drm_soapySDR.cpp
-    )
-
-    target_link_libraries(${target} PRIVATE SoapySDR::SoapySDR)
-
-    message(STATUS "SDR backend: SoapySDR enabled")
-endfunction()
-
-function(dream_enable_jack target)
-    pkg_check_modules(JACK REQUIRED jack)
-
-    target_compile_definitions(${target} PRIVATE USE_JACK)
-
-    target_sources(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/sound/jack.cpp
-    )
-
-    target_include_directories(${target} PRIVATE ${JACK_INCLUDE_DIRS})
-    target_link_libraries(${target} PRIVATE ${JACK_LIBRARIES})
-
-    message(WARNING "JACK backend enabled, but JACK is known to be unstable")
-endfunction()
-
-function(dream_configure_backend target)
-    if(ENABLE_ALSA)
-        dream_enable_alsa(${target})
-    endif()
-
-    if(ENABLE_PORTAUDIO)
-        dream_enable_portaudio(${target})
-    endif()
-
-    if(ENABLE_PULSEAUDIO)
-        dream_enable_pulseaudio(${target})
-    endif()
-
-    if(ENABLE_SOAPYSDR)
-        dream_enable_soapy(${target})
-    endif()    
-    
-    if(ENABLE_JACK)
-        dream_enable_jack(${target})
-    endif()
-
-    # Safety check
-if(UNIX AND NOT ENABLE_ALSA AND NOT ENABLE_PORTAUDIO AND
-   NOT ENABLE_PULSEAUDIO AND NOT ENABLE_SOAPYSDR AND
-   NOT ENABLE_JACK)
-    message(FATAL_ERROR "No audio backend enabled")
+    target_compile_definitions(dream PRIVATE USE_ALSA)
+    target_sources(dream PRIVATE src/linux/alsain.cpp src/linux/alsaout.cpp src/linux/alsacommon.cpp)
+    target_link_libraries(dream PRIVATE ALSA::ALSA)
 endif()
-endfunction()
-
+if(ENABLE_PORTAUDIO)
+    dream_library(portaudio-2.0 portaudio)
+    target_compile_definitions(dream PRIVATE USE_PORTAUDIO)
+    target_sources(dream PRIVATE src/sound/drm_portaudio.cpp src/sound/pa_ringbuffer.c)
+endif()
+if(ENABLE_PULSEAUDIO)
+    dream_library(libpulse)
+    target_compile_definitions(dream PRIVATE USE_PULSEAUDIO)
+    target_sources(dream PRIVATE src/sound/drm_pulseaudio.cpp)
+endif()
+if(ENABLE_JACK)
+    dream_library(jack)
+    target_compile_definitions(dream PRIVATE USE_JACK)
+    target_sources(dream PRIVATE src/linux/jack.cpp)
+endif()
+if(ENABLE_SOAPYSDR OR ENABLE_SDR_TX)
+    dream_library(SoapySDR)
+endif()
+if(ENABLE_SOAPYSDR)
+    target_compile_definitions(dream PRIVATE USE_SOAPYSDR)
+    target_sources(dream PRIVATE src/sound/drm_soapySDR.cpp)
+endif()
+if(ENABLE_SDR_TX)
+    find_path(SOXR_INCLUDE_DIR soxr.h REQUIRED)
+    find_library(SOXR_LIBRARY soxr REQUIRED)
+    target_include_directories(dream PRIVATE "${SOXR_INCLUDE_DIR}")
+    target_link_libraries(dream PRIVATE "${SOXR_LIBRARY}")
+    target_compile_definitions(dream PRIVATE HAVE_SDR_TX)
+    target_sources(dream PRIVATE src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp)
+    if(USE_QT)
+        target_sources(dream PRIVATE src/GUI-QT/SoapyTxDlg.cpp)
+    endif()
+endif()

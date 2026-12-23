@@ -8,23 +8,21 @@ if(NOT ENABLE_HARDENING)
     return()
 endif()
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(HARDEN_C_FLAGS
-        -O2
         -Wall
         -Wformat
         -Wformat=2
         -Wconversion
         -Wimplicit-fallthrough
-        -U_FORTIFY_SOURCE
-        -D_FORTIFY_SOURCE=3
-        -fstrict-flex-arrays=3
+        $<$<CONFIG:Release>:-U_FORTIFY_SOURCE>
+        $<$<CONFIG:Release>:-D_FORTIFY_SOURCE=3>
         -fstack-clash-protection
         -fstack-protector-strong
         -fPIE
     )
     set(HARDEN_CXX_FLAGS
-        ${HARDEN_C_FLAGS} 
+        ${HARDEN_C_FLAGS}
         -D_GLIBCXX_ASSERTIONS
     )
     set(HARDEN_LINK_FLAGS
