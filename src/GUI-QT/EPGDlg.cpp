@@ -122,12 +122,14 @@ void EPGDlg::eventShow(QShowEvent *)
     sids.clear();
     for (map < uint32_t, CServiceInformation >::const_iterator i = Parameters.ServiceInformation.begin();
             i != Parameters.ServiceInformation.end(); i++) {
+        if (i->second.label.empty())
+            continue;
         QString channel_label = QString().fromUtf8(i->second.label.begin()->c_str());
         uint32_t channel_id = i->second.id;
         sids[channel_label] = channel_id;
         channel->addItem(channel_label);
         if (channel_id == sid) {
-            n = channel->currentIndex();
+            n = channel->count() - 1;
         }
     }
     Parameters.Unlock();
