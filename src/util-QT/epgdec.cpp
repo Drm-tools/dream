@@ -447,7 +447,7 @@ decode_dateandtime(const _BYTE* p)
     if (lto_flag)
     {
     	sign = p[n] & 0x20;
-    	lto = p[n] & 0x3f;
+        lto = p[n] & 0x1f;
     	int mins = 60*hours+minutes;
 	//cerr << " lto: " << sign << " " << lto;
     	if(sign)
@@ -475,7 +475,7 @@ decode_dateandtime(const _BYTE* p)
 	int ltoh = lto/2;
 	if(ltoh<10) tzs << '0';
 	tzs << ltoh << ':';
-	int ltom = (30 * lto) % 30;
+	int ltom = (30 * lto) % 60;
 	if(ltom<10) tzs << '0';
 	tzs << ltom;
 	tz = tzs.str();
