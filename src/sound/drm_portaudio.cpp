@@ -62,9 +62,11 @@ playbackCallback(const void *inputBuffer, void *outputBuffer,
 {
     CPaCommon *This = (CPaCommon *) userData;
     (void) inputBuffer;			/* Prevent unused variable warning. */
-    long bytes = framesPerBuffer*2*sizeof(short);
-    long avail = PaUtil_GetRingBufferReadAvailable(&This->ringBuffer);
-    PaUtil_ReadRingBuffer(&This->ringBuffer, outputBuffer, (avail<bytes)?avail:bytes);
+    const long bytes = framesPerBuffer * 2 * sizeof(short);
+    const long copied = PaUtil_ReadRingBuffer(&This->ringBuffer, outputBuffer, bytes);
+    // The host can reuse this buffer while DRM sync is lost. Always fill it.
+    if (copied < bytes)
+        std::memset(static_cast<char*>(outputBuffer) + copied, 0, bytes - copied);
     if (statusFlags&paOutputUnderflow)
         This->xruns++;
     return 0;
