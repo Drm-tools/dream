@@ -21,7 +21,7 @@ private slots:
 };
 
 struct Result {
-    long frames, ok, failed;
+    long frames, ok;
     double a440, a1250, a3000;
     int sampleRate;
     vector<vector<uint8_t> > coded;
@@ -54,7 +54,7 @@ static bool run(const CAudioParam& ap, int bitrate, int nFrames, Result& res)
     if (!dec.DecOpen(ap, outRate))
         return false;
     res.sampleRate = outRate;
-    res.frames = res.ok = res.failed = 0;
+    res.frames = res.ok = 0;
     vector<double> out;
     CVector<_SAMPLE> in;
     in.Init(int(perFrame));
@@ -80,8 +80,6 @@ static bool run(const CAudioParam& ap, int bitrate, int nFrames, Result& res)
                 for (int s = 0; s < L.Size(); s++)
                     out.push_back(L[s]);
         }
-        else if (f > 6)
-            res.failed++;
     }
     if (out.size() < 20000)
         return false;
@@ -129,7 +127,7 @@ void DrmAacTest::roundTrip()
     QVERIFY(run(makeParam(CAudioParam::EAudioMode(mode), sbr, CAudioParam::EAudSamRat(rate)), bitrate, 60, r));
     QCOMPARE(r.sampleRate, outRate);
     QVERIFY(r.frames >= 55);
-    QCOMPARE(r.failed, 0L); /* the first frames after the start may fail */
+    QCOMPARE(r.ok, r.frames); /* include the first frame after decoder startup */
     /* both tones at about the level fed in (6500 and 3900), nothing at 3 kHz;
        FdkAacCodec halves the level of mono */
     const double scale = (mode == int(CAudioParam::AM_MONO)) ? 0.5 : 1.0;

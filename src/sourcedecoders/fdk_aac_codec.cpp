@@ -345,57 +345,22 @@ CAudioCodec::EDecError FdkAacCodec::Decode(const vector<uint8_t>& audio_frame, u
         return CAudioCodec::DECODER_ERROR_UNKNOWN;
     }
 
-    CStreamInfo *pinfo = aacDecoder_GetStreamInfo(hDecoder);
-    if (pinfo==nullptr) {
-        cerr << "No stream info" << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-
-    //cerr << "Decode";
-    //logAOT(*pinfo);
-    //logFlags(*pinfo);
-    //logNumbers(*pinfo);
-    //cerr << endl;
-
-    if(pinfo->aacNumChannels == 0) {
-        cerr << "zero output channels: " << err << endl;
-        //return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-    else {
-        //cerr << pinfo->aacNumChannels << " aac channels " << endl;
-    }
-
-    if(err != AAC_DEC_OK) {
-        cerr << "Fill failed: " << err << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
     if (bytesValid != 0) {
         cerr << "Unable to feed all " << bufferSize << " input bytes, bytes left " << bytesValid << endl;
         return CAudioCodec::DECODER_ERROR_UNKNOWN;
     }
 
-    if(pinfo->numChannels == 0) {
-        cerr << "zero output channels: " << err << endl;
-        //return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-
-    if(pinfo->frameSize < 0 || pinfo->numChannels < 0 || pinfo->numChannels > 2) {
-        cerr << "bad stream info" << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-    size_t output_size = static_cast<size_t>(pinfo->frameSize) * static_cast<size_t>(pinfo->numChannels);
-    if(sizeof (decode_buf) < sizeof(int16_t)*output_size) {
-        cerr << "can't fit output into decoder buffer" << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-
-    memset(decode_buf, 0, sizeof(int16_t)*output_size);
-    err = aacDecoder_DecodeFrame(hDecoder, decode_buf, int(output_size), 0);
-
-    if(err == AAC_DEC_OK) {
-        double d = 0.0;
-        for(size_t i=0; i<output_size; i++) d += double(decode_buf[i]);
-        //cerr << "energy in good frame " << (d/output_size) << endl;
+    // FDK only knows the output layout after decoding the first frame.
+    // Always offer the full PCM buffer, including on channel/SBR changes.
+    constexpr int capacity = sizeof(decode_buf) / sizeof(decode_buf[0]);
+    err = aacDecoder_DecodeFrame(hDecoder, decode_buf, capacity, 0);
+    const CStreamInfo* pinfo = aacDecoder_GetStreamInfo(hDecoder);
+    if (err == AAC_DEC_OK) {
+        if (!pinfo || pinfo->numChannels < 1 || pinfo->numChannels > 2 ||
+            pinfo->frameSize <= 0 || pinfo->frameSize > capacity / pinfo->numChannels) {
+            cerr << "bad stream info" << endl;
+            return CAudioCodec::DECODER_ERROR_UNKNOWN;
+        }
     }
     else if(err == AAC_DEC_PARSE_ERROR) {
         cerr << "error parsing bitstream." << endl;
@@ -762,4 +727,3 @@ FdkAacCodec::fileName(const CParameter& Parameters) const
 
     return ss.str();
 }
-
