@@ -30,7 +30,7 @@
 #include "EPGDlg.h"
 #include "../datadecoding/epgutil.h"
 #include <set>
-#include <QRegExp>
+#include <QRegularExpression>
 #include <QFile>
 #include <QShowEvent>
 #include <QHideEvent>
@@ -49,10 +49,15 @@ EPGDlg::EPGDlg(CRx& nrx, CSettings& Settings, QWidget* parent):
     setupUi(this);
 
     /* auto resize of the programme name column */
-    dateEdit->setDate(QDate::currentDate());
-    connect(channel, SIGNAL(activated(const QString&)), this , SLOT(on_channel_activated(const QString&)));
-    connect(dateEdit, SIGNAL(dateChanged(const QDate&)), this , SLOT(on_dateEdit_dateChanged(const QDate&)));
-    connect(&Timer, SIGNAL(timeout()), this, SLOT(OnTimer()));
+    connect(channel, &QComboBox::activated,
+            this, &EPGDlg::on_channel_activated);
+
+    connect(dateEdit, &QDateEdit::dateChanged,
+            this, &EPGDlg::on_dateEdit_dateChanged);
+
+    connect(&Timer, &QTimer::timeout,
+            this, &EPGDlg::OnTimer);
+
 
     TextEPGDisabled->hide();
 }
@@ -149,7 +154,7 @@ void EPGDlg::on_dateEdit_dateChanged(const QDate&)
     select();
 }
 
-void EPGDlg::on_channel_activated(const QString&)
+void EPGDlg::on_channel_activated(int index)
 {
     epg.progs.clear ();
     select();
@@ -243,10 +248,10 @@ void EPGDlg::select()
         }
 
         char s[40];
-        sprintf(s, "%02d:%02d", bdt.tm_hour, bdt.tm_min);
+        snprintf(s, sizeof(s), "%02d:%02d", bdt.tm_hour, bdt.tm_min);
         s_start = s;
         int min = duration / 60;
-        sprintf(s, "%02d:%02d", int(min/60), min%60);
+        snprintf(s, sizeof(s), "%02d:%02d", int(min/60), min%60);
         s_duration = s;
         QString name, description, genre;
         if (p.name=="" && p.mainGenre.size()>0)
@@ -255,7 +260,7 @@ void EPGDlg::select()
             name = p.name;
         description = p.description;
         // collapse white space in description
-        description.replace(QRegExp("[\t\r\n ]+"), " ");
+        description.replace(QRegularExpression("[\t\r\n ]+"), " ");
         if (p.mainGenre.size()==0)
             genre = "";
         else
@@ -277,8 +282,13 @@ void EPGDlg::select()
         QStringList l;
         l << s_start << name << genre << description << s_duration;
         QTreeWidgetItem* CurrItem = new QTreeWidgetItem(Data, l);
+        QDateTime qdt = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(start), QTimeZone::utc());
         QDateTime dt;
-        dt.setTime_t(start);
+        dt.setDate(qdt.date());
+        dt.setTime(qdt.time());
+        /*
+        QDateTime dt;
+        dt.setTime(start);*/
         CurrItem->setData(COL_START, Qt::UserRole, dt);
         CurrItem->setData(COL_DURATION, Qt::UserRole, duration);
         if (isActive(CurrItem))

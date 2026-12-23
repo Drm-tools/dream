@@ -84,7 +84,12 @@ bool NullCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
 	return false;
 }
 
-CAudioCodec::EDecError NullCodec::Decode(const vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVector<_REAL>& left, CVector<_REAL>& right)
+CAudioCodec::EDecError NullCodec::Decode(
+	/*[[maybe_unused]]*/ const vector<uint8_t>& /*audio_frame*/,
+	/*[[maybe_unused]]*/ uint8_t /*aac_crc_bits*/,
+	/*[[maybe_unused]]*/ CVector<_REAL>& /*left*/,
+	/*[[maybe_unused]]*/ CVector<_REAL>& /*right*/
+)
 {
     return DECODER_ERROR_UNKNOWN;
 }

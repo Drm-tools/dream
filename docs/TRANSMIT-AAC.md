@@ -6,10 +6,11 @@ through our fdk-aac fork, a git submodule in `libs/fdk-aac`.
 ## Build
 
     git submodule update --init       # or clone with --recurse-submodules
-    qmake6 CONFIG+=console CONFIG+=vendored-fdk dream.pro && make
+    cmake -S . -B build/console -DUSE_QT=OFF -DENABLE_VENDORED_FDK=ON
+    cmake --build build/console
 
-`vendored-fdk` builds `libs/fdk-aac` with cmake at qmake time (cmake required)
-and links `libfdk-aac` and `libfdk-xhe-aac` statically. The codecs appear in
+`ENABLE_VENDORED_FDK` builds `libs/fdk-aac` with CMake and links
+`libfdk-aac` and `libfdk-xhe-aac` statically. The codecs appear in
 the GUI (Transmit dialog) and the console transmitter when the library
 provides them.
 
@@ -21,11 +22,11 @@ stock fdk-aac there is simply no AAC encoder. The source archives that GitHub ma
 do not contain the submodule.
 
 Licence: the Fraunhofer fdk-aac licence is not GPL compatible, so fdk-aac is
-optional. Without `vendored-fdk` qmake uses a system fdk-aac if there is one, and
-otherwise builds Dream without it and says so. Such a Dream has no xHE-AAC and can
-not transmit AAC; it receives AAC and HE-AAC with FAAD2, if `libfaad_drm` is
+optional. Use `-DENABLE_FDK_AAC=ON` to link a system fdk-aac instead.
+With both options off, Dream has no xHE-AAC and cannot transmit AAC.
+It receives AAC and HE-AAC with FAAD2 if `libfaad_drm` is
 installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
-builds and the Debian package always use `vendored-fdk`, and the CI checks it.
+builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
 
 ## Console transmitter
 

@@ -29,9 +29,9 @@
 #include "DrmTransceiver.h"
 #include "Parameter.h"
 
-CDRMTransceiver::CDRMTransceiver(CSettings* nPsettings):
+CDRMTransceiver::CDRMTransceiver(CSettings* nPsettings, CSoundFactoryIn::Mode mode):
     Parameters(*(new CParameter())), pSettings(nPsettings),
-    soundinfactory(), soundoutfactory()
+    soundinfactory(mode), soundoutfactory()
 {
 }
 

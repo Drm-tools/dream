@@ -26,7 +26,7 @@
  * 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
  *
 \******************************************************************************/
-
+#include<QRegularExpression>
 #include <QMenuBar>
 #include <QLabel>
 #include <QAction>
@@ -55,15 +55,10 @@
 # include <qwt_global.h>
 #endif
 #ifdef USE_OPUS_LIBRARY
-# include "../sourcedecoders/opus_codec.h"
-#endif
-#ifdef USE_FAAD2_LIBRARY
-# include <neaacdec.h>
-#else
-# include "../sourcedecoders/neaacdec_dll.h"
+# include "sourcedecoders/opus_codec.h"
 #endif
 #ifdef HAVE_LIBFDK_AAC
-# include "../sourcedecoders/fdk_aac_codec.h"
+# include "sourcedecoders/fdk_aac_codec.h"
 #endif
 #ifdef USE_ALSA
 # include <alsa/version.h>
@@ -194,13 +189,6 @@ CAboutDlg::CAboutDlg(QWidget* parent):
 #ifdef HAVE_LIBFDK_AAC
 		"<li><b>fdk-aac decoder</b> (" + fdk.DecGetVersion().c_str() + ") <i>https://www.iis.fraunhofer.de/en/ff/amm/impl.html</i></li>"
 #endif
-#if USE_FAAD2_LIBRARY
-		"<li><b>FAAD2</b> (" + QString(FAAD2_VERSION) + ") <i>AAC/HE-AAC/HE-AACv2/DRM decoder "
-		"(c) Ahead Software, www.nero.com (http://faac.sf.net)</i></li>"
-#endif
-#ifdef USE_FAAC_LIBRARY
-		"<li><b>FAAC</b> <i>http://faac.sourceforge.net</i></li>"
-#endif
 #ifdef USE_OPUS_LIBRARY
 		"<li><b>" + QString(OPUS_DESCRIPTION) + "</b> (" + QString(opusGetVersion()) + ") <i>" + QString(OPUS_WEBSITE_LINK) + "</i></li>"
 #endif
@@ -235,7 +223,7 @@ CAboutDlg::CAboutDlg(QWidget* parent):
         "AMSS demodulator. <i>Oliver Haffenden</i> and <i>Julian Cable</i> (also <i>BBC</i>) rewrote "
         "the MDI interface and added RSCI support."
         " Many other GUI improvements were implemented by <i>Andrea Russo and David Flamand</i>."
-        "<br>Right now the code is mainly maintained by <i>David Flamand, Julian Cable and Rafael Diniz</i>."
+        "<br>Right now the code is mainly maintained by <i>David Flamand, Julian Cable, Rafael Diniz, and Mark J. Fine</i>."
         " Quality Assurance and user testing is provided by <i>Simone St&ouml;ppler.</i>"
         "<br><br><br>"
         "<center><b>"+tr("CREDITS")+"</b></center><br>"
@@ -252,6 +240,7 @@ CAboutDlg::CAboutDlg(QWidget* parent):
         "<p>Fine, Mark J.</p>"
         "<p>Flamand, David</p>"
         "<p>Haffenden, Oliver</p>"
+        "<p>Homolya, Peter Adam</p>"
         "<p>Kurpiers, Alexander</p>"
         "<p>Manninen, Tomi</p>"
         "<p>Moore, Josh</p>"
@@ -298,10 +287,10 @@ CAboutDlg::CAboutDlg(QWidget* parent):
     TextLabelVersion->setText(VersionString(this));
 
     /* Set author names in about dialog */
-    TextLabelAuthorNames->setText("Volker Fischer, Alexander Kurpiers, Andrea Russo, Julian Cable\nAndrew Murphy, Oliver Haffenden, David Flamand, Rafael Diniz");
+    TextLabelAuthorNames->setText("Volker Fischer, Alexander Kurpiers, Andrea Russo, Julian Cable\nAndrew Murphy, Oliver Haffenden, David Flamand, Rafael Diniz, Mark J. Fine");
 
     /* Set copyright year in about dialog */
-    TextLabelCopyright->setText("Copyright (C) 2001 - 2020");
+    TextLabelCopyright->setText("Copyright (C) 2001 - 2026");
 }
 
 /* Help Usage --------------------------------------------------------------- */
@@ -313,7 +302,7 @@ CHelpUsage::CHelpUsage(const char* usage, const char* argv0, QWidget* parent)
     TextLabelAuthorNames->setText("");
     TextLabelCopyright->setText(tr("Command line usage:"));
     QString text(tr(usage));
-    text.replace(QRegExp("\\$EXECNAME"), QString::fromUtf8(argv0));
+    text.replace(QRegularExpression("\\$EXECNAME"), QString::fromUtf8(argv0));
     TextViewCredits->setFontFamily(FONT_COURIER);
     TextViewCredits->setPlainText(text);
     show();
@@ -416,7 +405,7 @@ void CSysTray::SetToolTip(CSysTray* pSysTray, const QString& Title, const QStrin
                 ToolTip += " |  ";
             ToolTip += Message;
         }
-        ToolTip.replace(QRegExp("(\r|\n|\v|\t|\b)"), " ");
+        ToolTip.replace(QRegularExpression("(\r|\n|\v|\t|\b)"), " ");
 #else
         if (!Title.isEmpty())
         {
@@ -437,7 +426,7 @@ void CSysTray::SetToolTip(CSysTray* pSysTray, const QString& Title, const QStrin
             NewMessage.replace('>', "&gt;");
             ToolTip += NewMessage;
         }
-        ToolTip.replace(QRegExp("(\r|\n|\v)"), "<br>");
+        ToolTip.replace(QRegularExpression("(\r|\n|\v)"), "<br>");
 #endif
         pSysTray->pSystemTrayIcon->setToolTip(ToolTip);
     }

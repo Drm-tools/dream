@@ -1,0 +1,67 @@
+.qmake.stash
+obj/
+Makefile
+moc/
+ui/
+data/
+dream
+qrc_icons.cpp
+build
+build/
+dream-qt6.kdev4
+debian/.debhelper
+debian/debhelper-build-stamp
+debian/dream.substvars
+debian/dream
+debian/files
+dream.pro.user
+*.kdev4
+*.orig
+.Dream.ini.swp
+..gitignore.kate-swp
+Dream.ini
+.qt/
+CMakeFiles/
+dream_autogen/
+CMakeCache.txt
+cmake_install.cmake
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+
+#Qt Creator junk
+CMakeLists.txt.user
+
+# Pinned Qwt sources unpacked for release builds
+/libs/qwt-6.3.0/
+/qwt_6.3.0.orig.tar.bz2
+/obj-*/

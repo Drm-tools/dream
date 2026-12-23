@@ -131,7 +131,7 @@ CSoundCardSelMenu::CSoundCardSelMenu(CTRx& ntrx,
         connect(this, SIGNAL(soundInDeviceChanged(QString)), &trx, SLOT(SetInputDevice(QString)));
         connect(this, SIGNAL(soundInSampleRateChanged(int)), &trx, SLOT(onSoundInSampleRateChanged(int)));
         connect(this, SIGNAL(soundOutSampleRateChanged(int)), &trx, SLOT(onSoundOutSampleRateChanged(int)));
-        connect(this, SIGNAL(soundInDeviceChanged(QString)), &trx, SLOT(SetInputDevice(QString)));
+        //connect(this, SIGNAL(soundInDeviceChanged(QString)), &trx, SLOT(SetInputDevice(QString)));
         connect(this, SIGNAL(soundInChannelChanged(int)), &trx, SLOT(onSoundInChannelChanged(int)));
         connect(this, SIGNAL(soundOutChannelChanged(EOutChanSel)), &trx, SLOT(onSoundOutChannelChanged(EOutChanSel)));
         connect(this, SIGNAL(soundSignalUpscaleChanged(int)), &trx, SLOT(SetSoundSignalUpscale(int)));
@@ -243,12 +243,12 @@ void CSoundCardSelMenu::UpdateDeviceMenu(QMenu* menu, const vector<string>& name
     cerr << "UpdateDeviceMenu " << menu->title().toStdString() << " selected (" << selected << ")" << endl;
     for (int i = 0; i < int(names.size()); i++)
     {
-      cerr << "enum " << names[i] << " desc " <<  descriptions[i] << endl;
+        cerr << "enum " << names[i] << " desc " <<  descriptions[i] << endl;
         QString name(QString::fromStdString(names[i]));
         QString desc(QString::fromStdString(descriptions[i]));
         if(name.size()==0) {
-		name = tr("[default]");
-	}
+            name = tr("[default]");
+        }
         QString t = name;
         if(desc.size()>0) t += " [" + desc + "]";
         QAction* m = menu->addAction(t);
@@ -388,12 +388,27 @@ CFileMenu::CFileMenu(CTRx& ntrx, QMainWindow* parent,
     {
         QString openFile(tr("&Open File..."));
         QString closeFile(tr("&Close File"));
-        actionOpenFile = addAction(openFile, this, SLOT(OnOpenFile()), QKeySequence(tr("Alt+O")));
-        actionCloseFile = addAction(closeFile, this, SLOT(OnCloseFile()), QKeySequence(tr("Alt+C")));
+
+        // Create actions
+        actionOpenFile = addAction(openFile);
+        actionCloseFile = addAction(closeFile);
+
+        // Set shortcuts
+        actionOpenFile->setShortcut(QKeySequence(tr("Alt+O")));
+        actionCloseFile->setShortcut(QKeySequence(tr("Alt+C")));
+
+        // Connect signals
+        connect(actionOpenFile, &QAction::triggered, this, &CFileMenu::OnOpenFile);
+        connect(actionCloseFile, &QAction::triggered, this, &CFileMenu::OnCloseFile);
+
         addSeparator();
     }
-    addAction(tr("&Exit"), parent, SLOT(close()), QKeySequence(tr("Alt+X")));
+    QAction *exitAction = addAction(tr("&Exit"));
+    exitAction->setShortcut(QKeySequence(tr("Alt+X")));
+    connect(exitAction, &QAction::triggered, parent, &QWidget::close);
+
     parent->menuBar()->insertMenu(menuInsertBefore->menuAction(), this);
+
 }
 
 

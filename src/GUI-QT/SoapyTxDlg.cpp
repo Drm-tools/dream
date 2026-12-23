@@ -88,9 +88,10 @@ void SoapyTxButton::refresh()
         setText(tr("SDR output…"));
         setToolTip(tr("Configure direct RF output through SoapySDR"));
     } else {
-        QString label = tr("SDR TX · %1 Hz").arg(QString::fromStdString(cfg.frequency));
-        if (tx.isRunning())
-            label += tr(" · %1 underruns").arg(tx.sdrUnderruns());
+        const QString frequency = QString::fromStdString(cfg.frequency);
+        QString label = tx.isRunning()
+            ? tr("SDR TX · %1 Hz · %2 underruns").arg(frequency).arg(tx.sdrUnderruns())
+            : tr("Configure SDR output… · %1 Hz").arg(frequency);
         QString detail = QString::fromStdString(cfg.device);
         if (tx.isRunning() && cfg.levels->audioClock) {
             label += tr(" · Audio %1 ppm").arg(cfg.levels->audioPpm.load(), 0, 'f', 1);

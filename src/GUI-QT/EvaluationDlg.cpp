@@ -736,10 +736,9 @@ void systemevalDlg::OnTimer()
             /* Add UTC offset if available */
             if (Parameters.bValidUTCOffsetAndSense)
                 strFACInfo += QString(" %1%2%3%4")
-                    .arg(tr("UTC"))
-                    .arg(Parameters.iUTCSense ? "-" : "+")
-                    .arg(Parameters.iUTCOff / 2, 0, 10)
-                    .arg(Parameters.iUTCOff & 1 ? ".5" : "");
+                                  .arg(tr("UTC"), Parameters.iUTCSense ? "-" : "+")
+                                  .arg(Parameters.iUTCOff / 2, 0, 10)
+                                  .arg(Parameters.iUTCOff & 1 ? ".5" : "");
         }
 
         //FACTimeDateL->setText(tr("Received time - date:")); /* Label */
@@ -759,6 +758,8 @@ void systemevalDlg::UpdateGPS(CParameter& Parameters)
     if((gps_data.set&STATUS_SET)==0) {
         LEDGPS->SetLight(CMultColorLED::RL_RED);
     } else {
+        //Fix for: struct gps_data_t has no member named status
+        int check_gps_status;
 
         if(gps_data.fix.status==0)
             LEDGPS->SetLight(CMultColorLED::RL_YELLOW);
@@ -768,9 +769,8 @@ void systemevalDlg::UpdateGPS(CParameter& Parameters)
 
     QString qStrPosition;
     if (gps_data.set&LATLON_SET)
-//      Wrong char on Qt 5
-//      qStrPosition = QString(tr("Lat: %1\260  Long: %2\260")).arg(gps_data.fix.latitude, 0, 'f', 4).arg(gps_data.fix.longitude,0, 'f',4);
-        qStrPosition = QString(trUtf8("Lat: %1°  Long: %2°")).arg(gps_data.fix.latitude, 0, 'f', 4).arg(gps_data.fix.longitude,0, 'f',4);
+        qStrPosition = tr("Lat: %1°  Long: %2°").arg(gps_data.fix.latitude, 0, 'f', 4)
+                                                 .arg(gps_data.fix.longitude, 0, 'f', 4);
     else
         qStrPosition = tr("Lat: ?  Long: ?");
 
@@ -792,6 +792,8 @@ void systemevalDlg::UpdateGPS(CParameter& Parameters)
     QString qStrTime;
     if (gps_data.set&TIME_SET)
     {
+        qStrTime = "UTC: ?";
+        QString qStrSat;
         struct tm * p_ts;
         time_t tt = time_t(gps_data.fix.time.tv_sec);
         p_ts = gmtime(&tt);
@@ -804,6 +806,7 @@ void systemevalDlg::UpdateGPS(CParameter& Parameters)
                 .arg(p_ts->tm_min, 2, 10, fill)
                 .arg(p_ts->tm_sec,2, 10, fill);
     }
+
     else
 	qStrTime = "UTC: ?";
     QString qStrSat;

@@ -131,7 +131,7 @@ public:
                        QString s5 = QString(), QString s6 = QString(),
                        QString s7 = QString(), QString s8 = QString()) :
 	QTreeWidgetItem(parent, QStringList() << s1 << s2 << s3 << s4 << s5 << s6 << s7 << s8)
-	{}
+    {}
 
 	/* Custom "key()" function for correct sorting behaviour */
 	virtual QString key(int column, bool ascending) const;

@@ -31,6 +31,8 @@
 #include <cstring>
 using namespace std;
 
+// stdout may carry raw PCM or I/Q samples. Send diagnostics to stderr.
+
 /* This routine will be called by the PortAudio engine when audio is needed.
  * It may called at interrupt level on some machines so don't do anything
  * that could mess up the system like calling malloc() or free().
@@ -100,7 +102,7 @@ CPaCommon::~CPaCommon()
     {
         int err = Pa_Terminate();
         if (err != paNoError)
-            throw string("PortAudio error: ") + Pa_GetErrorText(err);
+            cerr << "PortAudio error: " << Pa_GetErrorText(err) << endl;
     }
 }
 
@@ -179,15 +181,15 @@ CPaCommon::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
     {
         const PaStreamInfo* info = Pa_GetStreamInfo( stream );
         if (is_capture)
-            cout << "init capture ";
+            cerr << "init capture ";
         else
-            cout << "init play ";
-        cout << iNewBufferSize;
+            cerr << "init play ";
+        cerr << iNewBufferSize;
         if (info)
-            cout << " latency " << info->outputLatency;
+            cerr << " latency " << info->outputLatency;
         else
-            cout << " can't read latency";
-        cout << endl;
+            cerr << " can't read latency";
+        cerr << endl;
     }
     else
     {
@@ -229,7 +231,7 @@ CPaCommon::ReInit()
     }
     else
     {
-        cout << "opening " << names[unsigned(idev)] << endl;
+        cerr << "opening " << names[unsigned(idev)] << endl;
         pParameters.device = devices[unsigned(idev)];
     }
 
@@ -300,13 +302,13 @@ CPaCommon::Close()
         int err = Pa_AbortStream(stream);
         if (err != paNoError)
         {
-            cout << "PortAudio error: " << Pa_GetErrorText(err) << endl;
+            cerr << "PortAudio error: " << Pa_GetErrorText(err) << endl;
         }
 
         err = Pa_CloseStream(stream);
         if (err != paNoError)
         {
-            cout << "PortAudio error: " << Pa_GetErrorText(err) << endl;
+            cerr << "PortAudio error: " << Pa_GetErrorText(err) << endl;
         }
 
         stream = nullptr;
@@ -320,26 +322,29 @@ CPaCommon::Read(CVector < short >&psData, const CSoundInInterface& input)
     if (device_changed)
         ReInit();
 
-    if (stream==nullptr)
+    if (stream == nullptr)
         return true;
 
     size_t bytes = psData.Size() * sizeof(short);
 
-    while (PaUtil_GetRingBufferReadAvailable(&ringBuffer)<int(bytes))
+    while (PaUtil_GetRingBufferReadAvailable(&ringBuffer) < int(bytes))
     {
-        //cout << "Read: want " << bytes << " avail " << PaUtil_GetRingBufferReadAvailable(&ringBuffer) << endl;
+        //cerr << "Read: want " << bytes << " avail " << PaUtil_GetRingBufferReadAvailable(&ringBuffer) << endl;
         if (input.Interrupted()) return true;
         Pa_Sleep(10);
     }
 
     PaUtil_ReadRingBuffer(&ringBuffer, &psData[0], bytes);
-    if (xruns==0)
+
+    if (xruns == 0)
         return false;
     else
-        cout << "overrun" << endl;
+        std::cerr << "overrun" << std::endl;
+
     xruns = 0;
     return true;
 }
+
 
 bool
 CPaCommon::Write(CVector < short >&psData)
@@ -352,7 +357,7 @@ CPaCommon::Write(CVector < short >&psData)
 
     size_t bytes = psData.Size() * sizeof(short);
 
-    //cout << "Write: got " << bytes << " can put " << PaUtil_GetRingBufferWriteAvailable(&ringBuffer) << endl;
+    //cerr << "Write: got " << bytes << " can put " << PaUtil_GetRingBufferWriteAvailable(&ringBuffer) << endl;
     if (PaUtil_GetRingBufferWriteAvailable(&ringBuffer) < int(bytes))
         return false;			/* TODO use newer data in preference to draining old */
 
@@ -367,7 +372,7 @@ CPaCommon::Write(CVector < short >&psData)
     if (xruns==0)
         return false;
     else
-        cout << "underrun" << endl;
+        cerr << "underrun" << endl;
     xruns = 0;
     return true;
 }
@@ -397,7 +402,6 @@ void
 CPaIn::Close()
 {
     hw.Close();
-    cout << "capture close" << endl;
 }
 
 CPaOut::CPaOut():hw(false)
@@ -425,5 +429,4 @@ void
 CPaOut::Close()
 {
     hw.Close();
-    cout << "play close" << endl;
 }

@@ -41,11 +41,10 @@ jobs:
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
       with:
-        # the last Qt 5 with free Windows builds. The Qwt below is made with 5.12.4, which works
-        # because Qt 5 stays binary compatible
-        version: '5.15.2'
-        arch: 'win64_msvc2019_64'
-        modules: 'qtwebengine'
+        version: '6.8.3'
+        aqtversion: '==3.3.0'
+        arch: 'win64_msvc2022_64'
+        modules: 'qtpositioning qtwebchannel qtwebengine'
 
     - name: Checkout code
       uses: actions/checkout@v4
@@ -78,52 +77,45 @@ jobs:
         fileName: 'hamlib-w64-4.6.5.zip'
         extract: true
 
-    - name: Download qwt src
-      uses: robinraju/release-downloader@v1
-      with:
-        repository: 'buaabyl/qwt_windows'
-        latest: true
-        zipBall: true
-        extract: true
+    - name: Fetch pinned Qwt sources for Qt 6
+      run: cmake -P cmake/FetchQwt.cmake
 
-    - name: Download qwt bin
-      uses: robinraju/release-downloader@v1
-      with:
-        repository: 'buaabyl/qwt_windows'
-        tag: 'qtcreator-4.9-plugins'
-        fileName: 'qt-5.12.4-msvc2017_amd64.zip'
-        extract: true
-
-    - name: Move library files where dream.pro expects
+    - name: Prepare the Hamlib import library
       run: |
-        robocopy /s $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/include include
-        robocopy /s $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/lib lib
-        if (!(Test-Path lib/zlib.lib)) { foreach ($n in 'z.lib','libz.lib','zlib1.lib') { if (Test-Path lib/$n) { copy lib/$n lib/zlib.lib; break } } }
-        robocopy /s hamlib-w64-4.6.5/include include
-        lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:lib/hamlib.lib
-        mkdir include/qwt
-        copy buaabyl-qwt_windows-d0644a6/src/*.h include/qwt
-        copy qt-5.12.4-msvc2017_amd64/* lib
+        New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
+        lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:hamlib-w64-4.6.5/lib/hamlib.lib
 
-    - name: Build
+    - name: Build Qt 6 GUI and standalone console
+      shell: pwsh
       run: |
-        qmake "CONFIG+=console" "CONFIG+=vendored-fdk"
-        nmake
-        copy release/dream.exe cdream.exe
-        nmake clean
-        qmake "CONFIG+=vendored-fdk"
-        nmake
-        windeployqt -opengl -printsupport release
-        copy cdream.exe release
+        $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
+        $hamlib = "$PWD/hamlib-w64-4.6.5"
+        $options = @(
+          '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+          "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
+          '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
+          '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
+          '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
+        )
+        cmake -S . -B gui @options "-DQWT_SOURCE_DIR=$PWD/libs/qwt-6.3.0"
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cmake --build gui --parallel 4
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cmake -S . -B cli @options -DUSE_QT=OFF
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cmake --build cli --parallel 4
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        mkdir release
+        copy gui/dream.exe release/dream.exe
+        copy cli/dream.exe release/cdream.exe
+        windeployqt --release --dir release release/dream.exe
 
     - name: Copy DLLs to release folder
       run: |
-        copy lib/*.dll release
         copy $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll release
         copy hamlib-w64-4.6.5/bin/*.dll release
         copy COPYING release/COPYING.txt
         copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
-        Remove-Item release/*.cpp, release/*.obj, release/*.h -ErrorAction SilentlyContinue
 
     - name: Check that both programs have fdk-aac and SDR TX
       shell: pwsh
@@ -141,7 +133,7 @@ jobs:
       run: |
         $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'release/dream.exe')))
         if (!$text.Contains('dream-bws')) { throw 'dream.exe is built without the website viewer' }
-        foreach ($f in 'Qt5WebEngineCore.dll', 'QtWebEngineProcess.exe', 'resources/icudtl.dat', 'resources/qtwebengine_resources.pak') {
+        foreach ($f in 'Qt6WebEngineCore.dll', 'QtWebEngineProcess.exe', 'resources/icudtl.dat', 'resources/qtwebengine_resources.pak') {
           if (!(Test-Path "release/$f")) { throw "release/$f is missing" }
         }
 

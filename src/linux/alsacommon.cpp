@@ -215,14 +215,13 @@ void enumerate(vector<string>& names, vector<string>& descriptions, string& defa
         char *desc = snd_device_name_get_hint(*n, "DESC");
 
         const char *d = (direction==SND_PCM_STREAM_PLAYBACK)?"Output":"Input";
-	if(ioid==NULL) {
-            descriptions.push_back(desc);
-            names.push_back(name);
-	}
-	else if (0 == strcmp(d, ioid)) {
-            descriptions.push_back(desc);
-            names.push_back(name);
-	}
+        if (name && (!ioid || strcmp(d, ioid) == 0)) {
+            descriptions.emplace_back(desc ? desc : name);
+            names.emplace_back(name);
+        }
+        free(ioid);
+        free(name);
+        free(desc);
         n++;
     }
 
@@ -232,7 +231,14 @@ void enumerate(vector<string>& names, vector<string>& descriptions, string& defa
         return;
     }
 
-    // set default as device with shortest description
+    // Prefer the configured ALSA route over aliases such as "aloop".
+    for (const auto& name : names) {
+        if (name == "default") {
+            defaultDevice = name;
+            return;
+        }
+    }
+    // Fall back to the device with the shortest description.
     defaultDevice = names[0];
     string d = descriptions[0];
     for(size_t i=1; i<descriptions.size(); i++) {

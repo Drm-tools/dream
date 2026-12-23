@@ -6,7 +6,6 @@ TEMPLATE = app
 LIBS += -lfftw3 -lz -lspeexdsp
 LIBS += -L/usr/local/lib
 unix:SOURCES += ../src/linux/Pacer.cpp
-win32:SOURCES += ../src/windows/Pacer.cpp
 SOURCES +=  tst_receiverinputchangetest.cpp
 SOURCES += \
     ../src/AMDemodulation.cpp \

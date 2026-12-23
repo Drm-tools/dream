@@ -60,7 +60,7 @@ public:
 class CDRMTransceiver: public CDRMTransceiverInterface
 {
 public:
-    CDRMTransceiver(CSettings *pSettings = nullptr);
+    CDRMTransceiver(CSettings *pSettings, CSoundFactoryIn::Mode mode);
     virtual ~CDRMTransceiver();
     std::string GetInputDevice() {
         return soundinfactory.GetItemName();

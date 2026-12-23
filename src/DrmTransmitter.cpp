@@ -32,7 +32,7 @@
 #include <cstdlib>
 
 CDRMTransmitter::CDRMTransmitter(CSettings *nPsettings)
-    : CDRMTransceiver(nPsettings), ReadData(), TransmitData(),
+    : CDRMTransceiver(nPsettings, CSoundFactoryIn::Mode::Transmitter), ReadData(), TransmitData(),
       rDefCarOffset(VIRTUAL_INTERMED_FREQ),
       // UEP only works with Dream receiver, FIXME! -> disabled for now
       bUseUEP(false) {
@@ -346,6 +346,8 @@ std::string CDRMTransmitter::MDIChannel() {
 }
 
 void CDRMTransmitter::Init() {
+  if (!IsMDIInput() && soundinfactory.InvalidAudioInput())
+    throw CGenErr("An SDR receiver cannot supply transmitter audio. Select an audio input and configure the radio under SDR output.");
 
   /* Fetch new sample rate if any */
   Parameters.FetchNewSampleRate();

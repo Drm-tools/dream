@@ -43,7 +43,7 @@
 //#define FRAGSIZE 1024
 
 /* Classes ********************************************************************/
-class CSoundInAlsa : public CSoundInInterface, public CSelectionInterface
+class CSoundInAlsa : public CSoundInInterface
 {
 public:
     CSoundInAlsa();
@@ -51,7 +51,7 @@ public:
 
     virtual void Enumerate(std::vector<std::string>&, std::vector<std::string>&, std::string&);
     virtual void SetItem(std::string sNewDevice);
-    virtual std::string GetItemName();
+    std::string GetItemName() override;
 
     bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking = true);
     bool Read(CVector<short>& psData, CParameter& Parameters);

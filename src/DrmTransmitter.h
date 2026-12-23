@@ -43,6 +43,7 @@
 #include "DrmTransceiver.h"
 #include "MDI/MDISource.h"
 #include "Parameter.h"
+#include <atomic>
 
 /* Classes ********************************************************************/
 class CDRMTransmitter : public CDRMTransceiver

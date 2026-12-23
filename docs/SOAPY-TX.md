@@ -6,10 +6,10 @@ modulator. GNU Radio and an audio loopback device are unnecessary.
 
 ## Build and device support
 
-Install the development packages for SoapySDR and libsoxr before running
-qmake. On Debian these are `libsoapysdr-dev` and `libsoxr-dev`. Look for
-`with SoapySDR TX and libsoxr` in the qmake output. Use `CONFIG+=no-sdr-tx`
-to build without this output. SoapySDR receiver support remains available.
+Install the SoapySDR and libsoxr development packages (`libsoapysdr-dev`
+and `libsoxr-dev` on Debian). Set `-DENABLE_SDR_TX=ON` when configuring
+[Dream with CMake](../README.md#building-the-qt-6-application). Set
+`-DENABLE_SOAPYSDR=ON` independently for SoapySDR reception.
 
 The Windows x64 ZIP includes HackRF, LimeSDR, PlutoSDR and USRP modules.
 Extract the whole ZIP and run `bin\dream.exe` or `bin\cdream.exe`. Keep
@@ -39,7 +39,10 @@ are appropriate for your setup.
 
 1. Open the transmitter with `dream -t`, or the MDI window with
    `dream --mdiin ADDRESS`.
-2. Click **SDR output…** and select **Use SDR output instead of the sound card**.
+2. In the transmitter, open **Settings → SDR output…** or click **SDR output…**
+   on the **Output** tab. **Audio Input** selects the sound source for the
+   programme. In the MDI window, use the **SDR output…** button.
+   Select **Use SDR output instead of the sound card**.
    Click **Find devices** or enter the SoapySDR device arguments. Use a serial
    number when several devices share a driver.
 3. Enter the DRM reference frequency in Hz and a sample rate the radio supports.

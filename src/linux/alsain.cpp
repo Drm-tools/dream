@@ -192,7 +192,7 @@ void CSoundInAlsa::SetItem(string sNewDevice)
 }
 
 
-string CSoundInAlsa::GetItem()
+string CSoundInAlsa::GetItemName()
 {
     return sCurrentDevice;
 }
@@ -212,17 +212,7 @@ void CSoundInAlsa::Init_HW() {
     vector<string> descriptions;
     string def;
     Enumerate(names, descriptions, def);
-    /* Default ? */
-    if (sCurrentDevice == "")
-    {
-        sCurrentDevice = def;
-    }
-    /* might be invalid due to command line parameter or USB device unplugged */
-    bool found = false;
-    for(size_t i=0; i<names.size(); i++) {
-        if(names[i] == sCurrentDevice) found = true;
-    }
-    if(!found) sCurrentDevice = names[names.size()-1];
+    sCurrentDevice = checkName(names, sCurrentDevice.empty() ? def : sCurrentDevice);
     err = snd_pcm_open( &handle, sCurrentDevice.c_str(), SND_PCM_STREAM_CAPTURE, 0 );
     if ( err != 0)
     {

@@ -4,12 +4,11 @@ TARGET = dream
 OBJECTS_DIR = obj
 DEFINES += EXECUTABLE_NAME=$$TARGET
 LIBS += -L$$PWD/lib
+DEFINES += QT_DISABLE_DEPRECATED_UP_TO=0x060700
 INCLUDEPATH += $$PWD/include
-contains(QT_VERSION, ^4\\..*) {
-    VERSION_MESSAGE = Qt 4
-}
-contains(QT_VERSION, ^5\\..*) {
-    VERSION_MESSAGE = Qt 5
+INCLUDEPATH += $$PWD/src
+contains(QT_VERSION, ^6\\..*) {
+    VERSION_MESSAGE = Qt 6
 }
 CONFIG(debug, debug|release) {
     DEBUG_MESSAGE = debug
@@ -34,13 +33,8 @@ contains(QT,gui) {
     UI_MESSAGE = GUI mode
     RESOURCES = src/GUI-QT/res/icons.qrc
     QT += network xml widgets
-    INCLUDEPATH += src/GUI-QT
+   INCLUDEPATH += src/GUI-QT
     VPATH += src/GUI-QT
-    win32 {
-        RC_FILE = windows/dream.rc
-        RC_INCLUDEPATH = $$PWD/src/GUI-QT/res
-    }
-    macx:RC_FILE = src/GUI-QT/res/macicons.icns
     CONFIG += qwt
     UI_DIR = ui
     MOC_DIR = moc
@@ -163,13 +157,7 @@ macx {
 linux-* {
   LIBS += -ldl -lrt
 }
-android {
-    CONFIG += sound fdk-aac
-    SOURCES += src/android/platform_util.cpp src/android/soundin.cpp src/android/soundout.cpp
-    HEADERS += src/android/platform_util.h src/android/soundin.h src/android/soundout.h
-    QT -= webkitwidgets
-    QT += svg multimedia
-}
+
 unix {
     target.path = /usr/bin
     documentation.path = /usr/share/man/man1
@@ -227,6 +215,9 @@ unix:!cross_compile {
         CONFIG += hamlib
       }
       packagesExist(libgps) {
+        CONFIG += gps
+      }
+      packagesExist(gpsd) {
         CONFIG += gps
       }
       packagesExist(opus) {
@@ -311,6 +302,7 @@ fdk-xhe-aac {
      DEFINES += HAVE_LIBFDK_XHE_AAC
      message("with fdk-xhe-aac (xHE-AAC encoder)")
 }
+
 fdk-aac {
      DEFINES += HAVE_LIBFDK_AAC HAVE_USAC
      LIBS += -lfdk-aac
@@ -325,14 +317,6 @@ fdk-aac {
 opus {
     DEFINES += HAVE_LIBOPUS USE_OPUS_LIBRARY
     unix:LIBS += -lopus
-    win32 {
-        CONFIG(debug, debug|release) {
-            LIBS += -lopusd
-        }
-        CONFIG(release, debug|release) {
-            LIBS += -lopus
-        }
-    }
      message("with opus")
 }
 sndfile {
@@ -385,7 +369,12 @@ qwt {
     }
     unix!macx {
         # unix | win release
-        LIBS += -lqwt-qt5
+        greaterThan(QT_MAJOR_VERSION, 5) {
+            isEmpty(QWT_LIB): QWT_LIB = -lqwt-qt6
+            LIBS += $$QWT_LIB
+        } else {
+            LIBS += -lqwt-qt5
+        }
     }
     !crosscompile {
         exists(/usr/include/qwt/qwt.h) {
@@ -418,13 +407,7 @@ pulseaudio {
     HEADERS += src/sound/drm_pulseaudio.h
     SOURCES += src/sound/drm_pulseaudio.cpp
     unix {
-        macx {
-            INCLUDEPATH += /usr/local/Cellar/pulseaudio/12.2/include
-            LIBS += -L/usr/local/Cellar/pulseaudio/12.2/lib -lpulse
-        }
-        else {
-            PKGCONFIG += libpulse
-        }
+        PKGCONFIG += libpulse
     }
     else {
         LIBS += -lpulse
@@ -754,90 +737,6 @@ contains(QT,core) {
 }
 
 OTHER_FILES += \
-    android/AndroidManifest.xml \
-    android/res/layout/splash.xml \
-    android/res/values/libs.xml \
-    android/res/values/strings.xml \
-    android/res/values-de/strings.xml \
-    android/res/values-el/strings.xml \
-    android/res/values-es/strings.xml \
-    android/res/values-et/strings.xml \
-    android/res/values-fa/strings.xml \
-    android/res/values-fr/strings.xml \
-    android/res/values-id/strings.xml \
-    android/res/values-it/strings.xml \
-    android/res/values-ja/strings.xml \
-    android/res/values-ms/strings.xml \
-    android/res/values-nb/strings.xml \
-    android/res/values-nl/strings.xml \
-    android/res/values-pl/strings.xml \
-    android/res/values-pt-rBR/strings.xml \
-    android/res/values-ro/strings.xml \
-    android/res/values-rs/strings.xml \
-    android/res/values-ru/strings.xml \
-    android/res/values-zh-rCN/strings.xml \
-    android/res/values-zh-rTW/strings.xml \
-    android/src/org/kde/necessitas/ministro/IMinistro.aidl \
-    android/src/org/kde/necessitas/ministro/IMinistroCallback.aidl \
-    android/src/org/qtproject/qt5/android/bindings/QtActivity.java \
-    android/src/org/qtproject/qt5/android/bindings/QtApplication.java \
-    android/version.xml \
-    android/AndroidManifest.xml \
-    android/res/layout/splash.xml \
-    android/res/values/libs.xml \
-    android/res/values/strings.xml \
-    android/res/values-de/strings.xml \
-    android/res/values-el/strings.xml \
-    android/res/values-es/strings.xml \
-    android/res/values-et/strings.xml \
-    android/res/values-fa/strings.xml \
-    android/res/values-fr/strings.xml \
-    android/res/values-id/strings.xml \
-    android/res/values-it/strings.xml \
-    android/res/values-ja/strings.xml \
-    android/res/values-ms/strings.xml \
-    android/res/values-nb/strings.xml \
-    android/res/values-nl/strings.xml \
-    android/res/values-pl/strings.xml \
-    android/res/values-pt-rBR/strings.xml \
-    android/res/values-ro/strings.xml \
-    android/res/values-rs/strings.xml \
-    android/res/values-ru/strings.xml \
-    android/res/values-zh-rCN/strings.xml \
-    android/res/values-zh-rTW/strings.xml \
-    android/src/org/kde/necessitas/ministro/IMinistro.aidl \
-    android/src/org/kde/necessitas/ministro/IMinistroCallback.aidl \
-    android/src/org/qtproject/qt5/android/bindings/QtActivity.java \
-    android/src/org/qtproject/qt5/android/bindings/QtApplication.java \
-    android/version.xml \
-    android/src/org/kde/necessitas/ministro/IMinistro.aidl \
-    android/src/org/kde/necessitas/ministro/IMinistroCallback.aidl \
-    android/src/org/qtproject/qt5/android/bindings/QtActivity.java \
-    android/src/org/qtproject/qt5/android/bindings/QtApplication.java \
-    android/version.xml \
-    android/res/values-es/strings.xml \
-    android/res/values-id/strings.xml \
-    android/res/values-ja/strings.xml \
-    android/res/values-nl/strings.xml \
-    android/res/values-rs/strings.xml \
-    android/res/values-de/strings.xml \
-    android/res/values-pt-rBR/strings.xml \
-    android/res/values-et/strings.xml \
-    android/res/layout/splash.xml \
-    android/res/values-it/strings.xml \
-    android/res/values-nb/strings.xml \
-    android/res/values-ro/strings.xml \
-    android/res/values-zh-rCN/strings.xml \
-    android/res/values-zh-rTW/strings.xml \
-    android/res/values-ru/strings.xml \
-    android/res/values-fa/strings.xml \
-    android/res/values-fr/strings.xml \
-    android/res/values-ms/strings.xml \
-    android/res/values-el/strings.xml \
-    android/res/values/libs.xml \
-    android/res/values/strings.xml \
-    android/res/values-pl/strings.xml \
-    android/AndroidManifest.xml \
-    windows/dream.iss
+
 
 message('Qt modules $$QT')

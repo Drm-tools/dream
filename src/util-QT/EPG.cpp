@@ -1461,7 +1461,7 @@ EPG::loadChannels (const QString & fileName)
 
 time_t EPG::parseTime(const QString & time)
 {
-    if (time=="")
+    if (time.isEmpty())
         return 0; // invalid
 
     QDateTime dateTime = QDateTime::fromString(time, "yyyy-MM-ddThh:mm:ss.zzzZ");

@@ -38,7 +38,6 @@
 #include <QPalette>
 #include <QColorDialog>
 #include <QActionGroup>
-#include <QSignalMapper>
 #include <QDialog>
 #include <QMenu>
 #include <QShowEvent>

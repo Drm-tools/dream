@@ -26,6 +26,7 @@
 \******************************************************************************/
 
 #include "MultSettingsDlg.h"
+#include <QDir>
 #include <QFileDialog>
 #include <QShowEvent>
 #include <QHideEvent>
@@ -124,7 +125,7 @@ void MultSettingsDlg::OnbuttonChooseDir()
 	if (!strFilename.isEmpty())
 	{
 #ifdef _WIN32
-		strFilename.replace(QRegExp("/"), "\\");
+		strFilename = QDir::toNativeSeparators(strFilename);
 #endif
 		Parameters.SetDataDirectory(string(strFilename.toUtf8().constData()));
 		SetDataDirectoryControls();
@@ -148,7 +149,7 @@ void MultSettingsDlg::SetDataDirectoryControls()
 	QString strFilename(QString::fromUtf8(Parameters.GetDataDirectory().c_str()));
 #undef PATH_SEP
 #ifdef _WIN32
-	strFilename.replace(QRegExp("/"), "\\");
+	strFilename = QDir::toNativeSeparators(strFilename);
 # define PATH_SEP '\\'
 #else
 # define PATH_SEP '/'

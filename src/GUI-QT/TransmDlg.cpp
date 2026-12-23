@@ -423,8 +423,28 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     sdrButton = new SoapyTxButton(tx, this);
     statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
     statusBar()->addPermanentWidget(sdrButton);
-    auto updateOutput = [this] {
-        const bool audio = tx.sdrConfig().device.empty();
+
+    // Route all entry points through the same dialog and TX interlock.
+    auto sdrAction = menu_Settings->addAction(tr("SDR output…"));
+    connect(sdrAction, &QAction::triggered, sdrButton, &QPushButton::click);
+    connect(menu_Settings, &QMenu::aboutToShow, this, [this, sdrAction] {
+        sdrAction->setEnabled(!tx.isRunning());
+    });
+    auto outputRow = new QHBoxLayout;
+    auto outputLabel = new QLabel(tabOutput);
+    outputLabel->setTextFormat(Qt::PlainText);
+    outputLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto configure = new QPushButton(tr("SDR output…"), tabOutput);
+    connect(configure, &QPushButton::clicked, sdrButton, &QPushButton::click);
+    outputRow->addWidget(outputLabel, 1);
+    outputRow->addWidget(configure);
+    verticalLayout_3->insertLayout(0, outputRow);
+
+    auto updateOutput = [this, outputLabel] {
+        const auto device = QString::fromStdString(tx.sdrConfig().device);
+        const bool audio = device.isEmpty();
+        outputLabel->setText(audio ? tr("Output: Sound card") : tr("Output: %1").arg(device));
+        outputLabel->setToolTip(device);
         GroupBoxOutput->setEnabled(audio);
         GroupBoxOutputOption->setEnabled(audio);
     };
@@ -432,79 +452,101 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     updateOutput();
 #endif
 
-	connect(actionAbout_Dream, SIGNAL(triggered()), &AboutDlg, SLOT(show()));
-    connect(actionWhats_This, SIGNAL(triggered()), reinterpret_cast<QObject*>(this), SLOT(OnWhatsThis()));
+	connect(actionAbout_Dream, &QAction::triggered, &AboutDlg, &QDialog::show);
+	connect(actionWhats_This, &QAction::triggered, this, &TransmDialog::OnWhatsThis);
 
 	/* Connections ---------------------------------------------------------- */
 	/* Push buttons */
-	connect(ButtonStartStop, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonStartStop()));
-	connect(ButtonCodec, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonCodec()));
-	connect(CheckBoxXHEStereo, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnCheckBoxXHEStereo(bool)));
-	connect(PushButtonAddText, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnPushButtonAddText()));
-	connect(PushButtonClearAllText, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonClearAllText()));
-	connect(PushButtonAddFile, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnPushButtonAddFileName()));
-	connect(PushButtonClearAllFileNames, SIGNAL(clicked()),
-        reinterpret_cast<QObject*>(this), SLOT(OnButtonClearAllFileNames()));
+	connect(ButtonStartStop, &QPushButton::clicked,
+			this, &TransmDialog::OnButtonStartStop);
+
+	connect(ButtonCodec, &QPushButton::clicked,
+			this, &TransmDialog::OnButtonCodec);
+
+	connect(PushButtonAddText, &QPushButton::clicked,
+			this, &TransmDialog::OnPushButtonAddText);
+
+	connect(PushButtonClearAllText, &QPushButton::clicked,
+			this, &TransmDialog::OnButtonClearAllText);
+
+	connect(PushButtonAddFile, &QPushButton::clicked,
+			this, &TransmDialog::OnPushButtonAddFileName);
+
+	connect(PushButtonClearAllFileNames, &QPushButton::clicked,
+			this, &TransmDialog::OnButtonClearAllFileNames);
 
 	/* Check boxes */
-	connect(CheckBoxHighQualityIQ, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnToggleCheckBoxHighQualityIQ(bool)));
-	connect(CheckBoxAmplifiedOutput, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnToggleCheckBoxAmplifiedOutput(bool)));
-	connect(CheckBoxEnableTextMessage, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnToggleCheckBoxEnableTextMessage(bool)));
-	connect(CheckBoxEnableAudio, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnToggleCheckBoxEnableAudio(bool)));
-	connect(CheckBoxEnableData, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnToggleCheckBoxEnableData(bool)));
-	connect(CheckBoxRemovePath, SIGNAL(toggled(bool)),
-        reinterpret_cast<QObject*>(this), SLOT(OnToggleCheckBoxRemovePath(bool)));
+	connect(CheckBoxXHEStereo, &QCheckBox::toggled,
+			this, &TransmDialog::OnCheckBoxXHEStereo);
+
+	connect(CheckBoxHighQualityIQ, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxHighQualityIQ);
+
+	connect(CheckBoxAmplifiedOutput, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxAmplifiedOutput);
+
+	connect(CheckBoxEnableTextMessage, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxEnableTextMessage);
+
+	connect(CheckBoxEnableAudio, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxEnableAudio);
+
+	connect(CheckBoxEnableData, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxEnableData);
+
+	connect(CheckBoxRemovePath, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxRemovePath);
+
 
 	/* Combo boxes */
-	connect(ComboBoxMSCInterleaver, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxMSCInterleaverActivated(int)));
-	connect(ComboBoxMSCConstellation, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxMSCConstellationActivated(int)));
-	connect(ComboBoxSDCConstellation, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxSDCConstellationActivated(int)));
-	connect(ComboBoxLanguage, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxLanguageActivated(int)));
-	connect(ComboBoxProgramType, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxProgramTypeActivated(int)));
-	connect(ComboBoxTextMessage, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxTextMessageActivated(int)));
-	connect(ComboBoxMSCProtLev, SIGNAL(activated(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnComboBoxMSCProtLevActivated(int)));
+	connect(ComboBoxMSCInterleaver, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxMSCInterleaverActivated);
+
+	connect(ComboBoxMSCConstellation, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxMSCConstellationActivated);
+
+	connect(ComboBoxSDCConstellation, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxSDCConstellationActivated);
+
+	connect(ComboBoxLanguage, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxLanguageActivated);
+
+	connect(ComboBoxProgramType, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxProgramTypeActivated);
+
+	connect(ComboBoxTextMessage, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxTextMessageActivated);
+
+	connect(ComboBoxMSCProtLev, &QComboBox::activated,
+			this, &TransmDialog::OnComboBoxMSCProtLevActivated);
+
 
 	/* Button groups */
-	connect(ButtonGroupRobustnessMode, SIGNAL(buttonClicked(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnRadioRobustnessMode(int)));
-	connect(ButtonGroupBandwidth, SIGNAL(buttonClicked(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnRadioBandwidth(int)));
-	connect(ButtonGroupOutput, SIGNAL(buttonClicked(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnRadioOutput(int)));
-	connect(ButtonGroupCodec, SIGNAL(buttonClicked(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnRadioCodec(int)));
-	connect(ButtonGroupCurrentTime, SIGNAL(buttonClicked(int)),
-        reinterpret_cast<QObject*>(this), SLOT(OnRadioCurrentTime(int)));
+	connect(ButtonGroupRobustnessMode, &QButtonGroup::idClicked,
+			this, &TransmDialog::OnRadioRobustnessMode);
+	connect(ButtonGroupBandwidth, &QButtonGroup::idClicked,
+			this, &TransmDialog::OnRadioBandwidth);
+	connect(ButtonGroupOutput, &QButtonGroup::idClicked,
+			this, &TransmDialog::OnRadioOutput);
+	connect(ButtonGroupCodec, &QButtonGroup::idClicked,
+			this, &TransmDialog::OnRadioCodec);
+	connect(ButtonGroupCurrentTime, &QButtonGroup::idClicked,
+			this, &TransmDialog::OnRadioCurrentTime);
 
 	/* Line edits */
-	connect(LineEditServiceLabel, SIGNAL(textChanged(const QString&)),
-        reinterpret_cast<QObject*>(this), SLOT(OnTextChangedServiceLabel(const QString&)));
-	connect(LineEditServiceID, SIGNAL(textChanged(const QString&)),
-        reinterpret_cast<QObject*>(this), SLOT(OnTextChangedServiceID(const QString&)));
-	connect(LineEditSndCrdIF, SIGNAL(textChanged(const QString&)),
-        reinterpret_cast<QObject*>(this), SLOT(OnTextChangedSndCrdIF(const QString&)));
+    connect(LineEditServiceLabel, &QLineEdit::textChanged,
+            this, &TransmDialog::OnTextChangedServiceLabel);
+
+    connect(LineEditServiceID, &QLineEdit::textChanged,
+            this, &TransmDialog::OnTextChangedServiceID);
+
+    connect(LineEditSndCrdIF, &QLineEdit::textChanged,
+            this, &TransmDialog::OnTextChangedSndCrdIF);
+
 
 	/* Timers */
-    connect(&Timer, SIGNAL(timeout()), reinterpret_cast<QObject*>(this), SLOT(OnTimer()));
-    connect(&TimerStop, SIGNAL(timeout()), reinterpret_cast<QObject*>(this), SLOT(OnTimerStop()));
+    connect(&Timer, &QTimer::timeout, this, &TransmDialog::OnTimer);
+    connect(&TimerStop, &QTimer::timeout, this, &TransmDialog::OnTimerStop);
 
     /* System tray setup */
     pSysTray = CSysTray::Create(reinterpret_cast<QWidget*>(this),
@@ -530,7 +572,7 @@ TransmDialog::~TransmDialog()
         delete pOpusCodecDlg;
 }
 
-void TransmDialog::eventClose(QCloseEvent* ce)
+void TransmDialog::closeEvent(QCloseEvent* ce)
 {
 	bCloseRequested = true;
 	if (bIsStarted)

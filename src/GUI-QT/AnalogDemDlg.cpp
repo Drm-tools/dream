@@ -37,7 +37,6 @@
 #include <QToolTip>
 #include <QButtonGroup>
 #include <QPushButton>
-#include <QCheckBox>
 #include <QFileDialog>
 #include <QSlider>
 #include <QLayout>
@@ -141,45 +140,55 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	UpdateControls();
 
 
-	/* Connect controls ----------------------------------------------------- */
-	connect(ButtonDRM, SIGNAL(clicked()),
-		this, SLOT(OnSwitchToDRM()));
-	connect(ButtonAMSS, SIGNAL(clicked()),
-		&AMSSDlg, SLOT(show()));
-	connect(ButtonWaterfall, SIGNAL(clicked()),
-		this, SLOT(OnButtonWaterfall()));
-	connect(MainPlot, SIGNAL(xAxisValSet(double)),
-		this, SLOT(OnChartxAxisValSet(double)));
+    /* Connect controls ----------------------------------------------------- */
+    connect(ButtonDRM, &QPushButton::clicked,
+            this, &AnalogDemDlg::OnSwitchToDRM);
 
-	/* Button groups */
-	connect(ButtonGroupDemodulation, SIGNAL(buttonClicked(int)),
-		this, SLOT(OnRadioDemodulation(int)));
-	connect(ButtonGroupAGC, SIGNAL(buttonClicked(int)),
-		this, SLOT(OnRadioAGC(int)));
-	connect(ButtonGroupNoiseReduction, SIGNAL(buttonClicked(int)),
-		this, SLOT(OnRadioNoiRed(int)));
+    connect(ButtonAMSS, &QPushButton::clicked,
+            &AMSSDlg, &QDialog::show);
 
-	/* Slider */
-	connect(SliderBandwidth, SIGNAL(valueChanged(int)),
-		this, SLOT(OnSliderBWChange(int)));
+    connect(ButtonWaterfall, &QPushButton::clicked,
+            this, &AnalogDemDlg::OnButtonWaterfall);
 
-	/* Check boxes */
-	connect(CheckBoxMuteAudio, SIGNAL(clicked()),
-		this, SLOT(OnCheckBoxMuteAudio()));
-	connect(CheckBoxSaveAudioWave, SIGNAL(clicked()),
-		this, SLOT(OnCheckSaveAudioWAV()));
-	connect(CheckBoxAutoFreqAcq, SIGNAL(clicked()),
-		this, SLOT(OnCheckAutoFreqAcq()));
-	connect(CheckBoxPLL, SIGNAL(clicked()),
-		this, SLOT(OnCheckPLL()));
+    connect(MainPlot, &CDRMPlot::xAxisValSet,
+            this, &AnalogDemDlg::OnChartxAxisValSet);
 
-	/* Timers */
-	connect(&Timer, SIGNAL(timeout()),
-		this, SLOT(OnTimer()));
-	connect(&TimerPLLPhaseDial, SIGNAL(timeout()),
-		this, SLOT(OnTimerPLLPhaseDial()));
-	connect(&TimerClose, SIGNAL(timeout()),
-		this, SLOT(OnTimerClose()));
+    /* Button groups — Qt6 FIX: buttonClicked(int) → idClicked(int) */
+    connect(ButtonGroupDemodulation, &QButtonGroup::idClicked,
+            this, &AnalogDemDlg::OnRadioDemodulation);
+
+    connect(ButtonGroupAGC, &QButtonGroup::idClicked,
+            this, &AnalogDemDlg::OnRadioAGC);
+
+    connect(ButtonGroupNoiseReduction, &QButtonGroup::idClicked,
+            this, &AnalogDemDlg::OnRadioNoiRed);
+
+    /* Slider */
+    connect(SliderBandwidth, &QSlider::valueChanged,
+            this, &AnalogDemDlg::OnSliderBWChange);
+
+    /* Check boxes */
+    connect(CheckBoxMuteAudio, &QCheckBox::clicked,
+            this, &AnalogDemDlg::OnCheckBoxMuteAudio);
+
+    connect(CheckBoxSaveAudioWave, &QCheckBox::clicked,
+            this, &AnalogDemDlg::OnCheckSaveAudioWAV);
+
+    connect(CheckBoxAutoFreqAcq, &QCheckBox::clicked,
+            this, &AnalogDemDlg::OnCheckAutoFreqAcq);
+
+    connect(CheckBoxPLL, &QCheckBox::clicked,
+            this, &AnalogDemDlg::OnCheckPLL);
+
+    /* Timers */
+    connect(&Timer, &QTimer::timeout,
+            this, &AnalogDemDlg::OnTimer);
+
+    connect(&TimerPLLPhaseDial, &QTimer::timeout,
+        this, &AnalogDemDlg::OnTimerPLLPhaseDial);
+
+    connect(&TimerClose, &QTimer::timeout,
+            this, &AnalogDemDlg::OnTimerClose);
 
 	/* Don't activate real-time timers, wait for show event */
 }
@@ -210,7 +219,7 @@ void AnalogDemDlg::eventUpdate()
 
 void AnalogDemDlg::eventShow(QShowEvent*)
 {
-	OnTimer();
+    OnTimer();
 	OnTimerPLLPhaseDial();
 	/* Set correct schedule */
 
@@ -819,11 +828,13 @@ CAMSSDlg::CAMSSDlg(CRx& NDRMR, CSettings& Settings, QWidget* parent) :
 
 
 	/* Connect controls ----------------------------------------------------- */
-	/* Timers */
-	connect(&Timer, SIGNAL(timeout()),
-		this, SLOT(OnTimer()));
-	connect(&TimerPLLPhaseDial, SIGNAL(timeout()),
-		this, SLOT(OnTimerPLLPhaseDial()));
+    /* Timers */
+    connect(&Timer, &QTimer::timeout,
+            this, &CAMSSDlg::OnTimer);
+
+    connect(&TimerPLLPhaseDial, &QTimer::timeout,
+            this, &CAMSSDlg::OnTimerPLLPhaseDial);
+
 }
 
 void CAMSSDlg::eventHide(QHideEvent*)

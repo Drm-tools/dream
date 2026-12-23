@@ -34,6 +34,7 @@
 #include <QEvent>
 #include <QShowEvent>
 #include <QCloseEvent>
+#include <QObject>
 #include "SlideShowViewer.h"
 #include "JLViewer.h"
 #ifdef QT_WEBENGINEWIDGETS_LIB
@@ -146,18 +147,22 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     connect(actionDisplayColor, SIGNAL(triggered()), this, SLOT(OnMenuSetDisplayColor()));
 
     /* Plot style settings */
-    QSignalMapper* plotStyleMapper = new QSignalMapper(this);
     QActionGroup* plotStyleGroup = new QActionGroup(this);
     plotStyleGroup->addAction(actionBlueWhite);
     plotStyleGroup->addAction(actionGreenBlack);
     plotStyleGroup->addAction(actionBlackGrey);
-    plotStyleMapper->setMapping(actionBlueWhite, 0);
-    plotStyleMapper->setMapping(actionGreenBlack, 1);
-    plotStyleMapper->setMapping(actionBlackGrey, 2);
-    connect(actionBlueWhite, SIGNAL(triggered()), plotStyleMapper, SLOT(map()));
-    connect(actionGreenBlack, SIGNAL(triggered()), plotStyleMapper, SLOT(map()));
-    connect(actionBlackGrey, SIGNAL(triggered()), plotStyleMapper, SLOT(map()));
-    connect(plotStyleMapper, SIGNAL(mapped(int)), this, SIGNAL(plotStyleChanged(int)));
+    connect(actionBlueWhite, &QAction::triggered, this, [this]() {
+        emit plotStyleChanged(0);
+    });
+
+    connect(actionGreenBlack, &QAction::triggered, this, [this]() {
+        emit plotStyleChanged(1);
+    });
+
+    connect(actionBlackGrey, &QAction::triggered, this, [this]() {
+        emit plotStyleChanged(2);
+    });
+
     switch(getSetting("plotstyle", int(0), true))
     {
     case 0:
@@ -183,8 +188,11 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     pButtonGroup->addButton(PushButtonService2, 1);
     pButtonGroup->addButton(PushButtonService3, 2);
     pButtonGroup->addButton(PushButtonService4, 3);
-    connect(pButtonGroup, SIGNAL(buttonClicked(int)), this, SLOT(OnSelectAudioService(int)));
-    connect(pButtonGroup, SIGNAL(buttonClicked(int)), this, SLOT(OnSelectDataService(int)));
+    connect(pButtonGroup, &QButtonGroup::idClicked,
+            this, &FDRMDialog::OnSelectAudioService);
+
+    connect(pButtonGroup, &QButtonGroup::idClicked,
+            this, &FDRMDialog::OnSelectDataService);
 
     connect(pFMDlg, SIGNAL(About()), this, SLOT(OnHelpAbout()));
     connect(pAnalogDemDlg, SIGNAL(About()), this, SLOT(OnHelpAbout()));
@@ -282,7 +290,11 @@ FDRMDialog::~FDRMDialog()
 {
     /* Destroying logger */
     delete pLogging;
-    /* Destroying top level windows, children are automaticaly destroyed */
+    // CWindow tracks visibility separately from Qt parent ownership. Destroy
+    // the top-level browser before WebEngine shuts down with QApplication.
+#ifdef QT_WEBENGINEWIDGETS_LIB
+    delete pBWSDlg;
+#endif
     delete pAnalogDemDlg;
     delete pFMDlg;
 }
@@ -947,6 +959,7 @@ void FDRMDialog::eventUpdate()
     /* Put (re)initialization code here for the settings that might have
        be changed by another top level window. Called on mode switch */
     //pFileMenu->UpdateMenu();
+    cerr << "DRMDialog eventUpdate" << endl;
     SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
 }
 
@@ -1334,9 +1347,9 @@ void FDRMDialog::SetDisplayColor(const QColor newColor)
         if (vecpWidgets[i] != TextTextMessage)
         {
             CurPal.setColor(QPalette::Active, QPalette::Text, newColor);
-            CurPal.setColor(QPalette::Active, QPalette::Foreground, newColor);
+            CurPal.setColor(QPalette::Active, QPalette::WindowText, newColor);
             CurPal.setColor(QPalette::Inactive, QPalette::Text, newColor);
-            CurPal.setColor(QPalette::Inactive, QPalette::Foreground, newColor);
+            CurPal.setColor(QPalette::Inactive, QPalette::WindowText, newColor);
         }
         CurPal.setColor(QPalette::Active, QPalette::Button, newColor);
         CurPal.setColor(QPalette::Active, QPalette::Light, newColor);

@@ -116,9 +116,9 @@ public slots:
     void OnHeaderClicked(int c);
 	void on_actionGetUpdate_triggered();
 	void on_ListViewStations_itemSelectionChanged();
-    void on_ComboBoxFilterStation_activated(const QString&);
-    void on_ComboBoxFilterTarget_activated(const QString&);
-	void on_ComboBoxFilterCountry_activated(const QString&);
-	void on_ComboBoxFilterLanguage_activated(const QString&);
+    void on_ComboBoxFilterStation_textActivated(const QString&);
+    void on_ComboBoxFilterTarget_textActivated(const QString&);
+	void on_ComboBoxFilterCountry_textActivated(const QString&);
+	void on_ComboBoxFilterLanguage_textActivated(const QString&);
 };
 #endif

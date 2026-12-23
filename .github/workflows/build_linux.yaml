@@ -77,12 +77,14 @@ jobs:
         sudo apt-get update
 
         sudo apt-get install -y \
-          libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile-dev \
+          libhamlib-dev libpulse-dev libfftw3-dev libopus-dev libsndfile1-dev \
           zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
-          libqwt-qt5-dev libqt5svg5-dev libqt5opengl5-dev libqt5gui5 libqt5widgets5 \
-          qtbase5-dev qtbase5-dev-tools qt5-qmake qtwebengine5-dev build-essential \
-          debhelper qtchooser fakeroot git2cl cmake \
+          qt6-base-dev qt6-base-dev-tools qt6-webengine-dev build-essential \
+          debhelper fakeroot git2cl cmake ninja-build pkg-config \
           libjack-jackd2-dev libasound2-dev
+
+    - name: Fetch pinned Qwt sources for Qt 6
+      run: cmake -P cmake/FetchQwt.cmake
 
     - name: Check transmit filter gain and image rejection
       run: |
@@ -139,7 +141,7 @@ jobs:
 
     - name: Package
       run: |
-        tar zcf dream_${{ github.run_id }}.orig.tar.gz AUTHORS COPYING ChangeLog DreamTests INSTALL NEWS README TODO dream.pro libs linux macx src windows
+        tar zcf dream_${{ github.run_id }}.orig.tar.gz --exclude=.git AUTHORS COPYING ChangeLog DreamTests INSTALL NEWS README TODO CMakeLists.txt cmake libs linux src windows
         mkdir build
         cp -r debian build
         cd build
@@ -158,10 +160,25 @@ jobs:
     - name: Check that the package has the broadcast website viewer
       run: grep -a -q "dream-bws" check/usr/bin/dream
 
+    - name: Verify the Qt 6 GUI and SDR transmitter
+      run: |
+        readelf -d check/usr/bin/dream | grep -q 'libQt6Widgets'
+        grep -a -q -- '--sdr-tx' check/usr/bin/dream
+
     - name: Check that the package can be installed
       run: |
         sudo apt-get install -y ./artifacts/*.deb
         ! ldd /usr/bin/dream | grep "not found"
+        /usr/bin/dream -n --help > dream-help.txt 2>&1
+        grep -q -- '--sdr-tx' dream-help.txt
+
+    - name: Reject a saved receiver as TX audio before opening hardware
+      run: |
+        status=0
+        timeout 15 check/usr/bin/dream -n -t -I 'SoapySDR device #1' -O - \
+          > /dev/null 2> tx-input.log || status=$?
+        test "$status" -eq 1
+        grep -q 'SDR receiver cannot supply transmitter audio' tx-input.log
 
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}

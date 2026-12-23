@@ -1074,7 +1074,7 @@ CTagItemGeneratorGPS::GenTag(bool bIsValid, gps_data_t& gps_data)	// Long/Lat in
 			case 1: source = 1; break; // gps
 			case 2: source = 2; break; // differential
 			}
-		}
+        }
 		Enqueue(source, SIZEOF__BYTE);
 
 		if (gps_data.set&SATELLITE_SET)
@@ -1161,7 +1161,8 @@ CTagItemGeneratorGPS::GenTag(bool bIsValid, gps_data_t& gps_data)	// Long/Lat in
 			Enqueue((uint32_t) 0xff, SIZEOF__BYTE);
 		}
 
-		if (gps_data.set&TIME_SET)
+        //Fix for: invalid cast from timespec (struct) to time_t (long int)
+        if (gps_data.set&TIME_SET)
 		{
             time_t time = (time_t) gps_data.fix.time.tv_sec;
 			struct tm * ptm;
@@ -1172,8 +1173,8 @@ CTagItemGeneratorGPS::GenTag(bool bIsValid, gps_data_t& gps_data)	// Long/Lat in
 			Enqueue(1900+ptm->tm_year, 2*SIZEOF__BYTE);
 			Enqueue((uint32_t) ptm->tm_mon+1, SIZEOF__BYTE);
 			Enqueue((uint32_t) ptm->tm_mday, SIZEOF__BYTE);
-		}
-		else
+        }
+        else
 		{
 			Enqueue((uint32_t) 0xff, SIZEOF__BYTE);
 			Enqueue((uint32_t) 0xff, SIZEOF__BYTE);

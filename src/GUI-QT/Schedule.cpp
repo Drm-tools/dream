@@ -37,7 +37,7 @@
 #include <QFileInfo>
 
 #include <QFile>
-#include <QTextCodec>
+#include <QStringConverter>
 
 #include <ctime>
 #ifdef _WIN32
@@ -137,12 +137,13 @@ void CSchedule::LoadSchedule()
     } else {
         QFile eibifile(schedFileName);
         if (eibifile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            QTextStream inSked(&eibifile);
-            QTextCodec *wincodec = QTextCodec::codecForName("Windows-1250");
-            if (wincodec) {
-                inSked.setCodec(wincodec);
-                ReadCSVFile(&inSked);
-            }
+            QStringDecoder decoder("Windows-1250");
+            // Some Qt builds lack ICU. Keep the station list usable there.
+            if (!decoder.isValid())
+                decoder = QStringDecoder(QStringConverter::Latin1);
+            QString schedule = decoder.decode(eibifile.readAll());
+            QTextStream inSked(&schedule, QIODevice::ReadOnly);
+            ReadCSVFile(&inSked);
             eibifile.close();
         }
 

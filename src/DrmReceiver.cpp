@@ -42,7 +42,7 @@ CDRMReceiver::MAX_UNLOCKED_COUNT = 2;
 
 /* Implementation *************************************************************/
 CDRMReceiver::CDRMReceiver(CSettings* nPsettings):
-    CDRMTransceiver(nPsettings),
+    CDRMTransceiver(nPsettings, CSoundFactoryIn::Mode::Receiver),
     ReceiveData(), WriteData(),
     FreqSyncAcq(),
     ChannelEstimation(),
