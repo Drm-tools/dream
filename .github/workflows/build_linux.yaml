@@ -101,12 +101,6 @@ jobs:
           src/sound/drm_pulseaudio.cpp -lpulse -o test-pulsecapture
         timeout 5 ./test-pulsecapture
 
-    - name: Check Dream Opus signalling and superframe boundaries
-      run: |
-        g++ -std=c++17 -O2 -DNO_QT DreamTests/tst_opusframing.cpp \
-          src/MSC/aacsuperframe.cpp src/MSC/audiosuperframe.cpp src/SDC/audioparam.cpp -o test-opusframing
-        ./test-opusframing
-
     - name: Check audio fades and service restarts
       run: |
         g++ -std=c++17 -O1 -DNO_QT -pthread DreamTests/tst_reverb.cpp \
@@ -120,6 +114,19 @@ jobs:
           src/tables/TableCarMap.cpp src/util/Utilities.cpp src/matlib/MatlibStdToolbox.cpp \
           src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-txfilter
         ./test-txfilter
+
+    - name: Check Dream Opus signalling and superframe boundaries
+      run: |
+        g++ -std=c++17 -O2 -DNO_QT DreamTests/tst_opusframing.cpp \
+          src/MSC/aacsuperframe.cpp src/MSC/audiosuperframe.cpp src/SDC/audioparam.cpp -o test-opusframing
+        ./test-opusframing
+
+    - name: Check AM carrier acquisition with low-frequency interference
+      run: |
+        g++ -std=c++17 -O2 -DNO_QT -ffunction-sections -fdata-sections -Wl,--gc-sections \
+          DreamTests/tst_amcarrier.cpp src/AMDemodulation.cpp src/matlib/MatlibStdToolbox.cpp \
+          -lfftw3 -o test-amcarrier
+        ./test-amcarrier
 
     - name: Test MDI and live audio clock compensation
       run: |
