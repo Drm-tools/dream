@@ -14,20 +14,13 @@ on:
     tags: [ '[0-9]*' ]
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-26.04]
-        arch: [x64]
-
+  draft:
+    runs-on: ubuntu-latest
     steps:
     - name: Checkout code
+      if: ${{ github.ref_type == 'tag' }}
       uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-        submodules: true
-  
+
     # here and not in both workflows, so that there is only one draft
     - name: Make the draft release
       if: ${{ github.ref_type == 'tag' }}
@@ -39,8 +32,47 @@ jobs:
         gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || \
           gh release create "$GITHUB_REF_NAME" --draft $PRE --verify-tag --title "Dream $GITHUB_REF_NAME" --notes "Notes to be written"
 
-    - name: Install dependencies (Ubuntu)
-      if: matrix.os == 'ubuntu-26.04'
+  build:
+    needs: draft # one draft release, and all the builds attach to it
+    name: ${{ matrix.distro }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash # the default in a container is sh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - distro: ubuntu-26.04
+          arch: amd64
+          runner: ubuntu-26.04
+          container: ''
+        - distro: debian-13
+          arch: amd64
+          runner: ubuntu-24.04
+          container: debian:trixie
+        # built for any 64 bit ARM, also the Raspberry Pi 3
+        - distro: debian-13
+          arch: arm64
+          runner: ubuntu-24.04-arm
+          container: debian:trixie
+
+    steps:
+    - name: Prepare the container
+      if: matrix.container != ''
+      run: |
+        apt-get update
+        apt-get install -y sudo git gh ca-certificates
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        submodules: true
+
+    - name: Install dependencies
       run: |
         sudo apt-get update
 
@@ -103,7 +135,7 @@ jobs:
           # only pre-releases so far: keep debian/changelog as it is
           echo RELEASE_TAG=`dpkg-parsechangelog -S Version` >> $GITHUB_ENV
         fi
-        python3 -c "print('ARCH='+{'x64': 'amd64'}['${{matrix.arch}}'])" >> $GITHUB_ENV
+        echo ARCH=${{ matrix.arch }} >> $GITHUB_ENV
 
     - name: Package
       run: |
@@ -115,7 +147,7 @@ jobs:
         dpkg-buildpackage -us -uc -b
         cd ..
         mkdir artifacts
-        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.os }}.deb
+        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
 
     - name: Check that the package has fdk-aac
       run: |
@@ -126,11 +158,16 @@ jobs:
     - name: Check that the package has the broadcast website viewer
       run: grep -a -q "dream-bws" check/usr/bin/dream
 
+    - name: Check that the package can be installed
+      run: |
+        sudo apt-get install -y ./artifacts/*.deb
+        ! ldd /usr/bin/dream | grep "not found"
+
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       uses: actions/upload-artifact@v4
       with:
-        name: dream_${{ env.ARCH}}_${{ matrix.os }}
+        name: dream_${{ env.ARCH}}_${{ matrix.distro }}
         path: artifacts
     
     - name: Attach to the draft release
@@ -138,6 +175,6 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        DEB=dream_${GITHUB_REF_NAME}_${ARCH}_${{ matrix.os }}.deb
+        DEB=dream_${GITHUB_REF_NAME}_${ARCH}_${{ matrix.distro }}.deb
         mv artifacts/*.deb "$DEB"
         gh release upload "$GITHUB_REF_NAME" "$DEB" --clobber
