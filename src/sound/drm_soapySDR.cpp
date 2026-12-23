@@ -1,6 +1,8 @@
 #include "drm_soapySDR.h"
 #include <cstdio>	//standard output
-#include <cstdlib>
+#include <chrono>
+#include <stdexcept>
+#include <thread>
 
 #include <SoapySDR/Device.hpp>
 #include <SoapySDR/Types.hpp>
@@ -20,70 +22,42 @@ CSoapySDRIn::CSoapySDRIn() :
   CSoundInInterface(), CTuner(),
   currentDev(""), iSampleRate(96000), iBufferSize(0), iFrequency(0), pDevice(nullptr), pStream(nullptr)
 {
-    //pFile = fopen("raw_input.iq", "w");
 }
 
 CSoapySDRIn::~CSoapySDRIn()
 {
-    //fclose(pFile);
+    Close();
 }
 
 // CSoundInInterface methods
-bool CSoapySDRIn::Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocking)
+bool CSoapySDRIn::Init(int iNewSampleRate, int iNewBufferSize, bool)
 {
-    SoapySDR::KwargsList results = SoapySDR::Device::enumerate();
-
-
-    std::vector<std::string> names;
-    std::vector<std::string> descriptions;
-    std::string defaultDevice;
-    //Enumerate(names, descriptions, defaultDevice);
-
-    unsigned int deviceIndex= 0;
-    for (unsigned int i=0; i<names.size(); i++)
-    {
-        if (names[i] == currentDev)
-            deviceIndex = i;
-    }
-    SoapySDR::Kwargs args = results[deviceIndex];
-    pDevice = SoapySDR::Device::make(args);
-
-    if (!pDevice)
-    {
-        // flag error somehow
-        return false; // NB return value is "changed" not "success"
-    }
-
-    iSampleRate = iNewSampleRate;
-    fprintf(stdout, "Setting sample rate to %d\n", iSampleRate);
-    pDevice->setSampleRate(SOAPY_SDR_RX, 0, iSampleRate);
-
-    pDevice->setFrequency(SOAPY_SDR_RX, 0, iFrequency);
-
     iBufferSize = iNewBufferSize;
+    if (pStream && iNewSampleRate == iSampleRate)
+        return false;
 
-    (void) bNewBlocking; // not sure if or how this can be used
-
-    std::string mapping = pDevice->getFrontendMapping(SOAPY_SDR_RX);
-    fprintf(stderr, "front end mapping: %s\n", mapping.c_str());
-
-    ApplyConfigString();
-
-    if (pStream != nullptr)
-    {
-        pDevice->deactivateStream(pStream);
-        pDevice->closeStream(pStream);
+    Close();
+    try {
+        if (selected.empty())
+            throw std::runtime_error("No receiver selected");
+        pDevice = SoapySDR::Device::make(selected);
+        if (!pDevice)
+            throw std::runtime_error("Could not open receiver");
+        iSampleRate = iNewSampleRate;
+        pDevice->setSampleRate(SOAPY_SDR_RX, 0, iSampleRate);
+        if (iFrequency > 0)
+            pDevice->setFrequency(SOAPY_SDR_RX, 0, iFrequency);
+        ApplyConfigString();
+        pStream = pDevice->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16);
+        if (!pStream || pDevice->activateStream(pStream) != 0)
+            throw std::runtime_error("Could not activate receiver stream");
+        std::cerr << "SoapySDR RX: " << currentDev << " at " << iFrequency
+                  << " Hz, " << iSampleRate << " S/s" << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "SoapySDR RX: " << currentDev << ": " << e.what() << std::endl;
+        Close();
     }
-
-    pStream = pDevice->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16);
-
-    int res = pDevice->activateStream(pStream);
-    if (res)
-        fprintf(stderr, "Activating stream failed");
-    else
-        fprintf(stderr, "Activating stream succeeded\n");
     return true;
-
 }
 
 void CSoapySDRIn::LoadSettings(CSettings& settings)
@@ -101,7 +75,7 @@ void CSoapySDRIn::ApplyConfigString()
             string name, value;
             getline(params, name, '=');
             getline(params, value, ',');
-            cout<<"setting " << name << "to" <<value <<endl;
+            cerr<<"setting " << name << "to" <<value <<endl;
 
             pDevice->writeSetting(name, value);
         }
@@ -121,7 +95,7 @@ void CSoapySDRIn::ApplyConfigString()
     }
 
     strSDRConfig = ssConfig.str();
-    cout<< "strSDRConfig = "<<strSDRConfig<<endl;
+    cerr<< "strSDRConfig = "<<strSDRConfig<<endl;
 
 }
 
@@ -134,19 +108,29 @@ void CSoapySDRIn::SaveSettings(CSettings& settings)
 
 bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
 {
-    void *buffs[] = {&psData[0]};
-    int flags;
-    long long time_ns=0;
-    int elementsRemaining = iBufferSize/2;
-    while (elementsRemaining>0)
-    {
-        buffs[0]={&psData[iBufferSize-2*elementsRemaining]};
-        int elementsRead = pDevice->readStream(pStream, buffs, size_t(elementsRemaining), flags, time_ns, 1e9); // divide by 2 because complex
-        elementsRemaining -= elementsRead;
+    if (!pStream) {
+        // Keep the receiver responsive for another input selection after a failed open.
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return true;
     }
-    //fwrite(&psData[0], 2, size_t(iBufferSize), pFile);
-
-    _REAL r = -pDevice->getGain(SOAPY_SDR_RX, 0); // negative because the amount of gain should be subtracted from the signal level to get the input power. For SDRPlay, need to use the right version of SoapySDRPlay for this to work
+    _REAL r;
+    try {
+        int remaining = iBufferSize / 2;
+        while (remaining > 0) {
+            void* buffs[] = {&psData[iBufferSize - 2 * remaining]};
+            int flags = 0;
+            long long timeNs = 0;
+            const int count = pDevice->readStream(pStream, buffs, remaining, flags, timeNs, 250000);
+            if (count <= 0)
+                return true; // timeout or stream error, never advance by a negative count
+            remaining -= count;
+        }
+        r = -pDevice->getGain(SOAPY_SDR_RX, 0);
+    } catch (const std::exception& e) {
+        std::cerr << "SoapySDR RX read: " << e.what() << std::endl;
+        Close();
+        return true;
+    }
     Parameter.Lock();
     r += Parameter.rSigStrengthCorrection;
     Parameter.SigStrstat.addSample(r);
@@ -158,15 +142,15 @@ bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
 
 void CSoapySDRIn::Close()
 {
-    fprintf(stderr, "Closing device\n");
-    if (pDevice)
-    {
-       pDevice->deactivateStream(pStream, 0,0);
-       pDevice->closeStream(pStream);
-       SoapySDR::Device::unmake(pDevice);
-       pDevice = nullptr;
+    if (pStream) {
+        try { pDevice->deactivateStream(pStream); } catch (...) {}
+        try { pDevice->closeStream(pStream); } catch (...) {}
+        pStream = nullptr;
     }
-
+    if (pDevice) {
+        try { SoapySDR::Device::unmake(pDevice); } catch (...) {}
+        pDevice = nullptr;
+    }
 }
 
 std::string	CSoapySDRIn::GetVersion()
@@ -177,32 +161,18 @@ std::string	CSoapySDRIn::GetVersion()
 // CSelectionInterface methods
 void CSoapySDRIn::Enumerate(std::vector<std::string>& names, std::vector<std::string>& descriptions, std::string& defaultDevice)
 {
-    // 0. enumerate devices (list all devices' information)
-    SoapySDR::KwargsList results = SoapySDR::Device::enumerate();
-    if(results.empty()) {
-		cerr << endl << "No SoapySDR-compatible devices were found." << endl;
-        return;
-    }
-    SoapySDR::Kwargs::iterator it;
-
     names.clear();
-    for( unsigned int i = 0; i < results.size(); ++i)
-    {
-        std::stringstream ss;
-        ss << "SoapySDR device #" << i;
-        names.push_back(ss.str());
-
-        ss.str("");
-
-        for( it = results[i].begin(); it != results[i].end(); ++it)
-        {
-            ss << it->first << "=" <<it->second << " ";
-        }
-        descriptions.push_back(ss.str());
+    descriptions.clear();
+    devices.clear();
+    const auto results = SoapySDR::Device::enumerate();
+    for (const auto& args : results) {
+        const auto name = "SoapySDR device #" + std::to_string(names.size());
+        names.push_back(name);
+        descriptions.push_back(SoapySDR::KwargsToString(args));
+        devices.emplace(name, args);
     }
-    if (names.size()>0) {
-        defaultDevice = names[0];
-    }
+    if (!names.empty())
+        defaultDevice = names.front();
 }
 
 std::string	CSoapySDRIn::GetItemName()
@@ -213,6 +183,12 @@ std::string	CSoapySDRIn::GetItemName()
 
 void CSoapySDRIn::SetItem(std::string sNewDev)
 {
+    // Retain the selected radio across stream restarts and later enumerations.
+    const auto it = devices.find(sNewDev);
+    const auto args = it == devices.end() ? SoapySDR::Kwargs() : it->second;
+    if (args != selected)
+        Close();
+    selected = args;
     currentDev = sNewDev;
 }
 

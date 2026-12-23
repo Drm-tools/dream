@@ -27,9 +27,14 @@ protected:
 class CSoundFactoryIn: public CSoundFactory<CSoundInInterface>
 {
 public:
-    CSoundFactoryIn();
+    enum class Mode { Receiver, Transmitter };
+    explicit CSoundFactoryIn(Mode mode);
+    void SetItem(std::string name) override;
+    bool InvalidAudioInput() const { return invalidAudioInput; }
     bool IsSoundCard() const { return currentDriver < soundCards; }
 private:
+    const Mode mode;
+    bool invalidAudioInput = false;
     size_t soundCards = 0;
 };
 

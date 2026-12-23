@@ -127,7 +127,19 @@ void CSoundFactory<T>::SetItem(std::string sNewDevice)
   }
 }
 
-CSoundFactoryIn::CSoundFactoryIn():CSoundFactory<CSoundInInterface>()
+void CSoundFactoryIn::SetItem(std::string name)
+{
+    // Older TX settings could name a receiver. Don't treat it as a file
+    // or silently transmit from the default microphone instead.
+    invalidAudioInput = mode == Mode::Transmitter && name.find("SoapySDR device #") == 0;
+    if (invalidAudioInput) {
+        currentDevice = name;
+        return;
+    }
+    CSoundFactory<CSoundInInterface>::SetItem(name);
+}
+
+CSoundFactoryIn::CSoundFactoryIn(Mode mode) : mode(mode)
 {
 #ifdef _WIN32
   drivers.push_back(new CSoundInMMSystem());
@@ -164,7 +176,8 @@ CSoundFactoryIn::CSoundFactoryIn():CSoundFactory<CSoundInInterface>()
     // Resolve explicit stdin before probing unrelated SDR receivers.
     drivers.push_back(new CSoundInStdin());
 #ifdef USE_SOAPYSDR
-    drivers.push_back(new CSoapySDRIn());
+    if (mode == Mode::Receiver)
+        drivers.push_back(new CSoapySDRIn());
 #endif
     drivers.push_back(new CAudioFileIn());
     // drivers.push_back(new CSoundInNull());

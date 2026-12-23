@@ -4,6 +4,7 @@
 #include "soundinterface.h"
 #include "soundnull.h"
 #include "../tuner.h"
+#include <SoapySDR/Types.hpp>
 
 namespace SoapySDR {class Device; class Stream;};
 
@@ -43,7 +44,8 @@ protected:
     SoapySDR::Stream *pStream;
     std::string strSDRConfig;
 
-    FILE *pFile;
+    std::map<std::string, SoapySDR::Kwargs> devices;
+    SoapySDR::Kwargs selected;
 };
 
 #endif // DRM_SOAPYSDR_H

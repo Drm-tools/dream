@@ -1,6 +1,7 @@
 #include <QEventLoop>
 #include <QThread>
 #include <ctime>
+#include <exception>
 #include "ctx.h"
 #include "../DrmTransmitter.h"
 
@@ -72,6 +73,11 @@ CTx::run()
         {
             qDebug("%s", strError.c_str());
             tx.SetLastError(strError);
+        }
+        catch (const std::exception& error)
+        {
+            qWarning("Transmitter stopped: %s", error.what());
+            tx.SetLastError(error.what());
         }
         tx.Close();
         eRunState = STOPPED;

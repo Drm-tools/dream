@@ -231,7 +231,14 @@ void enumerate(vector<string>& names, vector<string>& descriptions, string& defa
         return;
     }
 
-    // set default as device with shortest description
+    // Prefer the configured ALSA route over aliases such as "aloop".
+    for (const auto& name : names) {
+        if (name == "default") {
+            defaultDevice = name;
+            return;
+        }
+    }
+    // Fall back to the device with the shortest description.
     defaultDevice = names[0];
     string d = descriptions[0];
     for(size_t i=1; i<descriptions.size(); i++) {

@@ -172,6 +172,14 @@ jobs:
         /usr/bin/dream -n --help > dream-help.txt 2>&1
         grep -q -- '--sdr-tx' dream-help.txt
 
+    - name: Reject a saved receiver as TX audio before opening hardware
+      run: |
+        status=0
+        timeout 15 check/usr/bin/dream -n -t -I 'SoapySDR device #1' -O - \
+          > /dev/null 2> tx-input.log || status=$?
+        test "$status" -eq 1
+        grep -q 'SDR receiver cannot supply transmitter audio' tx-input.log
+
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       uses: actions/upload-artifact@v4
