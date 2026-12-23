@@ -20,8 +20,6 @@ dream.pro.user
 .Dream.ini.swp
 ..gitignore.kate-swp
 Dream.ini
-macx/
-windows/
 .qt/
 CMakeFiles/
 dream_autogen/
@@ -62,3 +60,8 @@ cmake_install.cmake
 
 #Qt Creator junk
 CMakeLists.txt.user
+
+# Pinned Qwt sources unpacked for release builds
+/libs/qwt-6.3.0/
+/qwt_6.3.0.orig.tar.bz2
+/obj-*/
