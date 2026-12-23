@@ -48,11 +48,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	bCloseRequested(false), iButtonCodecState(0)
 {
 	setupUi(this);
-#if QWT_VERSION < 0x060100
-    ProgrInputLevel->setScalePosition(QwtThermo::BottomScale);
-#else
-    ProgrInputLevel->setScalePosition(QwtThermo::LeadingScale);
-#endif
+    ProgrInputLevel->setScalePosition(CLevelMeter::LeadingScale);
 
 	/* Load transmitter settings */
     tx.LoadSettings();
@@ -66,25 +62,15 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	UpdateMSCProtLevCombo();
 
 	/* Init progress bar for input signal level */
-#if QWT_VERSION < 0x060100
-	ProgrInputLevel->setRange(-50.0, 0.0);
-    ProgrInputLevel->setOrientation(Qt::Horizontal, QwtThermo::BottomScale);
-#else
 	ProgrInputLevel->setScale(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Horizontal);
-    ProgrInputLevel->setScalePosition(QwtThermo::LeadingScale);
-#endif
+    ProgrInputLevel->setScalePosition(CLevelMeter::LeadingScale);
 	ProgrInputLevel->setAlarmLevel(-5.0);
-#if QWT_VERSION < 0x060000
-	ProgrInputLevel->setAlarmColor(QColor(255, 0, 0));
-	ProgrInputLevel->setFillColor(QColor(0, 190, 0));
-#else
 	QPalette newPalette = palette();
 	newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));
 	newPalette.setColor(QPalette::ButtonText, QColor(0, 190, 0));
 	newPalette.setColor(QPalette::Highlight,  QColor(255, 0, 0));
 	ProgrInputLevel->setPalette(newPalette);
-#endif
 
 	/* Init progress bar for current transmitted picture */
 	ProgressBarCurPict->setRange(0, 100);

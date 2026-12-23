@@ -81,7 +81,7 @@
      </property>
      <layout class="QHBoxLayout" name="horizontalLayout_3">
       <item>
-       <widget class="QwtThermo" name="sMeter" native="true"/>
+       <widget class="CLevelMeter" name="sMeter" native="true"/>
       </item>
      </layout>
     </widget>
@@ -110,9 +110,9 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>QwtThermo</class>
+   <class>CLevelMeter</class>
    <extends>QWidget</extends>
-   <header>qwt_thermo.h</header>
+   <header>Gauges.h</header>
   </customwidget>
  </customwidgets>
  <resources>

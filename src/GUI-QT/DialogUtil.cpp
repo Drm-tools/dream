@@ -51,9 +51,6 @@
 #ifdef HAVE_LIBPCAP
 # include <pcap.h>
 #endif
-#ifdef QT_GUI_LIB
-# include <qwt_global.h>
-#endif
 #ifdef USE_OPUS_LIBRARY
 # include "sourcedecoders/opus_codec.h"
 #endif
@@ -156,10 +153,6 @@ CAboutDlg::CAboutDlg(QWidget* parent):
 #endif
 #ifdef QT_CORE_LIB
         "<li><b>Qt</b> (" + QString(QT_VERSION_STR) + ") <i>http://qt-project.org</i></li>"
-#endif
-#ifdef QT_GUI_LIB
-        "<li><b>QWT</b> (" + QString(QWT_VERSION_STR) + ") <i>Dream is based in part on the work of the Qwt "
-        "project (http://qwt.sf.net).</i></li>"
 #endif
 #ifdef HAVE_LIBHAMLIB
         "<li><b>Hamlib</b> (" + QString(hamlib_version) + ") <i>http://hamlib.sourceforge.net</i></li>"
@@ -426,28 +419,16 @@ void CSysTray::SetToolTip(CSysTray* pSysTray, const QString& Title, const QStrin
 
 /* -------------------------------------------------------------------------- */
 
-void InitSMeter(QWidget* parent, QwtThermo* sMeter)
+void InitSMeter(QWidget* parent, CLevelMeter* sMeter)
 {
-#if QWT_VERSION < 0x060100
-    sMeter->setRange(S_METER_THERMO_MIN, S_METER_THERMO_MAX);
-    sMeter->setScale(S_METER_THERMO_MIN, S_METER_THERMO_MAX, 10.0);
-#else
     sMeter->setScale(S_METER_THERMO_MIN, S_METER_THERMO_MAX);
     sMeter->setScaleStepSize(10.0);
-#endif
     sMeter->setAlarmLevel(S_METER_THERMO_ALARM);
     sMeter->setAlarmLevel(-12.5);
-    sMeter->setAlarmEnabled(true);
     sMeter->setValue(S_METER_THERMO_MIN);
-#if QWT_VERSION < 0x060000
-    (void)parent;
-    sMeter->setAlarmColor(QColor(255, 0, 0));
-    sMeter->setFillColor(QColor(0, 190, 0));
-#else
     QPalette newPalette = parent->palette();
     newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));
     newPalette.setColor(QPalette::ButtonText, QColor(0, 190, 0));
     newPalette.setColor(QPalette::Highlight,  QColor(255, 0, 0));
     sMeter->setPalette(newPalette);
-#endif
 }

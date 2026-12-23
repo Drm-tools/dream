@@ -52,7 +52,7 @@
 #include <QTimer>
 #include <QMainWindow>
 #include <QMenu>
-#include <qwt_thermo.h>
+#include "Gauges.h"
 
 
 /* Classes ********************************************************************/

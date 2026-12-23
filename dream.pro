@@ -51,7 +51,8 @@ contains(QT,gui) {
     }
    INCLUDEPATH += src/GUI-QT
     VPATH += src/GUI-QT
-    CONFIG += qwt
+    # Qt Graphs is used for the plots, needs Qt 6.10 or later
+    QT += svg quick quickwidgets graphs
     UI_DIR = ui
     MOC_DIR = moc
     contains(QT,webenginewidgets) {
@@ -86,6 +87,8 @@ contains(QT,gui) {
         src/GUI-QT/EvaluationDlg.h \
         src/GUI-QT/fdrmdialog.h \
         src/GUI-QT/fmdialog.h \
+        src/GUI-QT/Gauges.h \
+        src/GUI-QT/GraphWidget.h \
         src/GUI-QT/GeneralSettingsDlg.h \
         src/GUI-QT/jlbrowser.h \
         src/GUI-QT/JLViewer.h \
@@ -108,6 +111,8 @@ contains(QT,gui) {
         src/GUI-QT/EvaluationDlg.cpp \
         src/GUI-QT/fdrmdialog.cpp \
         src/GUI-QT/fmdialog.cpp \
+        src/GUI-QT/Gauges.cpp \
+        src/GUI-QT/GraphWidget.cpp \
         src/GUI-QT/GeneralSettingsDlg.cpp \
         src/GUI-QT/jlbrowser.cpp \
         src/GUI-QT/JLViewer.cpp \
@@ -269,22 +274,6 @@ hamlib {
          FORMS += RigDlg.ui
      }
      message("with hamlib")
-}
-qwt {
-    message("with Qwt")
-    QT += svg
-    unix!macx {
-        # unix | win release
-        LIBS += -lqwt-qt5
-    }
-    !crosscompile {
-        exists(/usr/include/qwt/qwt.h) {
-            INCLUDEPATH += /usr/include/qwt
-        }
-        exists(/usr/local/include/qwt/qwt.h) {
-            INCLUDEPATH += /usr/local/include/qwt
-        }
-    }
 }
 alsa {
     DEFINES += USE_ALSA
