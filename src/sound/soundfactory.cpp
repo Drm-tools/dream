@@ -80,13 +80,15 @@ void CSoundFactory<T>::Enumerate(std::vector<std::string> &names,
                                  std::string &defaultDevice) {
   names.clear();
   descriptions.clear();
+  defaultDevice.clear();
   for (size_t i = 0; i < drivers.size(); i++) {
     std::vector<std::string> n, d;
     std::string dd;
     drivers[i]->Enumerate(n, d, dd);
     names.insert(names.end(), n.begin(), n.end());
     descriptions.insert(descriptions.end(), d.begin(), d.end());
-    defaultDevice = dd;
+    if (defaultDevice.empty() && !dd.empty())
+      defaultDevice = dd;
   }
 }
 
@@ -105,17 +107,20 @@ void CSoundFactory<T>::SetItem(std::string sNewDevice)
   auto pDevice = drivers[currentDriver];
   std::vector<std::string> n, d;
   std::string dd;
-  if (pDevice != nullptr) {
+  // The file driver accepts any name. Check it last even during playback.
+  const bool preferCurrent = pDevice && !dynamic_cast<CAudioFileIn*>(pDevice);
+  if (preferCurrent) {
     dd = sNewDevice; // allows Enumerate to know what we are looking for
     pDevice->Enumerate(n, d, dd);
     if (std::find(n.begin(), n.end(), sNewDevice) != n.end()) {
       pDevice->SetItem(sNewDevice);
       return;
     }
-    pDevice->Close();
   }
+  if (pDevice)
+    pDevice->Close();
   for (size_t i = 0; i < drivers.size(); i++) {
-    if (i != currentDriver) { // already checked
+    if (!preferCurrent || i != currentDriver) {
       dd = sNewDevice; // allows Enumerate to know what we are looking for
       drivers[i]->Enumerate(n, d, dd);
       if (std::find(n.begin(), n.end(), sNewDevice) != n.end()) {
