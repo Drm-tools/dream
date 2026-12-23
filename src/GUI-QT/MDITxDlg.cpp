@@ -9,6 +9,10 @@
 
 #include "MDITxDlg.h"
 #include "../main-Qt/ctx.h"
+#ifdef HAVE_SDR_TX
+#include "SoapyTxDlg.h"
+#include "../sound/SoapyTx.h"
+#endif
 #include "../util/Settings.h"
 #include <QCloseEvent>
 #include <QComboBox>
@@ -62,6 +66,15 @@ MDITxDialog::MDITxDialog(CTx& ntx, QWidget* parent)
     grid->addWidget(pOutput, row, 1, 1, 2);
     row++;
 
+#ifdef HAVE_SDR_TX
+    sdrButton = new SoapyTxButton(tx, this);
+    grid->addWidget(sdrButton, row++, 1, 1, 2);
+    grid->addWidget(sdrButton->levelControls(), row++, 0, 1, 3);
+    pOutput->setEnabled(tx.sdrConfig().device.empty());
+    connect(sdrButton, &QPushButton::clicked, this, [this] {
+        pOutput->setEnabled(tx.sdrConfig().device.empty());
+    });
+#endif
     pState = new QLabel(tr("Stopped"), this);
     QFont f = pState->font();
     f.setBold(true);
@@ -122,12 +135,19 @@ void MDITxDialog::OnStartStop()
 void MDITxDialog::OnTimer()
 {
     const bool bRunning = tx.isRunning();
+#ifdef HAVE_SDR_TX
+    sdrButton->refresh();
+#endif
     if (bStarted && !bRunning) {
         /* stopped, by the user or because the input could not be used */
         bStarted = false;
         pStartStop->setText(tr("&Start"));
         pAddress->setEnabled(true);
+#ifdef HAVE_SDR_TX
+        pOutput->setEnabled(tx.sdrConfig().device.empty());
+#else
         pOutput->setEnabled(true);
+#endif
         const std::string err = tx.GetLastError();
         pState->setText(err.empty() ? tr("Stopped") : QString::fromStdString(err));
         return;

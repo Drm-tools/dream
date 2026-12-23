@@ -16,6 +16,7 @@
 #define MDI_SOURCE_H_INCLUDED
 
 #include "../GlobalDefinitions.h"
+#include "../resample/TxClock.h"
 #include "../util/Vector.h"
 #include "../util/Modul.h"
 #include "../Parameter.h"
@@ -118,8 +119,7 @@ class CMDIFeeder
 {
 public:
     CMDIFeeder() : pSource(nullptr), queue(), iBase(0), iPosFAC(0), iPosMSC(0), iPosSDC(0),
-        iFramesSent(0), iUnderruns(0), iBufferFrames(3), bLatency(false),
-        rLatency(0), rLatencyFilt(0), rIntegral(0), rRateOffset(0) {}
+        iFramesSent(0), iUnderruns(0), iBufferFrames(3) {}
     void SetSource(CMDISource* p) { pSource = p; }
     CMDISource* Source() { return pSource; }
 
@@ -129,7 +129,7 @@ public:
     bool Prepare(std::function<bool()> accept);
     void Rewind() { queue.clear(); iBase = iPosFAC = iPosMSC = iPosSDC = 0;
                     bHaveLastFAC[0] = bHaveLastFAC[1] = bHaveLastFAC[2] = bHaveLastSDC = false;
-                    bLatency = false; rLatency = rLatencyFilt = rIntegral = rRateOffset = 0; }
+                    clock = CTxClock(); }
 
     /* Jitter buffer and rate lock. The transmitter starts with iBufferFrames logical frames
        (400 ms each) in hand and then keeps the time between the arrival of a frame and its use
@@ -140,13 +140,13 @@ public:
     /* output made but not sent yet (seconds), added to the measured latency */
     void SetOutputBacklog(std::function<_REAL()> f) { outputBacklog = f; }
     int BufferFrames() const { return iBufferFrames; }
-    _REAL RateOffset() const { return rRateOffset; }
+    _REAL RateOffset() const { return clock.RateOffset(); }
     /* the last measured latency and the filtered one, in seconds; false before the first frame */
-    bool Latency(_REAL& rNow, _REAL& rFiltered) const { rNow = rLatency; rFiltered = rLatencyFilt; return bLatency; }
+    bool Latency(_REAL& rNow, _REAL& rFiltered) const { return clock.Latency(rNow, rFiltered); }
     /* the latency the loop holds, taken once the start has settled (20 to 60 s); until then
        the latency measured so far, and LatencyLocked() is false */
-    _REAL LatencyTarget() const { return rLatencyTarget; }
-    bool LatencyLocked() const { return bLatencyLocked; }
+    _REAL LatencyTarget() const { return clock.Target(); }
+    bool LatencyLocked() const { return clock.Locked(); }
 
     void GetFAC(CVector<_BINARY>& vecbiOut);
     void GetSDC(CVector<_BINARY>& vecbiOut, int iNumBits);
@@ -193,11 +193,7 @@ private:
     bool bStarved = false; /* nothing came in time for the last frame */
     int iBufferFrames;
     std::function<_REAL()> outputBacklog;
-    bool bLatency;
-    bool bLatencyLocked = false;
-    int iLatencyFrames = 0;
-    _REAL rLatencyTarget = 0, rLatencyCheck = 0;
-    _REAL rLatency, rLatencyFilt, rIntegral, rRateOffset;
+    CTxClock clock;
 };
 
 class CMDIFACSource : public CTransmitterModul<_BINARY, _BINARY>

@@ -21,6 +21,7 @@ class QPushButton;
 class QLabel;
 class QComboBox;
 class CTx;
+class SoapyTxButton;
 
 class MDITxDialog : public QDialog
 {
@@ -40,6 +41,9 @@ private slots:
 
 private:
     CTx& tx;
+#ifdef HAVE_SDR_TX
+    SoapyTxButton* sdrButton = nullptr;
+#endif
     QLineEdit* pAddress;
     QPushButton* pStartStop;
     QComboBox* pOutput;

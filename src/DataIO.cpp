@@ -37,6 +37,15 @@
 * MSC data                                                                    *
 \******************************************************************************/
 /* Transmitter -------------------------------------------------------------- */
+void CReadData::Stop()
+{
+#ifdef HAVE_SDR_TX
+    capture.reset();
+#endif
+    if (pSound)
+        pSound->Close();
+}
+
 void CReadData::ProcessDataInternal(CParameter& Parameters)
 {
     /* Get data from sound interface */
@@ -44,10 +53,15 @@ void CReadData::ProcessDataInternal(CParameter& Parameters)
     {
         return;
     }
-    else
-    {
+#ifdef HAVE_SDR_TX
+    if (levels) {
+        // Open capture only once the SDR has finished device setup.
+        if (!capture)
+            capture.reset(new CTxAudioCapture(*pSound, Parameters, iSampleRate, iOutputBlockSize, *levels));
+        capture->Read(vecsSoundBuffer);
+    } else
+#endif
         pSound->Read(vecsSoundBuffer, Parameters);
-    }
     /* Write data to output buffer */
     for (int i = 0; i < iOutputBlockSize; i++)
         (*pvecOutputData)[i] = vecsSoundBuffer[i];
@@ -72,7 +86,10 @@ void CReadData::InitInternal(CParameter& Parameters)
                               (_REAL) 0.4 /* 400 ms */ * 2 /* stereo */);
 
     /* Init sound interface and intermediate buffer */
-    if(pSound) pSound->Init(iSampleRate, iOutputBlockSize, false);
+#ifdef HAVE_SDR_TX
+    if (!levels)
+#endif
+        if (pSound) pSound->Init(iSampleRate, iOutputBlockSize, false);
     vecsSoundBuffer.Init(iOutputBlockSize);
 
     /* Init level meter */

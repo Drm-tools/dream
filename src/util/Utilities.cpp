@@ -118,6 +118,21 @@ _REAL CSignalLevelMeter::Level()
 void
 CDRMBandpassFilt::Process(CVector < _COMPLEX > &veccData)
 {
+	if (filterType == FT_TRANSMITTER)
+	{
+		// Complex overlap-save. Keep the previous unfiltered symbol in
+		// the first half and discard the circular part of the convolution.
+		for (int i = 0; i < iBlockSize; ++i)
+			cvecDataTmp[iBlockSize + i] = veccData[i];
+		const CComplexVector filtered = Ifft(Fft(cvecDataTmp, FftPlanBP) * cvecB, FftPlanBP);
+		for (int i = 0; i < iBlockSize; ++i)
+		{
+			cvecDataTmp[i] = veccData[i];
+			veccData[i] = filtered[iBlockSize + i];
+		}
+		return;
+	}
+
 	int i;
 
 	/* Copy CVector data in CMatlibVector */
@@ -144,9 +159,7 @@ CDRMBandpassFilt::Init(int iSampleRate, int iNewBlockSize, _REAL rOffsetHz,
 
 	/* Set internal parameter */
 	iBlockSize = iNewBlockSize;
-
-	/* Init temporary vector */
-	cvecDataTmp.Init(iBlockSize);
+	filterType = eNFiTy;
 
 	/* Choose correct filter for chosen DRM bandwidth. Also, adjust offset
 	   frequency for different modes. E.g., 5 kHz mode is on the right side
@@ -213,18 +226,29 @@ CDRMBandpassFilt::Init(int iSampleRate, int iNewBlockSize, _REAL rOffsetHz,
 	/* FFT plan is initialized with the long length */
 	FftPlanBP.Init(iBlockSize * 2);
 
+	const CRealVector vecrFilter = FirLP(rBPFiltBW, Nuttallwin(iBlockSize));
+	if (filterType == FT_TRANSMITTER)
+	{
+		// A cosine passes OFDM sidelobes around the opposite IF too.
+		// Keep only the desired exponential. Preserve the old passband
+		// gain, including the unmodulated low-pass case at DC.
+		const CReal gain = rNormCurFreqOffset == 0.0 ? 1.0 : 0.5;
+		cvecDataTmp.Init(2 * iBlockSize);
+		CComplexVector taps(2 * iBlockSize, CComplex(0.0, 0.0));
+		for (int i = 0; i < iBlockSize; ++i)
+			taps[i] = gain * vecrFilter[i] * std::polar(1.0, 2 * crPi * rNormCurFreqOffset * i);
+		cvecB.Init(2 * iBlockSize);
+		cvecB = Fft(taps, FftPlanBP);
+		return;
+	}
+
 	/* State memory (init with zeros) and data vector */
+	cvecDataTmp.Init(iBlockSize);
 	rvecZReal.Init(iBlockSize, (CReal) 0.0);
 	rvecZImag.Init(iBlockSize, (CReal) 0.0);
-	rvecDataReal.Init(iBlockSize);
-	rvecDataImag.Init(iBlockSize);
 
 	/* "+ 1" because of the Nyquist frequency (filter in frequency domain) */
 	cvecB.Init(iBlockSize + 1);
-
-	/* Actual filter design */
-	CRealVector vecrFilter(iBlockSize);
-	vecrFilter = FirLP(rBPFiltBW, Nuttallwin(iBlockSize));
 
 	/* Copy actual filter coefficients. It is important to initialize the
 	   vectors with zeros because we also do a zero-padding */

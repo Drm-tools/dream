@@ -32,7 +32,10 @@
 #include "util/Modul.h"
 #include "sound/soundinterface.h"
 #include "util/Utilities.h"
-#include "resample/Resample.h"
+#include "resample/TxClock.h"
+#ifdef HAVE_SDR_TX
+#include "sound/SoapyTx.h"
+#endif
 #include <functional>
 #include <vector>
 #ifdef QT_MULTIMEDIA_LIB
@@ -77,7 +80,12 @@ public:
     }
 
     void SetSoundInterface(CSoundOutInterface* device) { pSound = device; }
-    void Stop() { if (pSound != nullptr) pSound->Close(); }
+    void Stop();
+#ifdef HAVE_SDR_TX
+    SoapyTxConfig sdrConfig;
+    void DrainSDR();
+    unsigned SDRUnderruns() const { return sdr.underruns(); }
+#endif
     std::string GetSoundInterfaceVersion() { return pSound->GetVersion(); }
 
     void SetWriteToFile(const std::string strNFN)
@@ -98,11 +106,14 @@ public:
     void SetPaceInput(CSoundInInterface* p) { pPaceIn = p; }
     /* the resampled samples which wait for a whole block to be sent, in seconds: output time
        already made, which the rate lock adds to the latency it measures */
-    _REAL ResampledBacklog() const { return iSampleRate > 0 ? _REAL(vecsResFifo.size() / 2) / _REAL(iSampleRate) : 0; }
+    _REAL ResampledBacklog() const { return iSampleRate > 0 ? _REAL(resampler.Samples() / 2) / _REAL(iSampleRate) : 0; }
     /* number of complete DRM frames written so far */
     int GetFramesWritten() const { return iFramesWritten; }
 
 protected:
+#ifdef HAVE_SDR_TX
+    SoapyTx sdr;
+#endif
     FILE*			pFileTransmitter;
     CSoundOutInterface*	pSound;
     std::string     soundDevice;
@@ -135,9 +146,7 @@ protected:
     CSoundInInterface* pPaceIn = nullptr;
     bool bPaceFlush = false; /* the input which waited before the first block is thrown away */
     CParameter* pParameters = nullptr;
-    CResample ResampleI, ResampleQ;
-    CVector<_REAL> vecrResInI, vecrResInQ, vecrResOutI, vecrResOutQ;
-    std::vector<short> vecsResFifo;
+    CTxStereoResampler resampler;
     CVector<short> vecsChunk;
     CVector<short> vecsPace;
 

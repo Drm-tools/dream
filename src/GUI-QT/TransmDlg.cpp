@@ -31,11 +31,17 @@
 #include <QCloseEvent>
 #include <QTreeWidget>
 #include <QFileDialog>
+#include <QMessageBox>
+#include <QStatusBar>
 #include <QTextEdit>
 #include <QProgressBar>
 #include <QHeaderView>
 #include <QWhatsThis>
 #include "../main-Qt/ctx.h"
+#ifdef HAVE_SDR_TX
+#include "SoapyTxDlg.h"
+#include "../sound/SoapyTx.h"
+#endif
 
 TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	:
@@ -413,6 +419,18 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
     menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+#ifdef HAVE_SDR_TX
+    sdrButton = new SoapyTxButton(tx, this);
+    statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
+    statusBar()->addPermanentWidget(sdrButton);
+    auto updateOutput = [this] {
+        const bool audio = tx.sdrConfig().device.empty();
+        GroupBoxOutput->setEnabled(audio);
+        GroupBoxOutputOption->setEnabled(audio);
+    };
+    connect(sdrButton, &QPushButton::clicked, this, updateOutput);
+    updateOutput();
+#endif
 
 	connect(actionAbout_Dream, SIGNAL(triggered()), &AboutDlg, SLOT(show()));
     connect(actionWhats_This, SIGNAL(triggered()), reinterpret_cast<QObject*>(this), SLOT(OnWhatsThis()));
@@ -565,6 +583,16 @@ void TransmDialog::OnSysTrayActivated(QSystemTrayIcon::ActivationReason reason)
 
 void TransmDialog::OnTimer()
 {
+#ifdef HAVE_SDR_TX
+    sdrButton->refresh();
+#endif
+    if (bIsStarted && !TimerStop.isActive() && !tx.isRunning()) {
+        const auto error = tx.GetLastError();
+        OnTimerStop();
+        if (!error.empty())
+            QMessageBox::warning(this, tr("Transmitter stopped"), QString::fromStdString(error));
+        return;
+    }
 	/* Set value for input level meter (only in "start" mode) */
 	if (bIsStarted)
 	{

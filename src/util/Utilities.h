@@ -102,8 +102,7 @@ protected:
 
 	CRealVector		rvecZReal; /* State memory real part */
 	CRealVector		rvecZImag; /* State memory imaginary part */
-	CRealVector		rvecDataReal;
-	CRealVector		rvecDataImag;
+	EFiltType		filterType;
 	CFftPlans		FftPlanBP;
 	CComplexVector	cvecB;
 };

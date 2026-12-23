@@ -6,6 +6,7 @@
 #include <atomic>
 
 class CDRMTransmitter;
+struct SoapyTxConfig;
 
 class CTx : public CTRx
 {
@@ -14,6 +15,10 @@ public:
     explicit CTx(CDRMTransmitter& nRx, CTRx *parent = nullptr);
     virtual ~CTx() override;
     void run() override;
+#ifdef HAVE_SDR_TX
+    SoapyTxConfig& sdrConfig();
+    unsigned sdrUnderruns() const;
+#endif
     bool isRunning() { return eRunState != STOPPED; }
     /* With the window the transmitter thread stays alive and waits for Restart() (the
        Start button) instead of transmitting as soon as the program starts */
