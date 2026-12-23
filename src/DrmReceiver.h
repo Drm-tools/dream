@@ -341,6 +341,7 @@ public:
     void CloseSoundInterfaces();
 
 protected:
+    std::string lastLiveInput;
     void SetInTrackingMode();
     void SetInTrackingModeDelayed();
     void InitsForAllModules();

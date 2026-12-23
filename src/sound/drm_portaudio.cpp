@@ -111,10 +111,10 @@ CPaCommon::~CPaCommon()
 void
 CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions, string& defaultDevice)
 {
-    vector < string > tmp;
-
     names.clear();
+    devices.clear();
     descriptions.clear();
+    const PaDeviceIndex defaultIndex = is_capture ? Pa_GetDefaultInputDevice() : Pa_GetDefaultOutputDevice();
     int numDevices = Pa_GetDeviceCount();
     if (numDevices < 0)
         throw string("PortAudio error: ") + Pa_GetErrorText(numDevices);
@@ -135,6 +135,8 @@ CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions
             }
             cerr<< api+deviceInfo->name << endl;
             names.push_back(api+deviceInfo->name);
+            if (i == defaultIndex)
+                defaultDevice = names.back();
             descriptions.push_back("");
             devices.push_back(i);
         }

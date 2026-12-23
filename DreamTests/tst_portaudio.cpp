@@ -9,7 +9,15 @@ static void* context;
 extern "C" {
 PaError Pa_Initialize() { return paNoError; }
 PaError Pa_Terminate() { return paNoError; }
-PaDeviceIndex Pa_GetDeviceCount() { return 0; }
+PaDeviceIndex Pa_GetDeviceCount() { return 1; }
+PaDeviceIndex Pa_GetDefaultInputDevice() { return 0; }
+const PaDeviceInfo* Pa_GetDeviceInfo(PaDeviceIndex index) {
+    assert(index == 0);
+    static PaDeviceInfo info{};
+    info.name = "Loopback";
+    info.maxInputChannels = 2;
+    return &info;
+}
 PaHostApiIndex Pa_GetHostApiCount() { return 0; }
 PaDeviceIndex Pa_GetDefaultOutputDevice() { return 0; }
 PaError Pa_OpenStream(PaStream** stream, const PaStreamParameters*, const PaStreamParameters*,
@@ -27,6 +35,12 @@ PaError Pa_CloseStream(PaStream*) { return paNoError; }
 
 int main()
 {
+    CPaCommon input(true);
+    std::vector<std::string> names, descriptions;
+    std::string defaultInput;
+    input.Enumerate(names, descriptions, defaultInput);
+    assert(names.size() == 1 && defaultInput == "Loopback");
+
     CPaCommon output(false);
     output.Init(48000, 512, false);
     assert(playback);
