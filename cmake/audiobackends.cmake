@@ -41,6 +41,7 @@ if(ENABLE_SDR_TX)
     target_compile_definitions(dream PRIVATE HAVE_SDR_TX)
     target_sources(dream PRIVATE src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp)
     if(USE_QT)
-        target_sources(dream PRIVATE src/GUI-QT/SoapyTxDlg.cpp)
+        target_sources(dream PRIVATE src/GUI-QT/SoapyTxDlg.cpp
+            src/GUI-QT/TxSpectrumDlg.cpp src/sound/TxSpectrum.cpp)
     endif()
 endif()
