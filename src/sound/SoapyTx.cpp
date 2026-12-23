@@ -267,7 +267,17 @@ struct SoapyTx::Session {
         converter = soxr_create(inputRate, actual, 2, &err, &io, nullptr, &runtime);
         if (err || !converter)
             throw std::runtime_error(soxr_strerror(err));
-        stream = radio->setupStream(tx, format, {ch});
+        SoapySDR::Kwargs streamArgs;
+        if (radio->getDriverKey() == "HackRF") {
+            // SoapyHackRF queues 15 transfers of 131072 complex samples by
+            // default. At 1 MS/s it can accept almost two seconds before
+            // applying backpressure, draining the live audio startup reserve.
+            // Aim for a quarter second, retaining at least two transfers.
+            const double buffers = std::max(2.0, std::floor(actual * 0.25 / 131072));
+            if (buffers < 15)
+                streamArgs["buffers"] = std::to_string(int(buffers));
+        }
+        stream = radio->setupStream(tx, format, {ch}, streamArgs);
         if (!stream)
             throw std::runtime_error("Cannot configure TX stream");
         mtu = std::min<size_t>(radio->getStreamMTU(stream), 16384);
