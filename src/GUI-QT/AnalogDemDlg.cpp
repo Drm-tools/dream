@@ -129,9 +129,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	PhaseDial->scaleDraw()->enableComponent(QwtAbstractScaleDraw::Labels, false);
 #endif
 
-#ifdef HAVE_SPEEX
-    SpinBoxNoiRedLevel->setValue(rx.GetAMNoiseReductionLevel());
-#else
+#ifndef HAVE_SPEEX
 	RadioButtonNoiRedSpeex->hide();
 	SpinBoxNoiRedLevel->hide();
 #endif
@@ -358,6 +356,7 @@ void AnalogDemDlg::UpdateControls()
 #ifdef HAVE_SPEEX
 	/* Set speex spinbox enable state */
 	SpinBoxNoiRedLevel->setEnabled(RadioButtonNoiRedSpeex->isChecked());
+    SpinBoxNoiRedLevel->setValue(rx.GetAMNoiseReductionLevel());
 #endif
 
 	/* Set filter bandwidth */
