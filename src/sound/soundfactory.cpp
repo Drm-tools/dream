@@ -51,6 +51,10 @@
 #include "drm_portaudio.h"
 #endif
 
+#ifdef USE_QTMULTIMEDIA
+#include "drm_qtmultimedia.h"
+#endif
+
 #ifdef USE_OPENSL
 #include "../android/soundin.h"
 #include "../android/soundout.h"
@@ -183,7 +187,7 @@ CSoundFactoryIn::CSoundFactoryIn(Mode mode) : mode(mode)
     // drivers.push_back(new CSoundInNull());
 }
 
-CSoundFactoryOut::CSoundFactoryOut():CSoundFactory<CSoundOutInterface>()
+CSoundFactoryOut::CSoundFactoryOut(CSoundFactoryIn::Mode mode):CSoundFactory<CSoundOutInterface>()
 {
 #ifdef _WIN32
   drivers.push_back(new CSoundOutMMSystem());
@@ -211,6 +215,14 @@ CSoundFactoryOut::CSoundFactoryOut():CSoundFactory<CSoundOutInterface>()
 
 #ifdef USE_OPENSL
   drivers.push_back(new COpenSLESOut());
+#endif
+
+#ifdef USE_QTMULTIMEDIA
+  // After the native drivers, the first one stays the default.
+  if (mode == CSoundFactoryIn::Mode::Receiver)
+    drivers.push_back(new CSoundOutQt());
+#else
+  (void)mode;
 #endif
 
   drivers.push_back(new CSoundOutStdout());

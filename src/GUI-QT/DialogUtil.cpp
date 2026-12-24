@@ -205,12 +205,11 @@ CAboutDlg::CAboutDlg(QWidget* parent):
 #ifdef USE_JACK
         "<li><b>libjack</b> (The Jack Audio Connection Kit) <i>http://www.jackaudio.org</i></li>"
 #endif
-#ifdef QT_MULTIMEDIA_LIB
-		"<li><b>Qt Multimedia</b>(" + QString(QT_VERSION_STR) + ") <i>http://qt-project.org</i></li>"
-#else
-# ifdef WIN32
+#ifdef USE_QTMULTIMEDIA
+		"<li><b>Qt Multimedia</b> (" + QString(QT_VERSION_STR) + ") <i>http://qt-project.org</i></li>"
+#endif
+#ifdef WIN32
 		"<li><b>Windows Waveform Audio</b>(WinMM) <i>https://docs.microsoft.com</i></li>"
-# endif
 #endif
         "</ul><br><br><hr/><br><br>"
         "<center><b>HISTORY</b></center><br>"

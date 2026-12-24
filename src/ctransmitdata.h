@@ -38,9 +38,6 @@
 #endif
 #include <functional>
 #include <vector>
-#ifdef QT_MULTIMEDIA_LIB
-# include <QIODevice>
-#endif
 
 class CTransmitData : public CTransmitterModul<_COMPLEX, _COMPLEX>
 {

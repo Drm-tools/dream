@@ -266,16 +266,11 @@ win32 {
   DEFINES += _USE_MATH_DEFINES HAVE_SETUPAPI HAVE_LIBZ _CRT_SECURE_NO_WARNINGS HAVE_LIBZ HAVE_LIBPCAP HAVE_STDINT_H
   SOURCES += src/windows/Pacer.cpp src/windows/platform_util.cpp
   HEADERS += src/windows/platform_util.h
-  contains(QT,multimedia) {
-	CONFIG += sound
-  }
-  else {
-    HEADERS += src/windows/Sound.h
-    SOURCES += src/windows/Sound.cpp
-    LIBS += -lwinmm
-    message("with mmsystem")
-	CONFIG += sound
-  }
+  HEADERS += src/windows/Sound.h
+  SOURCES += src/windows/Sound.cpp
+  LIBS += -lwinmm
+  message("with mmsystem")
+  CONFIG += sound
   win32-g++ {
 	LIBS += -lz
   }
@@ -420,6 +415,12 @@ jack {
     HEADERS += src/linux/jack.h
     SOURCES += src/linux/jack.cpp
     message("with jack")
+}
+contains(QT,multimedia) {
+    DEFINES += USE_QTMULTIMEDIA
+    HEADERS += src/sound/drm_qtmultimedia.h
+    SOURCES += src/sound/drm_qtmultimedia.cpp
+    message("with Qt Multimedia audio output for the receiver")
 }
 soapysdr {
     DEFINES += USE_SOAPYSDR

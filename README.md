@@ -91,6 +91,13 @@ fetch step and omit `QWT_SOURCE_DIR`. Use `-DENABLE_BWS=OFF` to omit the
 broadcast website viewer and its Qt WebEngine dependency. A standalone
 console build uses `-DUSE_QT=OFF` and needs neither Qt nor Qwt.
 
+Add `-DENABLE_QTMULTIMEDIA=ON` (Debian package `qt6-multimedia-dev`) to
+let the receiver play through Qt Multimedia. Its devices are in the menu
+Sound Card, Audio Output, Device next to those of the other drivers, with
+"Qt: " in front of the name, which also works for `--snddevout`. It is an
+output only: signal input and the transmitter need one of the other
+drivers.
+
 To run the AAC and xHE-AAC round-trip tests, add
 `-DENABLE_CODEC_TESTS=ON` to the configure command, build and run
 `(cd build/qt6 && ctest --output-on-failure)`.

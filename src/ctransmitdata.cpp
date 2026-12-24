@@ -183,21 +183,7 @@ void CTransmitData::SendBlock(CVector<short>& vecsOut)
     }
 #endif
     /* Write data to sound card. Must be a blocking function */
-#ifdef QT_MULTIMEDIA_LIB
-    bool bBad = true;
-    if(pIODevice)
-    {
-        qint64 n = 2*vecsOut.Size();
-        qint64 m = pIODevice->write(reinterpret_cast<char*>(&vecsOut[0]), n);
-        if(m==n)
-            bBad = false;
-    }
-    if(bBad) {
-        cerr << "problem writing to sound card" << endl;
-    }
-#else
     pSound->Write(vecsOut);
-#endif
 
     /* as many samples in as out: the reader of our output runs on the clock which writes our
        input */

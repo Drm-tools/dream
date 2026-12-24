@@ -36,10 +36,6 @@
 #include "../util/FileTyper.h"
 #include "../main-Qt/crx.h"
 
-#ifdef QT_MULTIMEDIA_LIB
-# include <QAudioDeviceInfo>
-#endif
-
 #ifdef HAVE_LIBPCAP
 # define PCAP_FILES " *.pcap"
 #else
