@@ -195,6 +195,9 @@ public:
     CQtAudioThread(const QAudioDevice& device, const QAudioFormat& format, int iBlockBytes, int iBlocks) :
         fifo(iBlockBytes, iBlocks), device(device), format(format)
     {
+        /* Since Qt 6.10 the sink is filled in the thread of the device it reads from. That must not
+           be the thread which made this object: it is busy with the signal. */
+        fifo.moveToThread(this);
         start();
         started.acquire();
     }
