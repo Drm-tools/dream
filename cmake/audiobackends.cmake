@@ -2,7 +2,7 @@ option(ENABLE_ALSA "Enable ALSA" OFF)
 option(ENABLE_PORTAUDIO "Enable PortAudio" OFF)
 option(ENABLE_PULSEAUDIO "Enable PulseAudio" OFF)
 option(ENABLE_JACK "Enable JACK" OFF)
-option(ENABLE_QTMULTIMEDIA "Enable Qt Multimedia audio output (needs USE_QT)" OFF)
+option(ENABLE_QTMULTIMEDIA "Enable Qt Multimedia audio output (needs USE_QT)" OFF) #Strongly experimental! use only at your own risk!
 option(ENABLE_SOAPYSDR "Enable SoapySDR reception" OFF)
 option(ENABLE_SDR_TX "Enable SoapySDR transmission using libsoxr" OFF)
 
