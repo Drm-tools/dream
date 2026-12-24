@@ -113,6 +113,12 @@ jobs:
           src/sound/TxAudioCapture.cpp -o test-txclock
         timeout 30 ./test-txclock
 
+    - name: Check TX spectrum frequency, level and occupied bandwidth
+      run: |
+        g++ -std=c++11 -O2 -DNO_QT -pthread DreamTests/tst_txspectrum.cpp \
+          src/sound/TxSpectrum.cpp src/matlib/MatlibStdToolbox.cpp -lfftw3 -o test-txspectrum
+        ./test-txspectrum
+
     - name: Test SoapySDR TX with a simulated device
       run: |
         g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \

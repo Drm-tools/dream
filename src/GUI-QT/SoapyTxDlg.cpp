@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "SoapyTxDlg.h"
+#include "TxSpectrumDlg.h"
 #include "../main-Qt/ctx.h"
 #include "../sound/SoapyTx.h"
 #include <QCheckBox>
@@ -63,6 +64,10 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     row->addWidget(gain);
     row->addWidget(slider, 1);
     row->addWidget(peak);
+    auto analyze = new QPushButton(tr("TX spectrum…"));
+    analyze->setToolTip(tr("Monitor the digital I/Q samples sent to the SDR"));
+    row->addWidget(analyze);
+    connect(analyze, &QPushButton::clicked, this, &SoapyTxButton::showSpectrum);
     auto showGain = [this, gain](int value) {
         gain->setText(tr("I/Q +%1 dB").arg(value / 10.0, 0, 'f', 1));
         this->tx.sdrConfig().levels->gainDb = value / 10.0f;
@@ -72,6 +77,15 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     connect(slider, &QSlider::valueChanged, this, showGain);
     refresh();
     connect(this, &QPushButton::clicked, this, &SoapyTxButton::configure);
+}
+
+void SoapyTxButton::showSpectrum()
+{
+    if (!spectrum)
+        spectrum = new TxSpectrumDlg(tx, parentWidget());
+    spectrum->showNormal();
+    spectrum->raise();
+    spectrum->activateWindow();
 }
 
 void SoapyTxButton::refresh()
