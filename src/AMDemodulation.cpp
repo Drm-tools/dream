@@ -28,6 +28,7 @@
 \******************************************************************************/
 
 #include "AMDemodulation.h"
+#include <cmath>
 
 
 /* Implementation *************************************************************/
@@ -187,9 +188,9 @@ void CAMDemodulation::InitInternal(CParameter& Parameters)
 
     /* Init frequency offset acquisition (start new acquisition) */
     FreqOffsAcq.Init(iSymbolBlockSize);
-    if(bAutoFreqAcquIsEnabled) 
+    if (bAutoFreqAcquIsEnabled)
     {
-    FreqOffsAcq.Start((CReal) 0.0); /* Search entire bandwidth */
+        FreqOffsAcq.Start(0, eDemodType == DT_AM ? AMSS_IF_FILTER_BW / (2 * iSigSampleRate) : 0);
     }
     else
     {
@@ -690,14 +691,17 @@ bool CFreqOffsAcq::Run(const CVector<_REAL>& vecrInpData)
             vecrPSD = SqMag(rfft(vecrFFTInput, FftPlanAcq));
 
             /* Calculate frequency from maximum peak in spectrum */
-            CReal rMaxPeak; /* Not needed, dummy */
+            CReal rMaxPeak;
             int iIndMaxPeak;
             Max(rMaxPeak, iIndMaxPeak /* out */,
                 vecrPSD(iSearchWinStart + 1, iSearchWinEnd));
 
-            /* Calculate estimated relative frequency offset */
+            if (rMaxPeak <= 0)
+                return false; // Silence before the input starts is not a carrier.
+
+            /* The real FFT has N/2 + 1 bins, spaced by 1/N. */
             rCurNormFreqOffset =
-                (CReal) (iIndMaxPeak + iSearchWinStart) / iHalfBuffer / 2;
+                (CReal) (iIndMaxPeak + iSearchWinStart) / iTotalBufferSize;
 
             /* Reset acquisition flag and Set return flag to show that new
                result is available*/
@@ -731,14 +735,17 @@ void CFreqOffsAcq::Init(const int iNewBlockSize)
     FftPlanAcq.Init(iTotalBufferSize);
 }
 
-void CFreqOffsAcq::Start(const CReal rNewNormCenter)
+void CFreqOffsAcq::Start(CReal rNewNormCenter, CReal edgeMargin)
 {
     /* Search window indices for aquisition. If input parameter is
        zero, we use the entire bandwidth for acquisition (per definition) */
     if (rNewNormCenter == (CReal) 0.0)
     {
-        iSearchWinStart = 1; /* Do not use DC */
-        iSearchWinEnd = iHalfBuffer;
+        // A strong low-frequency tone can otherwise win the peak search
+        // even though the lower AMSS sideband would cross DC.
+        const int margin = int(std::ceil(edgeMargin * iTotalBufferSize));
+        iSearchWinStart = 1 + margin;
+        iSearchWinEnd = margin ? iHalfBuffer - iSearchWinStart : iHalfBuffer;
     }
     else
     {
