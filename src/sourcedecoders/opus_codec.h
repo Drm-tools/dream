@@ -130,8 +130,8 @@ int opusDecInit(
 
 void *opusDecDecode(
 	opus_decoder *dec,
-	unsigned char *error,
-	unsigned char *channels,
+	CAudioCodec::EDecError& error,
+	int& channels,
 	unsigned char *buffer,
 	unsigned long buffer_size
 	);

@@ -40,8 +40,6 @@
 
 #define AMSS_FILTER_LAMBDA						((CReal) 0.9876)
 
-#define AMSS_IF_FILTER_BW						((CReal) 300.0)
-
 #define AMSS_RESAMPLER_LOOP_GAIN				((CReal) 0.00001)
 #define	AMSS_RECURSIVE_FILTER_GAIN				((CReal) 0.05)
 #define	AMSS_12kHz_SAMPLES_PER_BIT				256
