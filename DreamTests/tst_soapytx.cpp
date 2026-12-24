@@ -18,6 +18,7 @@ struct Results {
     double lo = 0, gain = 0, stage = 0;
     bool clock = false, antenna = false, setting = false, bandwidth = false;
     std::vector<float> samples;
+    Kwargs streamArgs;
 } result;
 
 class MockTx : public Device {
@@ -27,7 +28,7 @@ class MockTx : public Device {
 public:
     explicit MockTx(const std::string& m) : mode(m) { ++result.devices; }
     ~MockTx() override { --result.devices; }
-    std::string getDriverKey() const override { return "dreamtest"; }
+    std::string getDriverKey() const override { return mode == "hackrf" ? "HackRF" : "dreamtest"; }
     size_t getNumChannels(int d) const override { return d == SOAPY_SDR_TX ? 2 : 0; }
     std::vector<std::string> getStreamFormats(int, size_t) const override
     { return {mode == "float" ? SOAPY_SDR_CF32 : SOAPY_SDR_CS16}; }
@@ -64,9 +65,11 @@ public:
     }
     void setGain(int, size_t, double value) override { ++result.gainWrites; result.gain = value; }
     void setGain(int, size_t, const std::string&, double value) override { result.stage = value; }
-    Stream* setupStream(int d, const std::string&, const std::vector<size_t>& ch, const Kwargs&) override
+    Stream* setupStream(int d, const std::string&, const std::vector<size_t>& ch, const Kwargs& args) override
     {
         assert(d == SOAPY_SDR_TX && ch.size() == 1 && ch[0] == 1);
+        result.streamArgs = args;
+        if (mode != "hackrf") assert(args.empty());
         ++result.streams;
         return reinterpret_cast<Stream*>(this);
     }
@@ -118,6 +121,17 @@ int main()
         const double phase = i * 6.283185307179586 * 6000 / 48000;
         iq[2*i] = short(12000 * cos(phase));
         iq[2*i+1] = short(12000 * sin(phase));
+    }
+    for (const auto& rate : {"1000000", "2000000", "4000000", "8000000"}) {
+        result = Results();
+        auto hack = cfg;
+        hack.device = "driver=dreamtest,serial=hackrf";
+        hack.rate = rate;
+        output.open(hack, 48000, 6000);
+        output.close(false);
+        if (hack.rate == "8000000") assert(result.streamArgs.empty());
+        else assert(result.streamArgs.at("buffers") ==
+                    (hack.rate == "4000000" ? "7" : hack.rate == "2000000" ? "3" : "2"));
     }
     for (const auto& serial : {"short", "float"}) {
         result = Results();

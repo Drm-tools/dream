@@ -36,6 +36,7 @@
 #include <QTextEdit>
 #include <QProgressBar>
 #include <QHeaderView>
+#include <QScrollArea>
 #include <QWhatsThis>
 #include "../main-Qt/ctx.h"
 #ifdef HAVE_SDR_TX
@@ -54,6 +55,12 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	bCloseRequested(false), iButtonCodecState(0)
 {
 	setupUi(this);
+    // Keep service controls reachable on short screens and at high DPI.
+    auto *scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(takeCentralWidget());
+    setCentralWidget(scroll);
 #if QWT_VERSION < 0x060100
     ProgrInputLevel->setScalePosition(QwtThermo::BottomScale);
     ProgrInputLevelR->setScalePosition(QwtThermo::BottomScale);
