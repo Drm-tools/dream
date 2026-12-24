@@ -363,6 +363,8 @@ void CDRMTransmitter::Init() {
     InitMDI();
   else
     ReadData.SetSoundInterface(soundinfactory.GetItem());
+  /* the device chosen since the last start can belong to another driver */
+  TransmitData.SetSoundInterface(soundoutfactory.GetItem());
 
   /* The xHE-AAC audio entity (SDC type 9) does not fit in the 4-QAM SDC of
      the narrow channels and of robustness mode D: use the 16-QAM SDC then */

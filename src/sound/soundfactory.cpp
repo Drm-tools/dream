@@ -187,7 +187,7 @@ CSoundFactoryIn::CSoundFactoryIn(Mode mode) : mode(mode)
     // drivers.push_back(new CSoundInNull());
 }
 
-CSoundFactoryOut::CSoundFactoryOut(CSoundFactoryIn::Mode mode):CSoundFactory<CSoundOutInterface>()
+CSoundFactoryOut::CSoundFactoryOut():CSoundFactory<CSoundOutInterface>()
 {
 #ifdef _WIN32
   drivers.push_back(new CSoundOutMMSystem());
@@ -219,10 +219,7 @@ CSoundFactoryOut::CSoundFactoryOut(CSoundFactoryIn::Mode mode):CSoundFactory<CSo
 
 #ifdef USE_QTMULTIMEDIA
   // After the native drivers, the first one stays the default.
-  if (mode == CSoundFactoryIn::Mode::Receiver)
-    drivers.push_back(new CSoundOutQt());
-#else
-  (void)mode;
+  drivers.push_back(new CSoundOutQt());
 #endif
 
   drivers.push_back(new CSoundOutStdout());

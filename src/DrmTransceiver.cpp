@@ -31,7 +31,7 @@
 
 CDRMTransceiver::CDRMTransceiver(CSettings* nPsettings, CSoundFactoryIn::Mode mode):
     Parameters(*(new CParameter())), pSettings(nPsettings),
-    soundinfactory(mode), soundoutfactory(mode)
+    soundinfactory(mode), soundoutfactory()
 {
 }
 

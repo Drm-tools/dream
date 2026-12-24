@@ -53,7 +53,9 @@ MDITxDialog::MDITxDialog(CTx& ntx, QWidget* parent)
     for (size_t i = 0; i < names.size(); i++) {
         bFound = bFound || names[i] == current;
         outputNames.push_back(names[i]);
-        pOutput->addItem(QString::fromStdString(descriptions[i].empty() ? names[i] : descriptions[i]));
+        const std::string text = descriptions[i].empty() ? names[i] :
+            descriptions[i] == "default" ? names[i] + " [default]" : descriptions[i];
+        pOutput->addItem(QString::fromStdString(text));
         if (names[i] == current || (current.empty() && names[i] == defaultOutput))
             pOutput->setCurrentIndex(int(i));
     }

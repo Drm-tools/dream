@@ -116,6 +116,8 @@ void CTx::SetInputDevice(string s)
 void CTx::SetOutputDevice(string s)
 {
     tx.SetOutputDevice(s);
+    if (eRunState == RUNNING)
+        eRunState = RESTART; /* go on transmitting on the new device */
 }
 
 std::string CTx::GetInputDevice()

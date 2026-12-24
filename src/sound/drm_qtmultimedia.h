@@ -1,6 +1,6 @@
 /******************************************************************************\
  * Description:
- *	Qt Multimedia audio output for the receiver
+ *	Qt Multimedia audio output
  *
  ******************************************************************************
  *
@@ -30,7 +30,7 @@ class CQtAudioThread;
 
 /* The QAudioSink lives in a thread of its own and pulls the samples out of a FIFO: a QAudioSink
    must be used in one thread only, while the receiver opens its output in the GUI thread and
-   writes to it in the working thread, which also blocks for long on the signal input. */
+   writes to it in the working thread, which also blocks for long on the input. */
 class CSoundOutQt : public CSoundOutInterface
 {
 public:

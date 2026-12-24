@@ -41,6 +41,6 @@ private:
 class CSoundFactoryOut: public CSoundFactory<CSoundOutInterface>
 {
 public:
-    explicit CSoundFactoryOut(CSoundFactoryIn::Mode mode);
+    CSoundFactoryOut();
 };
 #endif // SOUNDFACTORY_H

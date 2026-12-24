@@ -1,6 +1,6 @@
 /******************************************************************************\
  * Description:
- *	Qt Multimedia audio output for the receiver
+ *	Qt Multimedia audio output
  *
  ******************************************************************************
  *
@@ -38,10 +38,15 @@
 
 using namespace std;
 
-/* The receiver writes blocks of 400 ms. Playing starts with two of them in the FIFO, so that a
-   block may come up to 400 ms late, and there is room for two more. */
+/* Both the receiver and the transmitter write blocks of 400 ms. Playing starts with two of them
+   in the FIFO, so that a block may come up to 400 ms late. The receiver does not block and has
+   room for two more. The transmitter blocks when the two are there: the sound card is its clock,
+   and with more room it would run ahead of a live or MDI input at the start. */
 static const int PREBUFFER_BLOCKS = 2;
 static const int FIFO_BLOCKS = 4;
+
+/* A sound card which plays nothing for so long is taken as stuck */
+static const int BLOCKING_TIMEOUT_MS = 5000;
 
 static const int NUM_CHANNELS = 2;
 
@@ -71,13 +76,13 @@ static vector<SQtOutput> listOutputs()
     return outputs;
 }
 
-/* Written by the receiver, read by the QAudioSink ****************************/
+/* Written by Dream, read by the QAudioSink ***********************************/
 
 class CQtAudioFifo : public QIODevice
 {
 public:
-    explicit CQtAudioFifo(int iBlockBytes) :
-        buffer(size_t(iBlockBytes) * FIFO_BLOCKS), iPrebuffer(size_t(iBlockBytes) * PREBUFFER_BLOCKS)
+    CQtAudioFifo(int iBlockBytes, int iBlocks) :
+        buffer(size_t(iBlockBytes) * size_t(iBlocks)), iPrebuffer(size_t(iBlockBytes) * PREBUFFER_BLOCKS)
     {
         open(QIODevice::ReadOnly | QIODevice::Unbuffered);
     }
@@ -109,6 +114,15 @@ public:
         memcpy(&buffer[0], data + n1, n - n1);
         iFill += n;
         return bRoom;
+    }
+
+    /* Waits until everything is read */
+    void Drain(int iTimeoutMs)
+    {
+        QMutexLocker locker(&mutex);
+        const QDeadlineTimer deadline(iTimeoutMs);
+        bPrebuffering = false; /* less than that may be left */
+        while (!bFailed && iFill > 0 && roomOrFailure.wait(&mutex, deadline)) {}
     }
 
     void Fail()
@@ -178,8 +192,8 @@ private:
 class CQtAudioThread : public QThread
 {
 public:
-    CQtAudioThread(const QAudioDevice& device, const QAudioFormat& format, int iBlockBytes) :
-        fifo(iBlockBytes), device(device), format(format)
+    CQtAudioThread(const QAudioDevice& device, const QAudioFormat& format, int iBlockBytes, int iBlocks) :
+        fifo(iBlockBytes, iBlocks), device(device), format(format)
     {
         start();
         started.acquire();
@@ -189,6 +203,13 @@ public:
     {
         quit();
         wait();
+    }
+
+    void Drain()
+    {
+        fifo.Drain(BLOCKING_TIMEOUT_MS);
+        if (!fifo.Failed()) /* and what the sink has taken */
+            msleep(static_cast<unsigned long>(iSinkBufferMs));
     }
 
     CQtAudioFifo fifo;
@@ -207,6 +228,7 @@ protected:
         const auto connection = QObject::connect(&sink, &QAudioSink::stateChanged, &sink, check);
         sink.start(&fifo);
         check();
+        iSinkBufferMs = int(min<qint64>(500, format.durationForBytes(int(sink.bufferSize())) / 1000));
         started.release();
         if (!fifo.Failed())
             exec();
@@ -218,6 +240,7 @@ private:
     const QAudioDevice device;
     const QAudioFormat format;
     QSemaphore started;
+    int iSinkBufferMs = 0;
 };
 
 /* Sound interface ************************************************************/
@@ -246,17 +269,16 @@ void CSoundOutQt::Enumerate(vector<string>& names, vector<string>& descriptions,
 
 bool CSoundOutQt::Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocking)
 {
-    bBlocking = bNewBlocking;
-
     /* The receiver calls this at every change of the audio parameters: go on playing if nothing
        changes for the sound card */
     if (pThread && !pThread->fifo.Failed() && sDevice == sOpenDevice &&
-        iNewSampleRate == iSampleRate && iNewBufferSize == iBufferSize)
+        iNewSampleRate == iSampleRate && iNewBufferSize == iBufferSize && bNewBlocking == bBlocking)
         return false;
 
     Close();
     iSampleRate = iNewSampleRate;
     iBufferSize = iNewBufferSize;
+    bBlocking = bNewBlocking;
 
     QAudioDevice device;
     if (sDevice.empty())
@@ -282,7 +304,8 @@ bool CSoundOutQt::Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocking
         return true;
     }
 
-    pThread.reset(new CQtAudioThread(device, format, iBufferSize * int(sizeof(short))));
+    pThread.reset(new CQtAudioThread(device, format, iBufferSize * int(sizeof(short)),
+        bBlocking ? PREBUFFER_BLOCKS : FIFO_BLOCKS));
     sOpenDevice = sDevice;
     return true;
 }
@@ -298,13 +321,15 @@ bool CSoundOutQt::Write(CVector<short>& psData)
         return true;
     }
     const bool bWritten = pThread->fifo.Put(reinterpret_cast<const char*>(&psData[0]),
-        size_t(psData.Size()) * sizeof(short), bBlocking ? FIFO_BLOCKS * iBlockMs : 0);
+        size_t(psData.Size()) * sizeof(short), bBlocking ? BLOCKING_TIMEOUT_MS : 0);
     const bool bUnderrun = pThread->fifo.TakeUnderrun();
     return !bWritten || bUnderrun;
 }
 
 void CSoundOutQt::Close()
 {
+    if (pThread && bBlocking) /* the end of a transmission */
+        pThread->Drain();
     pThread.reset();
 }
 

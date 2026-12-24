@@ -420,7 +420,7 @@ contains(QT,multimedia) {
     DEFINES += USE_QTMULTIMEDIA
     HEADERS += src/sound/drm_qtmultimedia.h
     SOURCES += src/sound/drm_qtmultimedia.cpp
-    message("with Qt Multimedia audio output for the receiver")
+    message("with Qt Multimedia audio output")
 }
 soapysdr {
     DEFINES += USE_SOAPYSDR
