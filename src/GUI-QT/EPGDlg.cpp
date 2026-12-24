@@ -36,6 +36,7 @@
 #include <QHideEvent>
 #include <QPixmap>
 #include <QMetaObject>
+#include <QTimeZone>
 
 EPGDlg::EPGDlg(CRx& nrx, CSettings& Settings, QWidget* parent):
     CWindow(parent, Settings, "EPG"),
