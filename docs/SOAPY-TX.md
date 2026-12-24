@@ -60,6 +60,25 @@ are appropriate for your setup.
 The SDR selection lasts for this session. Opening the application again
 defaults to sound output unless the command line explicitly requests SDR TX.
 
+### Checking the transmitted I/Q
+
+Open **Settings → TX spectrum…** or use **TX spectrum…** next to the I/Q
+meter in the audio or MDI transmitter. Opening the analyzer does not start
+transmission or open another radio. It samples the digital stream accepted
+by SoapySDR after resampling and I/Q gain. A separate RF receiver is needed
+to measure the radio, amplifier, propagation or received SNR.
+
+* Zero on the horizontal axis is the configured DRM frequency. Use **Span**
+  to zoom out and look for images. **Full rate** includes the entire sampled band.
+* The cyan trace shows a Hann-windowed FFT in dBFS per bin. A bin-centred
+  complex tone at full scale reads 0 dBFS. **Peak hold** keeps the highest
+  observed level in each bin in orange until reset or a new transmission.
+* **99% bandwidth** excludes 0.5% of the snapshot's power at each edge of
+  the sampled band. Zooming the plot does not change this estimate.
+* **I/Q peak** is the largest complex magnitude in the snapshot. The full-scale
+  warning stays on for the session, including if gain protection blocks a
+  sample between snapshots.
+
 ### Digital I/Q gain and peak level
 
 The slider adds 0 to 12 dB to both I and Q after resampling. It also works

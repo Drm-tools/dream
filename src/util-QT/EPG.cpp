@@ -1464,8 +1464,9 @@ time_t EPG::parseTime(const QString & time)
     if (time.isEmpty())
         return 0; // invalid
 
-    QDateTime dateTime = QDateTime::fromString(time, "yyyy-MM-ddThh:mm:ss.zzzZ");
-    return dateTime.toSecsSinceEpoch();
+    // The binary EPG decoder emits whole seconds with Z or a UTC offset.
+    const QDateTime dateTime = QDateTime::fromString(time, Qt::ISODate);
+    return dateTime.isValid() ? dateTime.toSecsSinceEpoch() : 0;
 }
 
 int EPG::parseDuration (const QString& duration)

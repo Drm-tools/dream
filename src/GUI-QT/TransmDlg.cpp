@@ -36,6 +36,7 @@
 #include <QTextEdit>
 #include <QProgressBar>
 #include <QHeaderView>
+#include <QScrollArea>
 #include <QWhatsThis>
 #include "../main-Qt/ctx.h"
 #ifdef HAVE_SDR_TX
@@ -54,6 +55,12 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	bCloseRequested(false), iButtonCodecState(0)
 {
 	setupUi(this);
+    // Keep service controls reachable on short screens and at high DPI.
+    auto *scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(takeCentralWidget());
+    setCentralWidget(scroll);
 #if QWT_VERSION < 0x060100
     ProgrInputLevel->setScalePosition(QwtThermo::BottomScale);
     ProgrInputLevelR->setScalePosition(QwtThermo::BottomScale);
@@ -426,6 +433,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
     // Route all entry points through the same dialog and TX interlock.
     auto sdrAction = menu_Settings->addAction(tr("SDR output…"));
+    menu_Settings->addAction(tr("TX spectrum…"), sdrButton, &SoapyTxButton::showSpectrum);
     connect(sdrAction, &QAction::triggered, sdrButton, &QPushButton::click);
     connect(menu_Settings, &QMenu::aboutToShow, this, [this, sdrAction] {
         sdrAction->setEnabled(!tx.isRunning());

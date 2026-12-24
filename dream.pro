@@ -440,8 +440,10 @@ soapysdr {
             HEADERS += src/sound/SoapyTx.h src/sound/TxAudioCapture.h
             SOURCES += src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp
             contains(QT,gui) {
-                HEADERS += src/GUI-QT/SoapyTxDlg.h
-                SOURCES += src/GUI-QT/SoapyTxDlg.cpp
+                HEADERS += src/GUI-QT/SoapyTxDlg.h src/GUI-QT/TxSpectrumDlg.h \
+                    src/sound/TxSpectrum.h src/sound/TxSpectrumTap.h
+                SOURCES += src/GUI-QT/SoapyTxDlg.cpp src/GUI-QT/TxSpectrumDlg.cpp \
+                    src/sound/TxSpectrum.cpp
             }
             message("with SoapySDR TX and libsoxr")
         }

@@ -107,13 +107,14 @@ float sampleScale(float db)
     return std::pow(10.0f, db / 20.0f);
 }
 
-void storeSample(float& out, float value) { out = value; }
-void storeSample(short& out, float value)
+bool storeSample(float& out, float value) { out = value; return true; }
+bool storeSample(short& out, float value)
 {
     // Round only after checking the positive endpoint of signed 16-bit I/Q.
     if (value >= 32767.5f)
-        throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
+        return false;
     out = static_cast<short>(std::round(value));
+    return true;
 }
 }
 
@@ -266,12 +267,23 @@ struct SoapyTx::Session {
         converter = soxr_create(inputRate, actual, 2, &err, &io, nullptr, &runtime);
         if (err || !converter)
             throw std::runtime_error(soxr_strerror(err));
-        stream = radio->setupStream(tx, format, {ch});
+        SoapySDR::Kwargs streamArgs;
+        if (radio->getDriverKey() == "HackRF") {
+            // SoapyHackRF queues 15 transfers of 131072 complex samples by
+            // default. At 1 MS/s it can accept almost two seconds before
+            // applying backpressure, draining the live audio startup reserve.
+            // Aim for a quarter second, retaining at least two transfers.
+            const double buffers = std::max(2.0, std::floor(actual * 0.25 / 131072));
+            if (buffers < 15)
+                streamArgs["buffers"] = std::to_string(int(buffers));
+        }
+        stream = radio->setupStream(tx, format, {ch}, streamArgs);
         if (!stream)
             throw std::runtime_error("Cannot configure TX stream");
         mtu = std::min<size_t>(radio->getStreamMTU(stream), 16384);
         if (!mtu)
             throw std::runtime_error("Invalid TX stream MTU");
+        levels->spectrum.begin(actual, tuned, rf);
         std::cerr << "SoapySDR TX: " << radio->getDriverKey() << " channel " << ch
                   << ", LO " << std::to_string(lo) << " Hz, " << actual << " S/s, " << format
                   << ", I/Q sample gain " << sampleDb << " dB" << std::endl;
@@ -306,13 +318,16 @@ struct SoapyTx::Session {
             const float power = i * i + q * q;
             peak = std::max(peak, power);
             if (scale != 1) {
-                if (power >= fullScale * fullScale)
+                if (power >= fullScale * fullScale ||
+                    !storeSample(iq[2 * n], i) || !storeSample(iq[2 * n + 1], q)) {
+                    levels->spectrum.fullScale = true;
                     throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
-                storeSample(iq[2 * n], i);
-                storeSample(iq[2 * n + 1], q);
+                }
             }
         }
         peak /= fullScale * fullScale;
+        if (peak >= 1)
+            levels->spectrum.fullScale = true;
         float old = levels->peakPower.load();
         while (peak > old && !levels->peakPower.compare_exchange_weak(old, peak)) {}
     }
@@ -410,6 +425,13 @@ struct SoapyTx::Session {
                     else
                         adjustLevel(shorts.data(), produced, 32768.0f);
                     send(output, produced);
+                    // Copy only accepted samples, once per block even on short writes.
+                    if (produced && !cancel) {
+                        if (shorts.empty())
+                            levels->spectrum.capture(floats.data(), produced, 1.0f);
+                        else
+                            levels->spectrum.capture(shorts.data(), produced, 1.0f / 32768);
+                    }
                 } while (!cancel && (frame.empty() || pos < frame.size() / 2));
                 if (frame.empty())
                     break;
