@@ -89,7 +89,6 @@ protected:
     EPG     epg;
     CRx&    rx;
     QTimer	Timer;
-    map<QString,uint32_t> sids;
     QIcon		greenCube;
     QTreeWidgetItem*	next;
 
