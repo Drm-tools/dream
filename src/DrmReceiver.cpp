@@ -1319,7 +1319,12 @@ void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
         pTuner->GetTunedFrequency(freq, useOffset);
 }
 
-void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
+bool CDRMReceiver::InputIsTuner()
+{
+    return dynamic_cast<CTuner*>(soundinfactory.GetItem()) != nullptr;
+}
+
+void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset, bool bTune)
 {
     Parameters.Lock();
     Parameters.SetFrequency(iNewFreqkHz);
@@ -1328,12 +1333,12 @@ void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
         Parameters.ResetServicesStreams();
     Parameters.Unlock();
 
-    if (pUpstreamRSCI->GetOutEnabled())
+    if (bTune && pUpstreamRSCI->GetOutEnabled())
     {
         pUpstreamRSCI->SetFrequency(iNewFreqkHz, useOffset);
     }
 
-    if(pTuner)
+    if (bTune && pTuner)
         pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
 #if 0
     {
@@ -1736,6 +1741,7 @@ CDRMReceiver::SaveSettings()
 
     /* Tuned Frequency */
     s.Put("Receiver", "frequency", Parameters.GetFrequency());
+    s.Put("Receiver", "tuneonstart", s.Get("Receiver", "tuneonstart", false));
 
     /* AM Parameters */
 

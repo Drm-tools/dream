@@ -66,7 +66,10 @@ enable/disable epg decoding (0: off; 1: on)
 .IP "-g <n>, --enablelog <n>"
 enable/disable logging (0: no logging; 1: logging
 .IP "-r <n>, --frequency <n>"
-set frequency [kHz] for log file
+set frequency [kHz], also for the log file, and tune to it at start
+.IP "--tuneonstart <b>"
+tune the radio to the last used frequency at start (0: off, default; 1: on).
+An SDR input is always tuned.
 .IP "-l <n>, --logdelay <n>"
 delay start of logging by <n> seconds, allowed range: 0...3600)
 .IP "-L <s>, --schedule <s>"

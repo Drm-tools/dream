@@ -25,7 +25,15 @@ CRx::run()
         // set the frequency from the command line or ini file
         int iFreqkHz = rx.GetParameters()->GetFrequency();
         if (iFreqkHz != -1)
-            rx.SetFrequency(iFreqkHz);
+        {
+            // Leave an external radio on the station the user is listening to,
+            // unless asked to tune it. An SDR has no frequency of its own yet.
+            CSettings* pSettings = rx.GetSettings();
+            const bool bWanted = pSettings != nullptr &&
+                (pSettings->Get("Receiver", "tuneonstart", false) ||
+                 pSettings->Get("command", "tune", false));
+            rx.SetFrequency(iFreqkHz, false, iFreqkHz > 0 && (bWanted || rx.InputIsTuner()));
+        }
 
 #ifdef USE_CONSOLEIO
         if (rx.GetSettings() != nullptr)
