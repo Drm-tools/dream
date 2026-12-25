@@ -90,10 +90,20 @@ size_t txChannel(Device& radio, const std::string& value)
     return size_t(channel);
 }
 
-SoapyTxGain gainRange(Device& radio, size_t ch)
+unsigned defaultTxRate(Device& radio)
+{
+    // SoapyUHD exposes the UHD device type as its driver key. At 8 MS/s
+    // sc16 alone consumes the B100's 32 MB/s USB budget before framing.
+    const auto key = radio.getDriverKey();
+    if (key == "b100" || (key == "uhd" && radio.getHardwareKey() == "B100"))
+        return 1000000;
+    return 8000000;
+}
+
+SoapyTxDeviceInfo gainRange(Device& radio, size_t ch)
 {
     const auto range = radio.getGainRange(tx, ch);
-    SoapyTxGain info;
+    SoapyTxDeviceInfo info;
     info.minimum = range.minimum();
     info.maximum = range.maximum();
     info.step = range.step();
@@ -118,7 +128,7 @@ bool storeSample(short& out, float value)
 }
 }
 
-double SoapyTxGain::defaultValue() const
+double SoapyTxDeviceInfo::defaultGain() const
 {
     const double preferred = -6.0;
     if (preferred < minimum || preferred > maximum)
@@ -131,11 +141,12 @@ double SoapyTxGain::defaultValue() const
     return preferred;
 }
 
-SoapyTxGain SoapyTxConfig::probeGain() const
+SoapyTxDeviceInfo SoapyTxConfig::probe() const
 {
     auto radio = openRadio(device);
     const auto ch = txChannel(*radio, channel);
     auto info = gainRange(*radio, ch);
+    info.defaultRate = defaultTxRate(*radio);
     for (const auto& name : radio->listGains(tx, ch)) {
         const auto stage = radio->getGainRange(tx, ch, name);
         if (stage.maximum() > stage.minimum())
@@ -201,16 +212,20 @@ struct SoapyTx::Session {
     {
         const double rf = number(c.frequency, "RF frequency");
         const double lo = rf - offset;
-        const double requested = number(c.rate, "sample rate");
+        const double overrideRate = c.rate.empty() ? 0 : number(c.rate, "sample rate");
         levels = c.levels;
+        levels->sampleRate = 0;
         levels->peakPower = 0;
         const float sampleDb = levels->gainDb.load();
         scale = target = sampleScale(sampleDb);
         if (!(rf > 0 && lo > 0 && std::isfinite(lo)) || inputRate <= 0 ||
-            requested < inputRate)
+            (!c.rate.empty() && overrideRate < inputRate))
             throw std::runtime_error("Invalid RF frequency, IF or sample rate");
 
         radio = openRadio(c.device);
+        const double requested = c.rate.empty() ? defaultTxRate(*radio) : overrideRate;
+        if (requested < inputRate)
+            throw std::runtime_error("SDR sample rate is below the modulator rate");
         const size_t ch = txChannel(*radio, c.channel);
         if (!c.clock.empty()) {
             checkChoice(radio->listClockSources(), c.clock);
@@ -241,7 +256,7 @@ struct SoapyTx::Session {
         // Recheck after tuning, since the range can depend on the RF path.
         const auto range = gainRange(*radio, ch);
         if (range.adjustable()) {
-            const double gain = c.gain.empty() ? range.defaultValue() : number(c.gain, "gain");
+            const double gain = c.gain.empty() ? range.defaultGain() : number(c.gain, "gain");
             if (gain < range.minimum || gain > range.maximum)
                 throw std::runtime_error("Gain outside device range: " + c.gain);
             radio->setGain(tx, ch, gain);
@@ -283,6 +298,7 @@ struct SoapyTx::Session {
         mtu = std::min<size_t>(radio->getStreamMTU(stream), 16384);
         if (!mtu)
             throw std::runtime_error("Invalid TX stream MTU");
+        levels->sampleRate = actual;
         levels->spectrum.begin(actual, tuned, rf);
         std::cerr << "SoapySDR TX: " << radio->getDriverKey() << " channel " << ch
                   << ", LO " << std::to_string(lo) << " Hz, " << actual << " S/s, " << format
