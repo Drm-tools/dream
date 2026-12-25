@@ -86,6 +86,28 @@ jobs:
     - name: Fetch pinned Qwt sources for Qt 6
       run: cmake -P cmake/FetchQwt.cmake
 
+    - name: Check PortAudio playback across loss and reacquisition of sync
+      if: matrix.arch == 'amd64'
+      run: |
+        sudo apt-get install -y portaudio19-dev
+        gcc -O2 -c src/sound/pa_ringbuffer.c -o ring.o
+        g++ -std=c++17 -O2 -DNO_QT -pthread DreamTests/tst_portaudio.cpp \
+          src/sound/drm_portaudio.cpp ring.o -lportaudio -o test-portaudio
+        ./test-portaudio
+
+    - name: Check PulseAudio capture across monitor gaps
+      run: |
+        g++ -std=c++17 -O2 -DNO_QT -pthread DreamTests/tst_pulsecapture.cpp \
+          src/sound/drm_pulseaudio.cpp -lpulse -o test-pulsecapture
+        timeout 5 ./test-pulsecapture
+
+    - name: Check audio fades and service restarts
+      run: |
+        g++ -std=c++17 -O1 -DNO_QT -pthread DreamTests/tst_reverb.cpp \
+          src/sourcedecoders/reverb.cpp src/sourcedecoders/caudioreverb.cpp \
+          src/matlib/MatlibStdToolbox.cpp -lfftw3 -o test-reverb
+        ./test-reverb
+
     - name: Check transmit filter gain and image rejection
       run: |
         g++ -std=c++11 -O1 -DNO_QT -pthread DreamTests/tst_txfilter.cpp \

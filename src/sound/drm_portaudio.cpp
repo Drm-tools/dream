@@ -62,9 +62,11 @@ playbackCallback(const void *inputBuffer, void *outputBuffer,
 {
     CPaCommon *This = (CPaCommon *) userData;
     (void) inputBuffer;			/* Prevent unused variable warning. */
-    long bytes = framesPerBuffer*2*sizeof(short);
-    long avail = PaUtil_GetRingBufferReadAvailable(&This->ringBuffer);
-    PaUtil_ReadRingBuffer(&This->ringBuffer, outputBuffer, (avail<bytes)?avail:bytes);
+    const long bytes = framesPerBuffer * 2 * sizeof(short);
+    const long copied = PaUtil_ReadRingBuffer(&This->ringBuffer, outputBuffer, bytes);
+    // The host can reuse this buffer while DRM sync is lost. Always fill it.
+    if (copied < bytes)
+        std::memset(static_cast<char*>(outputBuffer) + copied, 0, bytes - copied);
     if (statusFlags&paOutputUnderflow)
         This->xruns++;
     return 0;
@@ -109,10 +111,10 @@ CPaCommon::~CPaCommon()
 void
 CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions, string& defaultDevice)
 {
-    vector < string > tmp;
-
     names.clear();
+    devices.clear();
     descriptions.clear();
+    const PaDeviceIndex defaultIndex = is_capture ? Pa_GetDefaultInputDevice() : Pa_GetDefaultOutputDevice();
     int numDevices = Pa_GetDeviceCount();
     if (numDevices < 0)
         throw string("PortAudio error: ") + Pa_GetErrorText(numDevices);
@@ -133,6 +135,8 @@ CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions
             }
             cerr<< api+deviceInfo->name << endl;
             names.push_back(api+deviceInfo->name);
+            if (i == defaultIndex)
+                defaultDevice = names.back();
             descriptions.push_back("");
             devices.push_back(i);
         }
