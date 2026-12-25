@@ -712,7 +712,7 @@ CSettings::UsageArguments()
 #ifdef HAVE_SDR_TX
         "  --sdr-tx <s>                 send I/Q to SoapySDR (driver=...,serial=...)\n"
         "  --sdr-frequency <Hz>         DRM reference frequency (required for SDR TX)\n"
-        "  --sdr-rate <Hz>              device sample rate (default 8000000)\n"
+        "  --sdr-rate <Hz>              device sample rate (B100 1000000, others 8000000)\n"
         "  --sdr-channel <n>            TX channel (default 0)\n"
         "  --sdr-gain <dB>              overall TX gain (default -6 dB if supported, otherwise minimum)\n"
         "  --sdr-gains <s>              gain overrides (stage=dB,...)\n"
