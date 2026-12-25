@@ -450,7 +450,7 @@ void CDRMTransmitter::LoadSettings() {
   auto& config = TransmitData.sdrConfig;
   config.device = s.Get("command", "sdr-tx");
   config.frequency = s.Get("command", "sdr-frequency");
-  config.rate = s.Get("command", "sdr-rate", std::string("8000000"));
+  config.rate = s.Get("command", "sdr-rate");
   config.channel = s.Get("command", "sdr-channel", std::string("0"));
   config.gain = s.Get("command", "sdr-gain");
   config.gains = s.Get("command", "sdr-gains");
