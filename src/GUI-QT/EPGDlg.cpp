@@ -32,6 +32,7 @@
 #include <set>
 #include <QRegularExpression>
 #include <QFile>
+#include <QTimeZone>
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QPixmap>
