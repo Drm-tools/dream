@@ -636,6 +636,24 @@ int CSoundOutPulse::Write_HW(void *playbuf, int size)
         }
 #endif
 
+        /* The server drops what doesn't fit in its buffer. An audio file (or a fast pipe) is read
+           as fast as we write, so in blocking mode wait here until there is room: the sound card
+           sets the pace. The server may grant a target length which is hardly more than the
+           prebuffering, so compare with the maximum length: waiting for a whole free block below
+           the target would never let the playback start. Give up when nothing is played. */
+        if (bBlockingPlay) {
+            const size_t bytes = size_t(size * BYTES_PER_SAMPLE);
+            for (int i = 0; i < 1000 && pa_stream_get_state(pa_s) == PA_STREAM_READY; i++) {
+                while (pa_mainloop_iterate(pa_obj.pa_m, 0, &retval) > 0) {}
+                const pa_buffer_attr *attr = pa_stream_get_buffer_attr(pa_s);
+                const size_t room = pa_stream_writable_size(pa_s); /* up to the target length */
+                if (attr == nullptr || room == size_t(-1) || room > attr->tlength ||
+                    (room > 0 && attr->tlength - room + bytes <= attr->maxlength))
+                    break;
+                usleep(5000);
+            }
+        }
+
         ret = pa_stream_write(pa_s,		// The stream to use
                               playbuf,					// The data to write
                               size_t(size * BYTES_PER_SAMPLE),	// The length of the data to write in bytes

@@ -172,7 +172,7 @@ CPaCommon::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
     else
         framesPerBuffer = 256;
 
-    blocking = bNewBlocking; /* TODO honour this */
+    blocking = bNewBlocking; /* honoured by Write() */
     iBufferSize = iNewBufferSize;
 
     ReInit();
@@ -299,7 +299,11 @@ CPaCommon::Close()
 {
     if (stream)
     {
-        int err = Pa_AbortStream(stream);
+        /* Transmitter: play what is still in the buffer, it is the end of the transmission */
+        const bool bDrain = !is_capture && blocking && Pa_IsStreamActive(stream) == 1;
+        for (int i = 0; bDrain && i < 500 && PaUtil_GetRingBufferReadAvailable(&ringBuffer) > 0; i++)
+            Pa_Sleep(10);
+        int err = bDrain ? Pa_StopStream(stream) : Pa_AbortStream(stream);
         if (err != paNoError)
         {
             cerr << "PortAudio error: " << Pa_GetErrorText(err) << endl;
@@ -358,6 +362,11 @@ CPaCommon::Write(CVector < short >&psData)
     size_t bytes = psData.Size() * sizeof(short);
 
     //cerr << "Write: got " << bytes << " can put " << PaUtil_GetRingBufferWriteAvailable(&ringBuffer) << endl;
+    /* Blocking mode (transmitter): wait for room, the sound card sets the pace when the input
+       is an audio file. Give up when nothing is played. */
+    for (int i = 0; blocking && i < 500 && Pa_IsStreamActive(stream) == 1
+             && PaUtil_GetRingBufferWriteAvailable(&ringBuffer) < int(bytes); i++)
+        Pa_Sleep(10);
     if (PaUtil_GetRingBufferWriteAvailable(&ringBuffer) < int(bytes))
         return false;			/* TODO use newer data in preference to draining old */
 

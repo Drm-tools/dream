@@ -43,7 +43,8 @@ using namespace std;
 CAudioFileIn::CAudioFileIn(): CSoundInInterface(), eFmt(fmt_other),
     pFileReceiver(nullptr), iSampleRate(0), iRequestedSampleRate(0), iBufferSize(0),
     iFileSampleRate(0), iFileChannels(0), pacer(nullptr),
-    ResampleObjL(nullptr), ResampleObjR(nullptr), buffer(nullptr)
+    ResampleObjL(nullptr), ResampleObjR(nullptr), buffer(nullptr),
+    bLoop(true), bEof(false)
 {
 }
 
@@ -57,10 +58,11 @@ CAudioFileIn::Enumerate(std::vector<std::string>& names, std::vector<std::string
 {
     names.clear();
     descriptions.clear();
-    if (!defaultName.empty()) {
-		recent.insert(defaultName);
-	}
-	for(auto itr = recent.begin(); itr != recent.end(); ++itr) {
+    /* offer the wanted name, but only remember it when SetItem() could open it */
+    std::set<std::string> files(recent);
+    if (!defaultName.empty())
+        files.insert(defaultName);
+    for (auto itr = files.begin(); itr != files.end(); ++itr) {
         names.push_back(*itr);
         descriptions.push_back("file");
     }
@@ -70,6 +72,17 @@ void
 CAudioFileIn::SetItem(string strFileName)
 {
     strInFileName = strFileName;
+    Open();
+    recent.insert(strInFileName);
+}
+
+void
+CAudioFileIn::Open()
+{
+    /* Also drops the buffers and resamplers, which depend on the format of the last file */
+    Close();
+    bEof = false;
+
     string ext;
     size_t p = strInFileName.rfind('.');
     if (p != string::npos)
@@ -181,7 +194,6 @@ CAudioFileIn::SetItem(string strFileName)
     else if (iRequestedSampleRate <= 48000) iRequestedSampleRate = 48000;
     else if (iRequestedSampleRate <= 96000) iRequestedSampleRate = 96000;
     else                                    iRequestedSampleRate = 192000;
-	recent.insert(strInFileName);
 }
 
 bool
@@ -289,9 +301,18 @@ CAudioFileIn::Read(CVector<short>& psData, CParameter &Parameters)
     {
         if (pFileReceiver == nullptr) // file was closed in a different thread. TODO make this not possible
             return true;
-        sf_count_t c = sf_readf_short((SNDFILE*)pFileReceiver, &buffer[iReadFrame * iFileChannels], iRemainingFrame);
+        sf_count_t c = bEof ? 0 : sf_readf_short((SNDFILE*)pFileReceiver, &buffer[iReadFrame * iFileChannels], iRemainingFrame);
 	    if (c != sf_count_t(iRemainingFrame))
 	    {
+            if (!bLoop)
+            {
+                /* the rest of this block and all the following ones are silent */
+                iReadFrame += int(c);
+                iRemainingFrame -= int(c);
+                memset(&buffer[iReadFrame * iFileChannels], 0, size_t(iRemainingFrame * iFileChannels) * sizeof(short));
+                bEof = true;
+                break;
+            }
             /* rewind */
             if (sf_error((SNDFILE*)pFileReceiver) || sf_seek((SNDFILE*)pFileReceiver, 0, SEEK_SET) == -1)
             {
@@ -308,9 +329,18 @@ CAudioFileIn::Read(CVector<short>& psData, CParameter &Parameters)
     {
         if (pFileReceiver == nullptr) // file was closed in a different thread. TODO make this not possible
             return true;
-        size_t c = fread(&buffer[iReadFrame * iFileChannels], sizeof(short), size_t(iRemainingFrame), pFileReceiver);
+        /* whole frames, a stereo frame has two samples */
+        size_t c = bEof ? 0 : fread(&buffer[iReadFrame * iFileChannels], sizeof(short) * size_t(iFileChannels), size_t(iRemainingFrame), pFileReceiver);
         if (c != size_t(iRemainingFrame))
         {
+            if (!bLoop)
+            {
+                iReadFrame += int(c);
+                iRemainingFrame -= int(c);
+                memset(&buffer[iReadFrame * iFileChannels], 0, size_t(iRemainingFrame * iFileChannels) * sizeof(short));
+                bEof = true;
+                break;
+            }
             /* rewind */
             if (ferror(pFileReceiver) || fseek(pFileReceiver, 0, SEEK_SET) == -1)
             {

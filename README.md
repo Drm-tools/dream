@@ -99,6 +99,16 @@ For a Debian package, install the build dependencies from `debian/control`
 with `sudo apt build-dep .`, prepare the submodule and Qwt as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
 
+### Transmitting an audio file
+
+Tick **Audio from file** in the transmitter window and choose a WAV, FLAC, Ogg
+or other mono or stereo file which libsndfile can read (configure with
+`-DENABLE_SNDFILE=ON`; without it only raw 16-bit files such as `.pcm` work).
+Each start begins at the start of the file. With **Repeat** the file is played
+again and again, without it the transmitter stops at the end of the file. On the
+command line use `dream -t -I music.wav`; `audiofileloop=0` in the
+`[Transmitter]` section of `Dream.ini` turns the repetition off.
+
 ### macOS
 
 The Intel macOS build was tested with Apple Clang 21, the macOS 26.5 SDK
