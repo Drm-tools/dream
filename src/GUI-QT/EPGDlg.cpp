@@ -32,6 +32,7 @@
 #include <set>
 #include <QRegularExpression>
 #include <QFile>
+#include <QTimeZone>
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QPixmap>
@@ -42,7 +43,6 @@ EPGDlg::EPGDlg(CRx& nrx, CSettings& Settings, QWidget* parent):
     do_updates(false),
     epg(*nrx.GetParameters()),
     rx(nrx),
-    sids(),
     greenCube(":/icons/greenCube.png"),
     next(nullptr)
 {
@@ -111,6 +111,8 @@ void EPGDlg::eventShow(QShowEvent *)
 {
     CParameter& Parameters = *rx.GetParameters();
     Parameters.Lock();
+    /* the settings are loaded after this window is made */
+    epg.updateDirectory();
     int sNo = Parameters.GetCurSelAudioService();
     uint32_t sid = Parameters.Service[sNo].iServiceID;
 
@@ -119,15 +121,14 @@ void EPGDlg::eventShow(QShowEvent *)
     // update the channels combobox from the epg
     channel->clear();
     int n = -1;
-    sids.clear();
     for (map < uint32_t, CServiceInformation >::const_iterator i = Parameters.ServiceInformation.begin();
             i != Parameters.ServiceInformation.end(); i++) {
         if (i->second.label.empty())
             continue;
         QString channel_label = QString().fromUtf8(i->second.label.begin()->c_str());
         uint32_t channel_id = i->second.id;
-        sids[channel_label] = channel_id;
-        channel->addItem(channel_label);
+        /* labels are not unique, keep the service ID with the entry */
+        channel->addItem(channel_label, channel_id);
         if (channel_id == sid) {
             n = channel->count() - 1;
         }
@@ -172,26 +173,26 @@ void EPGDlg::select()
     Data->clear();
     basic->setText(tr("no basic profile data"));
     advanced->setText(tr("no advanced profile data"));
-    QString chan = channel->currentText();
+    const uint32_t sid = channel->currentData().toUInt();
     // get schedule for date +/- 1 - will allow user timezones sometime
     QDomDocument *doc;
     QDate o = date.addDays(-1);
-    doc = getFile (o, sids[chan], false);
+    doc = getFile (o, sid, false);
     if(doc)
         epg.parseDoc(*doc);
-    doc = getFile (o, sids[chan], true);
+    doc = getFile (o, sid, true);
     if(doc)
         epg.parseDoc(*doc);
     o = date.addDays(1);
-    doc = getFile (o, sids[chan], false);
+    doc = getFile (o, sid, false);
     if(doc)
         epg.parseDoc(*doc);
-    doc = getFile (o, sids[chan], true);
+    doc = getFile (o, sid, true);
     if(doc)
         epg.parseDoc(*doc);
 
     QString xml;
-    doc = getFile (date, sids[chan], false);
+    doc = getFile (date, sid, false);
     if(doc)
     {
         epg.parseDoc(*doc);
@@ -200,7 +201,7 @@ void EPGDlg::select()
             basic->setText(xml);
     }
 
-    doc = getFile (date, sids[chan], true);
+    doc = getFile (date, sid, true);
     if(doc)
     {
         epg.parseDoc(*doc);

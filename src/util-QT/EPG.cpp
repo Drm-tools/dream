@@ -1226,7 +1226,16 @@ EPG::EPG(CParameter& NParameters):Parameters(NParameters)
             break;
         genres[genre_list[i].genre] = genre_list[i].desc;
     }
-    dir = Parameters.GetDataDirectory("EPG").c_str();
+    updateDirectory ();
+}
+
+void
+EPG::updateDirectory ()
+{
+    const QString newDir = QString::fromUtf8(Parameters.GetDataDirectory("EPG").c_str());
+    if (newDir == dir)
+        return;
+    dir = newDir;
     CreateDirectories(dir);
     servicesFilename = dir + "services.xml";
     loadChannels (servicesFilename);
