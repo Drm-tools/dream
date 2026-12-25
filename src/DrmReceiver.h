@@ -181,7 +181,10 @@ public:
     {
         pTuner = t;
     }
-    void SetFrequency(int, bool useOffset = false);
+    /* bTune = false: only note the frequency, leave the radio where it is */
+    void SetFrequency(int, bool useOffset = false, bool bTune = true);
+    /* the signal input is itself a tuner (an SDR), not the sound card of a radio */
+    bool InputIsTuner();
     void GetTunedFrequency(int& freq, bool useOffset = false);
     int GetFrequency()
     {

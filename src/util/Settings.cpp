@@ -469,6 +469,15 @@ CSettings::ParseArguments(int argc, char **argv)
 							   MAX_RF_FREQ, rArgument))
 		{
 			Put("Receiver", "frequency", (int) rArgument);
+			Put("command", "tune", true); /* this start only, not saved */
+			continue;
+		}
+
+		/* Tune the radio to the saved frequency at start ------------------- */
+		if (GetNumericArgument(argc, argv, i, "--tuneonstart", "--tuneonstart", 0, 1,
+							   rArgument))
+		{
+			Put("Receiver", "tuneonstart", (int) rArgument);
 			continue;
 		}
 
@@ -745,7 +754,8 @@ CSettings::UsageArguments()
 		"                               3: mix -> L, R muted;          4: L muted, mix -> R\n"
 #ifdef QT_CORE_LIB
 		"  -g <b>, --enablelog <b>      enable/disable logging (0: no logging; 1: logging)\n"
-		"  -r <n>, --frequency <n>      set frequency [kHz] for log file\n"
+		"  -r <n>, --frequency <n>      set frequency [kHz], also for the log file, and tune to it at start\n"
+		"  --tuneonstart <b>            tune the radio to the last used frequency at start (0: off, default; 1: on)\n"
 		"  -l <n>, --logdelay <n>       delay start of logging by <n> seconds, allowed range: 0...3600)\n"
 		"  -L <s>, --schedule <s>       read DRMlog.ini style schedule file and obey it\n"
 		"  -y <n>, --sysevplotstyle <n> set style for main plot\n"
