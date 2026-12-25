@@ -87,6 +87,7 @@ target_sources(dream PRIVATE
     src/resample/Resample.cpp
     src/resample/ResampleFilter.cpp
     src/resample/TxClock.cpp
+    src/resample/UpDownSample.cpp
     src/resample/caudioresample.cpp
     src/resample/cspectrumresample.cpp
     src/sound/audiofilein.cpp

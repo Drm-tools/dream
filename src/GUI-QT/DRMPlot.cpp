@@ -201,7 +201,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 	ECodScheme eMSCCodingScheme = Parameters.eMSCCodingScheme;
 	bool bAudioDecoder = !Parameters.audiodecoder.empty();
 	iAudSampleRate = Parameters.GetAudSampleRate();
-	iSigSampleRate = Parameters.GetSigSampleRate();
+	iSigSampleRate = Parameters.GetSigSampleRate() / Parameters.GetSigUpscaleRatio() * Parameters.GetSigDownscaleRatio();
     int iChanMode = pDRMRec->GetInChanSel();
 	Parameters.Unlock();
 
@@ -1027,7 +1027,7 @@ void CDRMPlot::SetupPSD()
 
 	/* Fixed scale */
 	plot->setAxisScale(QwtPlot::xBottom,
-		(double) 0.0, (double) iSigSampleRate / 2000);
+		(double) -iSigSampleRate / 2000, (double) iSigSampleRate / 2000);
 
 	plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_SHIF_PSD_Y_AXIS_DB,
 		MAX_VAL_SHIF_PSD_Y_AXIS_DB);
@@ -1082,7 +1082,7 @@ void CDRMPlot::SetupInpSpec()
 	plot->setAxisTitle(QwtPlot::yLeft, tr("Input Spectrum [dB]"));
 
 	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
+    const double dXScaleMin = pDRMRec->ConvertFrequency(-(_REAL) iSigSampleRate / 2) / 1000;
     const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
 	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
 
@@ -1126,7 +1126,7 @@ void CDRMPlot::SetupInpPSD(bool bAnalog)
 	plot->setAxisTitle(QwtPlot::yLeft, tr("Input PSD [dB]"));
 
 	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
+    const double dXScaleMin = pDRMRec->ConvertFrequency(-(_REAL) iSigSampleRate / 2) / 1000;
     const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
 	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
 
@@ -1160,13 +1160,15 @@ void CDRMPlot::SetupInpPSD(bool bAnalog)
 void CDRMPlot::SetBWMarker(const _REAL rBWCenter, const _REAL rBWWidth)
 {
 	double	dX[2], dY[2];
+	CParameter& Parameters = *pDRMRec->GetParameters();
+	int iDemodSigSampleRate = Parameters.GetSigSampleRate();
 	/* Insert marker for filter bandwidth if required */
 	if (rBWWidth != (_REAL) 0.0)
 	{
         dX[0] = pDRMRec->ConvertFrequency(
-			(rBWCenter - rBWWidth / 2) * (double)iSigSampleRate) / 1000.0;
+			(rBWCenter - rBWWidth / 2) * (double)iDemodSigSampleRate) / 1000.0;
         dX[1] = pDRMRec->ConvertFrequency(
-			(rBWCenter + rBWWidth / 2) * (double)iSigSampleRate) / 1000.0;
+			(rBWCenter + rBWWidth / 2) * (double)iDemodSigSampleRate) / 1000.0;
 
 		/* Take the min-max values from scale to get vertical line */
 		dY[0] = MAX_VAL_INP_SPEC_Y_AXIS_DB;//MIN_VAL_INP_SPEC_Y_AXIS_DB;

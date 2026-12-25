@@ -12,64 +12,82 @@ SpectrumAnalyser::SpectrumAnalyser():iSampleRate(48000),bNegativeFreq(false),bOf
 
 }
 
-void SpectrumAnalyser::CalculateSpectrum(const CShiftRegister<_REAL>& vecrInpData, int n)
+void SpectrumAnalyser::CalculateSpectrum(const CShiftRegister<_COMPLEX>& veccInpData, int n)
 {
     /* Length of spectrum vector including Nyquist frequency */
     const int iLenSpecWithNyFreq = n / 2 + 1;
 
     /* Copy data from shift register to Matlib vector */
-    CRealVector vecrFFTInput(n);
+    CComplexVector veccFFTInput(n);
     for (int i = 0; i < n; i++) {
-        vecrFFTInput[i] = vecrInpData[i];
+        veccFFTInput[i] = veccInpData[i];
     }
 
     /* Get squared magnitude of spectrum */
-    vecrSqMagSpect.Init(iLenSpecWithNyFreq);
-    CFftPlans FftPlans;
-    vecrSqMagSpect = SqMag(rfft(vecrFFTInput * Hann(n), FftPlans));
+    vecrSqMagSpect.Init(n);
+    vecrSqMagSpect = SqMag(Fft(veccFFTInput * Hann(n), fftPlansSpectrum));
+
+    // Sideband Swap if negative frequencies used
+    if (bNegativeFreq)
+    {
+        for (int i = 0; i< n/2; i++)
+        {
+          _REAL tmp = vecrSqMagSpect[i];
+          vecrSqMagSpect[i] = vecrSqMagSpect[i + n/2];
+          vecrSqMagSpect[i + n/2] = tmp;
+        }
+    }
 }
 
-void SpectrumAnalyser::CalculateLinearPSD(const CShiftRegister<_REAL>& vecrInpData,
+void SpectrumAnalyser::CalculateLinearPSD(const CShiftRegister<_COMPLEX>& veccInpData,
                                  int iLenPSDAvEachBlock, int iNumAvBlocksPSD,
                                 int iPSDOverlap)
 {
-    /* Length of spectrum vector including Nyquist frequency */
-    const int iLenSpecWithNyFreq = iLenPSDAvEachBlock / 2 + 1;
-
     /* Init intermediate vectors */
-    CRealVector vecrFFTInput(iLenPSDAvEachBlock);
+    CComplexVector veccFFTInput(iLenPSDAvEachBlock);
 
     /* Init Hamming window */
     CRealVector vecrHammWin(Hamming(iLenPSDAvEachBlock));
 
     /* Init instance vector */
-    vecrSqMagSpect.Init(iLenSpecWithNyFreq, 0.0);
+    vecrSqMagSpect.Init(iLenPSDAvEachBlock, 0.0);
 
     /* Calculate FFT of each small block and average results (estimation of PSD of input signal) */
-    CFftPlans FftPlans;
 
     for (int i = 0; i < iNumAvBlocksPSD; i++)
     {
         /* Copy data from shift register in Matlib vector */
         for (int j = 0; j < iLenPSDAvEachBlock; j++) {
-            vecrFFTInput[j] = vecrInpData[j + i * (iLenPSDAvEachBlock - iPSDOverlap)];
+            veccFFTInput[j] = veccInpData[j + i * (iLenPSDAvEachBlock - iPSDOverlap)];
         }
 
         /* Apply Hamming window */
-        vecrFFTInput *= vecrHammWin;
+        veccFFTInput *= vecrHammWin;
 
         /* Calculate squared magnitude of spectrum and average results */
-        vecrSqMagSpect += SqMag(rfft(vecrFFTInput, FftPlans));
+        vecrSqMagSpect += SqMag(Fft(veccFFTInput, fftPlansPSD));
+    }
+
+    // Sideband Swap if negative frequencies used
+    if (bNegativeFreq)
+    {
+        for (int i = 0; i< iLenPSDAvEachBlock/2; i++)
+        {
+          _REAL tmp = vecrSqMagSpect[i];
+          vecrSqMagSpect[i] = vecrSqMagSpect[i + iLenPSDAvEachBlock/2];
+          vecrSqMagSpect[i + iLenPSDAvEachBlock/2] = tmp;
+        }
     }
 }
 
 void SpectrumAnalyser::PSD2LogPSD(_REAL rNormData, CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
-    const int iLenSpec = vecrSqMagSpect.GetSize();
+    const int n = vecrSqMagSpect.GetSize();
+    const int iLenSpec = bNegativeFreq ? n : n/2;
 
-    const int iOffsetScale = bNegativeFreq ? (iLenSpec / 2) : (bOffsetFreq ? (iLenSpec * int(VIRTUAL_INTERMED_FREQ) / (iSampleRate / 2)) : 0);
+    const int iOffsetScale = bNegativeFreq ? (n / 2) : (bOffsetFreq ? (iLenSpec * int(VIRTUAL_INTERMED_FREQ) / (iSampleRate / 2)) : 0);
 
-    const _REAL rFactorScale = _REAL(iSampleRate) / _REAL(iLenSpec) / 2000.0;
+    const _REAL rFactorScale = _REAL(iSampleRate) / _REAL(n) / 1000.0;
 
     /* Init output vectors */
     vecrData.Init(iLenSpec, 0.0);
@@ -79,7 +97,7 @@ void SpectrumAnalyser::PSD2LogPSD(_REAL rNormData, CVector<_REAL>& vecrData, CVe
     for (int i = 0; i <iLenSpec; i++)
     {
         const _REAL rNormSqMag = vecrSqMagSpect[i] / rNormData;
-
+  
         if (rNormSqMag > 0)
             vecrData[i] = 10.0 * log10(rNormSqMag);
         else
@@ -210,14 +228,17 @@ void SpectrumAnalyser::CalculatePSDInterferenceTag(CParameter &Parameters, CVect
 
 int SpectrumAnalyser::FreqToBin(_REAL rFreq)
 {
-    return int(rFreq/iSampleRate * LEN_PSD_AV_EACH_BLOCK_RSI);
+    if (bNegativeFreq)
+      return int((rFreq/iSampleRate + 0.5) * LEN_PSD_AV_EACH_BLOCK_RSI * iSampleRate / 48000.0);
+    else
+      return int(rFreq/iSampleRate * LEN_PSD_AV_EACH_BLOCK_RSI * iSampleRate / 48000.0);
 }
 
 _REAL SpectrumAnalyser::CalcTotalPower(CVector<_REAL> &vecrData, int iStartBin, int iEndBin)
 {
     if (iStartBin < 0) iStartBin = 0;
-    if (iEndBin > LEN_PSD_AV_EACH_BLOCK_RSI/2)
-        iEndBin = LEN_PSD_AV_EACH_BLOCK_RSI/2;
+    if (iEndBin > iSampleRate / 48000 * LEN_PSD_AV_EACH_BLOCK_RSI)
+        iEndBin = iSampleRate / 48000 * LEN_PSD_AV_EACH_BLOCK_RSI;
 
     _REAL rSigPower = _REAL(0.0);
     for (int i=iStartBin; i<=iEndBin; i++)

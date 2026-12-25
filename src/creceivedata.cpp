@@ -45,7 +45,7 @@ inline _REAL sample2real(_SAMPLE s) {
 
 CReceiveData::CReceiveData():
     pSound(nullptr),
-    vecrInpData(INPUT_DATA_VECTOR_SIZE, 0.0),
+    veccInpData(INPUT_DATA_VECTOR_SIZE, 0.0),
     bFippedSpectrum(false), eInChanSelection(CS_MIX_CHAN), iPhase(0),spectrumAnalyser()
 {}
 
@@ -91,6 +91,8 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
     /* Get data from sound interface. The read function must be a
        blocking function! */
 
+    int iInputBufferSize = iOutputBlockSize * iDownscaleRatio / iUpscaleRatio; // samples
+
     bool bBad = true;
     if (pSound != nullptr)
     {
@@ -104,20 +106,7 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
     if(bBad)
         return;
 
-    /* Upscale if ratio greater than one */
-    if (iUpscaleRatio > 1)
-    {
-        /* The actual upscaling, currently only 2X is supported */
-        InterpFIR_2X(2, &vecsSoundBuffer[0], vecf_ZL, vecf_YL, vecf_B);
-        InterpFIR_2X(2, &vecsSoundBuffer[1], vecf_ZR, vecf_YR, vecf_B);
-    }
-    else if (iDownscaleRatio > 1)
-    {
-        /* The actual downscaling, currently only 2X is supported */
-        DecimFIR_2X(2, &vecsSoundBuffer[0], vecf_ZL, vecf_YL, vecf_B);
-        DecimFIR_2X(2, &vecsSoundBuffer[1], vecf_ZR, vecf_YR, vecf_B);
-    }
-    if (iUpscaleRatio > 1 || iDownscaleRatio >1)
+
     {
 
         /* Write data to output buffer. Do not set the switch command inside
@@ -125,52 +114,62 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
         switch (eInChanSelection)
         {
         case CS_LEFT_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
-                (*pvecOutputData)[i] = _REAL(vecf_YL[unsigned(i)]);
+            for (i = 0; i < iInputBufferSize; i++)
+	    {
+                vecf_X_re[i] = sample2real(vecsSoundBuffer[2 * i]);
+		vecf_X_im[i] = 0.0f;
+	    }
             break;
 
         case CS_RIGHT_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
-                (*pvecOutputData)[i] = _REAL(vecf_YR[unsigned(i)]);
+            for (i = 0; i < iInputBufferSize; i++)
+            {
+                vecf_X_re[i] = sample2real(vecsSoundBuffer[2 * i + 1]);
+		vecf_X_im[i] = 0.0f;
+            }
             break;
 
         case CS_MIX_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
+            for (i = 0; i < iInputBufferSize; i++)
             {
                 /* Mix left and right channel together */
-                (*pvecOutputData)[i] = _REAL(vecf_YL[unsigned(i)] + vecf_YR[unsigned(i)]) / 2.0;
+                vecf_X_re[i] = _REAL(sample2real(vecsSoundBuffer[2 * i]) + sample2real(vecsSoundBuffer[2 * i + 1])) / 2.0;
+		vecf_X_im[i] = 0.0f;
             }
             break;
 
         case CS_SUB_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
+            for (i = 0; i < iInputBufferSize; i++)
             {
                 /* Subtract right channel from left */
-                (*pvecOutputData)[i] = _REAL(vecf_YL[unsigned(i)] - vecf_YR[unsigned(i)]) / 2.0;
+                vecf_X_re[i] = _REAL(sample2real(vecsSoundBuffer[2 * i]) - sample2real(vecsSoundBuffer[2 * i + 1])) / 2.0;
+		vecf_X_im[i] = 0.0f;
             }
             break;
 
         /* I / Q input */
         case CS_IQ_POS:
-            for (i = 0; i < iOutputBlockSize; i++)
+            for (i = 0; i < iInputBufferSize; i++)
             {
-                (*pvecOutputData)[i] = HilbertFilt(_REAL(vecf_YL[unsigned(i)]), _REAL(vecf_YR[unsigned(i)]));
+		vecf_X_re[i] = _REAL(sample2real(vecsSoundBuffer[2 * i]));
+		vecf_X_im[i] = _REAL(sample2real(vecsSoundBuffer[2 * i + 1]));
             }
             break;
 
         case CS_IQ_NEG:
-            for (i = 0; i < iOutputBlockSize; i++)
+            for (i = 0; i < iInputBufferSize; i++)
             {
-                (*pvecOutputData)[i] = HilbertFilt(_REAL(vecf_YR[unsigned(i)]), _REAL(vecf_YL[unsigned(i)]));
+		vecf_X_re[i] = _REAL(sample2real(vecsSoundBuffer[2 * i + 1]));
+		vecf_X_im[i] = _REAL(sample2real(vecsSoundBuffer[2 * i]));
             }
             break;
 
         case CS_IQ_POS_ZERO:
-            for (i = 0; i < iOutputBlockSize; i++)
+            for (i = 0; i < iInputBufferSize; i++)
             {
                 /* Shift signal to vitual intermediate frequency before applying
                    the Hilbert filtering */
-                _COMPLEX cCurSig = _COMPLEX(_REAL(vecf_YL[unsigned(i)]), _REAL(vecf_YR[unsigned(i)]));
+                _COMPLEX cCurSig = _COMPLEX(_REAL(sample2real(vecsSoundBuffer[2 * i])), _REAL(sample2real(vecsSoundBuffer[2 * i + 1])));
 
                 cCurSig *= cCurExp;
 
@@ -178,17 +177,17 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
                    with precalculated rotation vector cExpStep */
                 cCurExp *= cExpStep;
 
-                (*pvecOutputData)[i] =
-                    HilbertFilt(cCurSig.real(), cCurSig.imag());
+		vecf_X_re[i] = real(cCurSig);
+		vecf_X_im[i] = imag(cCurSig);
             }
             break;
 
         case CS_IQ_NEG_ZERO:
-            for (i = 0; i < iOutputBlockSize; i++)
+            for (i = 0; i < iInputBufferSize; i++)
             {
                 /* Shift signal to vitual intermediate frequency before applying
                    the Hilbert filtering */
-                _COMPLEX cCurSig = _COMPLEX(_REAL(vecf_YR[unsigned(i)]), _REAL(vecf_YL[unsigned(i)]));
+                _COMPLEX cCurSig = _COMPLEX(_REAL(sample2real(vecsSoundBuffer[2 * i + 1])), _REAL(sample2real(vecsSoundBuffer[2 * i])));
 
                 cCurSig *= cCurExp;
 
@@ -196,149 +195,43 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
                    with precalculated rotation vector cExpStep */
                 cCurExp *= cExpStep;
 
-                (*pvecOutputData)[i] =
-                    HilbertFilt(cCurSig.real(), cCurSig.imag());
+		vecf_X_re[i] = real(cCurSig);
+		vecf_X_im[i] = imag(cCurSig);
             }
             break;
 
-        case CS_IQ_POS_SPLIT:
-            for (i = 0; i < iOutputBlockSize; i += 4)
+        case CS_IQ_POS_SPLIT: // These take Re{s(t) exp j pi/2 t} which converts a complex baseband signal to a real low-IF signal centred on f_s/4. Apparently for use with the 1:2 upsampler
+            for (i = 0; i < iInputBufferSize; i += 4)
             {
-                (*pvecOutputData)[i + 0] =  _REAL(vecf_YL[unsigned(i + 0)]);
-                (*pvecOutputData)[i + 1] = _REAL(-vecf_YR[unsigned(i + 1)]);
-                (*pvecOutputData)[i + 2] = _REAL(-vecf_YL[unsigned(i + 2)]);
-                (*pvecOutputData)[i + 3] =  _REAL(vecf_YR[unsigned(i + 3)]);
+                vecf_X_re[i + 0] =  _REAL(sample2real(vecsSoundBuffer[2 * i]));
+		vecf_X_im[i + 0] = 0.0f;
+                vecf_X_re[i + 1] = _REAL(sample2real(-vecsSoundBuffer[2 * i + 3]));
+		vecf_X_im[i + 1] = 0.0f;
+                vecf_X_re[i + 2] = _REAL(sample2real(-vecsSoundBuffer[2 * i + 4]));
+		vecf_X_im[i + 2] = 0.0f;
+                vecf_X_re[i + 3] =  _REAL(sample2real(vecsSoundBuffer[2 * i + 7]));
+		vecf_X_im[i + 3] = 0.0f;
             }
             break;
 
         case CS_IQ_NEG_SPLIT:
-            for (i = 0; i < iOutputBlockSize; i += 4)
+            for (i = 0; i < iInputBufferSize; i += 4)
             {
-                (*pvecOutputData)[i + 0] =  _REAL(vecf_YR[unsigned(i + 0)]);
-                (*pvecOutputData)[i + 1] = _REAL(-vecf_YL[unsigned(i + 1)]);
-                (*pvecOutputData)[i + 2] = _REAL(-vecf_YR[unsigned(i + 2)]);
-                (*pvecOutputData)[i + 3] =  _REAL(vecf_YL[unsigned(i + 3)]);
-            }
-            break;
-        }
-    }
-
-    /* Upscale ratio equal to one */
-    else {
-        /* Write data to output buffer. Do not set the switch command inside
-           the for-loop for efficiency reasons */
-        switch (eInChanSelection)
-        {
-        case CS_LEFT_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
-                (*pvecOutputData)[i] = sample2real(vecsSoundBuffer[2 * i]);
-            break;
-
-        case CS_RIGHT_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
-                (*pvecOutputData)[i] = sample2real(vecsSoundBuffer[2 * i + 1]);
-            break;
-
-        case CS_MIX_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                /* Mix left and right channel together */
-                const _REAL rLeftChan = sample2real(vecsSoundBuffer[2 * i]);
-                const _REAL rRightChan = sample2real(vecsSoundBuffer[2 * i + 1]);
-                (*pvecOutputData)[i] = (rLeftChan + rRightChan) / 2;
-            }
-            break;
-
-        case CS_SUB_CHAN:
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                /* Subtract right channel from left */
-                const _REAL rLeftChan = sample2real(vecsSoundBuffer[2 * i]);
-                const _REAL rRightChan = sample2real(vecsSoundBuffer[2 * i + 1]);
-                (*pvecOutputData)[i] = (rLeftChan - rRightChan) / 2;
-            }
-            break;
-
-        /* I / Q input */
-        case CS_IQ_POS:
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                (*pvecOutputData)[i] =
-                    HilbertFilt(sample2real(vecsSoundBuffer[2 * i]),
-                                sample2real(vecsSoundBuffer[2 * i + 1]));
-            }
-            break;
-
-        case CS_IQ_NEG:
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                (*pvecOutputData)[i] =
-                    HilbertFilt(sample2real(vecsSoundBuffer[2 * i + 1]),
-                                sample2real(vecsSoundBuffer[2 * i]));
-            }
-            break;
-
-        case CS_IQ_POS_ZERO:
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                /* Shift signal to vitual intermediate frequency before applying
-                   the Hilbert filtering */
-                _COMPLEX cCurSig = _COMPLEX(sample2real(vecsSoundBuffer[2 * i]),
-                                            sample2real(vecsSoundBuffer[2 * i + 1]));
-
-                cCurSig *= cCurExp;
-
-                /* Rotate exp-pointer on step further by complex multiplication
-                   with precalculated rotation vector cExpStep */
-                cCurExp *= cExpStep;
-
-                (*pvecOutputData)[i] =
-                    HilbertFilt(cCurSig.real(), cCurSig.imag());
-            }
-            break;
-
-        case CS_IQ_NEG_ZERO:
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                /* Shift signal to vitual intermediate frequency before applying
-                   the Hilbert filtering */
-                _COMPLEX cCurSig = _COMPLEX(sample2real(vecsSoundBuffer[2 * i + 1]),
-                                            sample2real(vecsSoundBuffer[2 * i]));
-
-                cCurSig *= cCurExp;
-
-                /* Rotate exp-pointer on step further by complex multiplication
-                   with precalculated rotation vector cExpStep */
-                cCurExp *= cExpStep;
-
-                (*pvecOutputData)[i] =
-                    HilbertFilt(cCurSig.real(), cCurSig.imag());
-            }
-            break;
-
-        case CS_IQ_POS_SPLIT: /* Require twice the bandwidth */
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                iPhase = (iPhase + 1) & 3;
-                _REAL rValue = vecsSoundBuffer[2 * i]     * /*COS*/SineTable[iPhase + 1] -
-                               vecsSoundBuffer[2 * i + 1] * /*SIN*/SineTable[iPhase];
-                (*pvecOutputData)[i] = rValue;
-            }
-            break;
-
-        case CS_IQ_NEG_SPLIT: /* Require twice the bandwidth */
-            for (i = 0; i < iOutputBlockSize; i++)
-            {
-                iPhase = (iPhase + 1) & 3;
-                _REAL rValue = vecsSoundBuffer[2 * i + 1] * /*COS*/SineTable[iPhase + 1] -
-                               vecsSoundBuffer[2 * i]     * /*SIN*/SineTable[iPhase];
-                (*pvecOutputData)[i] = rValue;
+                vecf_X_re[i + 0] =  _REAL(sample2real(vecsSoundBuffer[2 * i + 1]));
+		vecf_X_im[i + 0] = 0.0f;
+                vecf_X_re[i + 1] = _REAL(sample2real(-vecsSoundBuffer[2 * i + 2]));
+		vecf_X_im[i + 1] = 0.0f;
+                vecf_X_re[i + 2] = _REAL(sample2real(-vecsSoundBuffer[2 * i + 5]));
+		vecf_X_im[i + 2] = 0.0f;
+                vecf_X_re[i + 3] =  _REAL(sample2real(vecsSoundBuffer[2 * i + 6]));
+		vecf_X_im[i + 3] = 0.0f;
             }
             break;
         }
     }
 
     /* Flip spectrum if necessary ------------------------------------------- */
+// TODO: this only works for real signals.
     if (bFippedSpectrum)
     {
         /* Since iOutputBlockSize is always even we can do some opt. here */
@@ -352,9 +245,19 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
     }
 
     /* Copy data in buffer for spectrum calculation */
+    CVector<_COMPLEX> veccData(iInputBufferSize);
+    for (int i=0; i<iInputBufferSize; i++)
+      veccData[i] = _COMPLEX(vecf_X_re[i], vecf_X_im[i]);
     mutexInpData.Lock();
-    vecrInpData.AddEnd((*pvecOutputData), iOutputBlockSize);
+    veccInpData.AddEnd(veccData, iInputBufferSize);
     mutexInpData.Unlock();
+
+    // Up/down-scaling if applicable
+    upDownSample_L.ProcessData(1, &vecf_X_re[0], &vecf_Y_re[0]);
+    upDownSample_R.ProcessData(1, &vecf_X_im[0], &vecf_Y_im[0]);
+
+    for (int i=0; i<iOutputBlockSize; i++)
+      (*pvecOutputData)[i] = _COMPLEX(vecf_Y_re[i], vecf_Y_im[i]);
 
     /* Update level meter */
     SignalLevelMeter.Update((*pvecOutputData));
@@ -397,58 +300,33 @@ void CReceiveData::InitInternal(CParameter& Parameters)
         fprintf(stderr, "CReceiveData::InitInternal(): iOutputBlockAlignment = %i\n", iOutputBlockAlignment);
     }
 
+    spectrumAnalyser.SetSampleRate(iSampleRate * iDownscaleRatio / iUpscaleRatio);
+
     try {
 
 
         bool bChanged = false;
-        int wantedBufferSize = iOutputBlockSize * 2 * iDownscaleRatio / iUpscaleRatio; // samples
+        int iInputBufferSize = iOutputBlockSize * iDownscaleRatio / iUpscaleRatio; // samples
 
-        bChanged = (pSound==nullptr)?true:pSound->Init(iSampleRate * iDownscaleRatio / iUpscaleRatio, wantedBufferSize, true);
+        bChanged = (pSound==nullptr)?true:pSound->Init(iSampleRate * iDownscaleRatio / iUpscaleRatio, iInputBufferSize * 2, true);
         /* Clear input data buffer on change samplerate change */
         if (bChanged)
+        {
             ClearInputData();
+            int iNewInputDataVectorSize = iSampleRate / 48000 * INPUT_DATA_VECTOR_SIZE * iDownscaleRatio / iUpscaleRatio;
+            fprintf(stderr, "reinitialising veccInpData to size %d\n", iNewInputDataVectorSize);
+	    veccInpData.Init(iNewInputDataVectorSize,0.0);
+        }
 
-        /* Init 2X upscaler if enabled */
-        if (iUpscaleRatio > 1)
-        {
-            const int taps = (NUM_TAPS_UPSAMPLE_FILT + 3) & ~3;
-            vecf_B.resize(taps, 0.0f);
-            for (unsigned i = 0; i < NUM_TAPS_UPSAMPLE_FILT; i++)
-                vecf_B[i] = float(dUpsampleFilt[i] * iUpscaleRatio);
-            if (bChanged)
-            {
-                vecf_ZL.resize(0);
-                vecf_ZR.resize(0);
-            }
-            vecf_ZL.resize(unsigned(iOutputBlockSize + taps) / 2, 0.0f);
-            vecf_ZR.resize(unsigned(iOutputBlockSize + taps) / 2, 0.0f);
-            vecf_YL.resize(unsigned(iOutputBlockSize));
-            vecf_YR.resize(unsigned(iOutputBlockSize));
-        }
-        else if (iDownscaleRatio > 1)
-        {
-            const int taps = (NUM_TAPS_DOWNSAMPLE_FILT + 3) & ~3;
-            vecf_B.resize(taps, 0.0f);
-            for (unsigned i = 0; i < NUM_TAPS_DOWNSAMPLE_FILT; i++)
-                vecf_B[i] = float(dDownsampleFilt[i] / iDownscaleRatio);
-            if (bChanged)
-            {
-                vecf_ZL.resize(0);
-                vecf_ZR.resize(0);
-            }
-            vecf_ZL.resize(unsigned(iOutputBlockSize * 2 + taps), 0.0f);
-            vecf_ZR.resize(unsigned(iOutputBlockSize *2 + taps), 0.0f);
-            vecf_YL.resize(unsigned(iOutputBlockSize));
-            vecf_YR.resize(unsigned(iOutputBlockSize));
-        }
-        else
-        {
-            vecf_B.resize(0);
-            vecf_YL.resize(0);
-            vecf_YR.resize(0);
-            vecf_ZL.resize(0);
-            vecf_ZR.resize(0);
-        }
+        /* Init 2X up/downscaler */
+	upDownSample_L.Init(iOutputBlockSize, iUpscaleRatio, iDownscaleRatio);
+	upDownSample_R.Init(iOutputBlockSize, iUpscaleRatio, iDownscaleRatio);
+
+        vecf_X_re.resize(unsigned(iInputBufferSize));
+        vecf_X_im.resize(unsigned(iInputBufferSize));
+
+        vecf_Y_re.resize(unsigned(iOutputBlockSize));
+        vecf_Y_im.resize(unsigned(iOutputBlockSize));
 
         /* Init buffer size for taking stereo input */
         vecsSoundBuffer.Init(iOutputBlockSize * 2 * iDownscaleRatio / iUpscaleRatio);
@@ -513,105 +391,6 @@ _REAL CReceiveData::HilbertFilt(const _REAL rRe, const _REAL rIm)
     return (rSum + vecrReHist[IQ_INP_HIL_FILT_DELAY]) / 2;
 }
 
-void CReceiveData::InterpFIR_2X(const int channels, _SAMPLE* X, vector<float>& Z, vector<float>& Y, vector<float>& B)
-{
-    /*
-        2X interpolating filter. When combined with CS_IQ_POS_SPLIT or CS_IQ_NEG_SPLIT
-        input data mode, convert I/Q input to full bandwidth, code by David Flamand
-    */
-    int i, j;
-    const int B_len = int(B.size());
-    const int Z_len = int(Z.size());
-    const int Y_len = int(Y.size());
-    const int Y_len_2 = Y_len / 2;
-    float *B_beg_ptr = &B[0];
-    float *Z_beg_ptr = &Z[0];
-    float *Y_ptr = &Y[0];
-    float *B_end_ptr, *B_ptr, *Z_ptr;
-    float y0, y1, y2, y3;
-
-    /* Check for size and alignment requirement */
-    if ((B_len & 3) || (Z_len != (B_len/2 + Y_len_2)) || (Y_len & 1))
-        return;
-
-    /* Copy the old history at the end */
-    for (i = B_len/2-1; i >= 0; i--)
-        Z_beg_ptr[Y_len_2 + i] = Z_beg_ptr[i];
-
-    /* Copy the new sample at the beginning of the history */
-    for (i = 0, j = 0; i < Y_len_2; i++, j+=channels)
-        Z_beg_ptr[Y_len_2 - i - 1] = X[j];
-
-    /* The actual lowpass filtering using FIR */
-    for (i = Y_len_2-1; i >= 0; i--)
-    {
-        B_end_ptr  = B_beg_ptr + B_len;
-        B_ptr      = B_beg_ptr;
-        Z_ptr      = Z_beg_ptr + i;
-        y0 = y1 = y2 = y3 = 0.0f;
-        while (B_ptr != B_end_ptr)
-        {
-            y0 = y0 + B_ptr[0] * Z_ptr[0];
-            y1 = y1 + B_ptr[1] * Z_ptr[0];
-            y2 = y2 + B_ptr[2] * Z_ptr[1];
-            y3 = y3 + B_ptr[3] * Z_ptr[1];
-            B_ptr += 4;
-            Z_ptr += 2;
-        }
-        *Y_ptr++ = y0 + y2;
-        *Y_ptr++ = y1 + y3;
-    }
-}
-
-void CReceiveData::DecimFIR_2X(const int channels, _SAMPLE* X, vector<float>& Z, vector<float>& Y, vector<float>& B)
-{
-    /*
-        2X decimating filter.
-    */
-    int i, j;
-    const int B_len = int(B.size());
-    const int Z_len = int(Z.size());
-    const int Y_len = int(Y.size());
-    const int Y_len_2 = Y_len * 2;
-    float *B_beg_ptr = &B[0];
-    float *Z_beg_ptr = &Z[0];
-    float *Y_ptr = &Y[0];
-    float *B_end_ptr, *B_ptr, *Z_ptr;
-    float y0, y1, y2, y3;
-
-    /* Check for size and alignment requirement */
-    if ((B_len & 3) || Z_len != (B_len + Y_len_2))
-        return;
-
-    /* Copy the old history at the end */
-    for (i = B_len-1; i >= 0; i--)
-        Z_beg_ptr[Y_len_2 + i] = Z_beg_ptr[i];
-
-    /* Copy the new sample at the beginning of the history */
-    for (i = 0, j = 0; i < Y_len_2; i++, j+=channels)
-        Z_beg_ptr[Y_len_2 - i - 1] = X[j];
-
-    /* The actual lowpass filtering using FIR */
-    for (i = Y_len_2-2; i >= 0; i-=2)
-    {
-        B_end_ptr  = B_beg_ptr + B_len;
-        B_ptr      = B_beg_ptr;
-        Z_ptr      = Z_beg_ptr + i;
-        y0 = y1 = y2 = y3 = 0.0f;
-        while (B_ptr != B_end_ptr)
-        {
-            y0 = y0 + B_ptr[0] * Z_ptr[0];
-            y1 = y1 + B_ptr[1] * Z_ptr[1];
-            y2 = y2 + B_ptr[2] * Z_ptr[2];
-            y3 = y3 + B_ptr[3] * Z_ptr[3];
-
-            B_ptr += 4;
-            Z_ptr += 4;
-        }
-        *Y_ptr++ = y0 + y1 + y2 + y3;
-    }
-}
-
 /*
     Convert Real to I/Q frequency when bInvert is false
     Convert I/Q to Real frequency when bInvert is true
@@ -632,10 +411,10 @@ _REAL CReceiveData::ConvertFrequency(_REAL rFrequency, bool bInvert) const
 
 void CReceiveData::GetInputSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
-    spectrumAnalyser.setNegativeFrequency(eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT);
+    spectrumAnalyser.setNegativeFrequency(eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT || eInChanSelection == CS_IQ_POS_ZERO || eInChanSelection == CS_IQ_NEG_ZERO || eInChanSelection == CS_IQ_POS || eInChanSelection == CS_IQ_NEG);
     spectrumAnalyser.setOffsetFrequency((eInChanSelection == CS_IQ_POS_ZERO) || (eInChanSelection == CS_IQ_NEG_ZERO));
     mutexInpData.Lock();
-    spectrumAnalyser.CalculateSpectrum(vecrInpData, NUM_SMPLS_4_INPUT_SPECTRUM);
+    spectrumAnalyser.CalculateSpectrum(veccInpData, NUM_SMPLS_4_INPUT_SPECTRUM);
     mutexInpData.Unlock();
     /* The calibration factor of 18.49 was determined experimentaly,
        give 0 dB for a full scale sine wave input (0 dBFS) */
@@ -649,10 +428,10 @@ void CReceiveData::GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrSca
                  const int iNumAvBlocksPSD,
                  const int iPSDOverlap)
 {
-    spectrumAnalyser.setNegativeFrequency(eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT);
+    spectrumAnalyser.setNegativeFrequency(eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT || eInChanSelection == CS_IQ_POS_ZERO || eInChanSelection == CS_IQ_NEG_ZERO || eInChanSelection == CS_IQ_POS || eInChanSelection == CS_IQ_NEG);
     spectrumAnalyser.setOffsetFrequency((eInChanSelection == CS_IQ_POS_ZERO) || (eInChanSelection == CS_IQ_NEG_ZERO));
     mutexInpData.Lock();
-    spectrumAnalyser.CalculateLinearPSD(vecrInpData, iLenPSDAvEachBlock, iNumAvBlocksPSD, iPSDOverlap);
+    spectrumAnalyser.CalculateLinearPSD(veccInpData, iLenPSDAvEachBlock, iNumAvBlocksPSD, iPSDOverlap);
     mutexInpData.Unlock();
 
     const _REAL rNormData =  pow(_REAL(_MAXSHORT) * _REAL(iLenPSDAvEachBlock), 2) * _REAL(iNumAvBlocksPSD) * PSDWindowGain;
@@ -663,14 +442,17 @@ void CReceiveData::GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrSca
 void CReceiveData::emitRSCIData(CParameter& Parameters)
 {
     /* Init the constants for scale and normalization */
-    spectrumAnalyser.setNegativeFrequency(eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT);
+    bool bNegativeFrequency = (eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT || eInChanSelection == CS_IQ_POS_ZERO || eInChanSelection == CS_IQ_NEG_ZERO || eInChanSelection == CS_IQ_POS || eInChanSelection == CS_IQ_NEG);
+    int iInputSampleRate = iSampleRate * iDownscaleRatio / iUpscaleRatio; // TODO have two variables throughout; input and output sample rate
+    int N = iInputSampleRate / 48000 * LEN_PSD_AV_EACH_BLOCK_RSI; // Constant is scaled for 48kHz sampling // TODO define as 187.5Hz resolution instead
+    spectrumAnalyser.setNegativeFrequency(bNegativeFrequency);
     spectrumAnalyser.setOffsetFrequency((eInChanSelection == CS_IQ_POS_ZERO) || (eInChanSelection == CS_IQ_NEG_ZERO));
     mutexInpData.Lock();
-    spectrumAnalyser.CalculateLinearPSD(vecrInpData, LEN_PSD_AV_EACH_BLOCK_RSI, NUM_AV_BLOCKS_PSD_RSI, PSD_OVERLAP_RSI);
+    spectrumAnalyser.CalculateLinearPSD(veccInpData, N, NUM_AV_BLOCKS_PSD_RSI, iInputSampleRate / 48000 * PSD_OVERLAP_RSI);
     mutexInpData.Unlock();
 
 
-    const _REAL rNormData =  pow(_REAL(_MAXSHORT) * _REAL(LEN_PSD_AV_EACH_BLOCK_RSI), 2) * _REAL(NUM_AV_BLOCKS_PSD_RSI) * PSDWindowGain;
+    const _REAL rNormData =  pow(_REAL(_MAXSHORT) * _REAL(N), 2) * _REAL(NUM_AV_BLOCKS_PSD_RSI) * PSDWindowGain;
 
     CVector<_REAL>		vecrData;
     CVector<_REAL>		vecrScale;
@@ -701,11 +483,29 @@ void CReceiveData::emitRSCIData(CParameter& Parameters)
     /* Line up the the middle of the vector with the quarter-Nyquist bin of FFT */
     int iStartIndex = iStartBin - (LEN_PSD_AV_EACH_BLOCK_RSI/4) + (iVecSize-1)/2;
 
+
+    /* use positive frequencies if negative ones are present */
+    if (bNegativeFrequency)
+    {
+        iStartBin += N/2;
+        iEndBin += N/2;
+    }
+
     /* Fill with zeros to start with */
     Parameters.vecrPSD.Init(iVecSize, 0.0);
 
     for (int i=iStartIndex, j=iStartBin; j<=iEndBin; i++,j++)
         Parameters.vecrPSD[i] = vecrData[j];
+
+    // Wide spectrum tag 
+    /* Fill with zeros to start with */
+    Parameters.vecrPSDWide.Init(N, 0.0);
+
+    for (int i=0; i<N; i++)
+        Parameters.vecrPSDWide[i] = vecrData[i];
+
+    Parameters.iPSDWideStartFrequency = -Parameters.FrontEndParameters.rIFCentreFreq - (bNegativeFrequency ? N/2 : 0) * 187.5;
+    Parameters.iPSDWideEndFrequency = Parameters.iPSDWideStartFrequency + 187.5 * (N-1);
 
     spectrumAnalyser.CalculateSigStrengthCorrection(Parameters, vecrData);
 

@@ -260,7 +260,7 @@ protected:
 * Data type conversion classes needed for simulation and AMSS decoding         *
 \******************************************************************************/
 /* Conversion from channel output to resample module input */
-class CDataConvChanResam : public CReceiverModul<CChanSimDataMod, _REAL>
+class CDataConvChanResam : public CReceiverModul<CChanSimDataMod, _COMPLEX>
 {
 protected:
     virtual void InitInternal(CParameter& Parameters)
@@ -276,7 +276,7 @@ protected:
 };
 
 /* Takes an input buffer and splits it 2 ways */
-class CSplit: public CReceiverModul<_REAL, _REAL>
+class CSplit: public CReceiverModul<_COMPLEX, _COMPLEX>
 {
 protected:
     virtual void InitInternal(CParameter& Parameters)
