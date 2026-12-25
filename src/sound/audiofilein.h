@@ -50,6 +50,12 @@ public:
     virtual bool	Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocking);
     virtual bool 	Read(CVector<short>& psData, CParameter &Parameters);
     virtual void 		Close();
+    /* Open the file which was given to SetItem(), or start again at its beginning */
+    void				Open();
+    bool				IsOpen() const { return pFileReceiver != nullptr; }
+    /* At the end of the file start again (default), or send silence and report IsEof() */
+    void				SetLoop(bool bNewLoop) { bLoop = bNewLoop; }
+    virtual bool		IsEof() { return bEof; }
 	virtual std::string GetVersion() { return "Dream Audio File Reader"; }
 	virtual CSoundInInterface* GetItem() { return this; }
 
@@ -70,6 +76,8 @@ protected:
     CAudioResample*		ResampleObjR;
     short*				buffer;
 	std::set<std::string> recent;
+    bool				bLoop;
+    bool				bEof;
 };
 
 #endif

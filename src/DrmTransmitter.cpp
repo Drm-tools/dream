@@ -349,6 +349,11 @@ void CDRMTransmitter::Init() {
   if (!IsMDIInput() && soundinfactory.InvalidAudioInput())
     throw CGenErr("An SDR receiver cannot supply transmitter audio. Select an audio input and configure the radio under SDR output.");
 
+  /* The last stop closed the file. A data service has no use for its audio, so its end
+     must not end the transmission. */
+  if (!IsMDIInput())
+    soundinfactory.RestartFile(bAudioFileLoop || Parameters.Service[0].eAudDataFlag != CService::SF_AUDIO);
+
   /* Fetch new sample rate if any */
   Parameters.FetchNewSampleRate();
 
@@ -473,7 +478,14 @@ void CDRMTransmitter::LoadSettings() {
   Parameters.FetchNewSampleRate();
 
   /* Sound card input device id */
-  soundinfactory.SetItem(s.Get(Transmitter, "snddevin", string()));
+  bAudioFileLoop = s.Get(Transmitter, "audiofileloop", int(1)) != 0;
+  try {
+    soundinfactory.SetItem(s.Get(Transmitter, "snddevin", string()));
+  } catch (const CGenErr& e) {
+    /* An audio file which is gone must not keep the program from starting:
+       Init() tries again and reports it */
+    std::cerr << e.strError << std::endl;
+  }
 
   /* Sound card output device id */
   soundoutfactory.SetItem(s.Get(Transmitter, "snddevout", string()));
@@ -700,6 +712,9 @@ void CDRMTransmitter::SaveSettings() {
 
   /* Sound card input device id */
   s.Put(Transmitter, "snddevin", soundinfactory.GetItemName());
+
+  /* Repeat the audio file */
+  s.Put(Transmitter, "audiofileloop", int(bAudioFileLoop));
 
   /* Sound card output device id */
   s.Put(Transmitter, "snddevout", soundoutfactory.GetItemName());

@@ -3,6 +3,8 @@
 
 #include "soundinterface.h"
 
+class CAudioFileIn;
+
 template<typename T>
 class CSoundFactory: public CSelectionInterface
 {
@@ -32,10 +34,16 @@ public:
     void SetItem(std::string name) override;
     bool InvalidAudioInput() const { return invalidAudioInput; }
     bool IsSoundCard() const { return currentDriver < soundCards; }
+    bool IsFile() const;
+    /* Transmitter: start again at the beginning of the audio file, if one is selected.
+       Throws CGenErr when it can't be used. */
+    void RestartFile(bool bLoop);
 private:
     const Mode mode;
     bool invalidAudioInput = false;
     size_t soundCards = 0;
+    CAudioFileIn* audioFile = nullptr; /* one of the drivers */
+    void CheckFile() const;
 };
 
 class CSoundFactoryOut: public CSoundFactory<CSoundOutInterface>

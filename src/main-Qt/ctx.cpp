@@ -49,6 +49,11 @@ CTx::run()
                 eRunState = RUNNING;
 
                 /* Start the transmitter run routine */
+                /* A finite input (stdin, or an audio file which isn't repeated) ends the
+                   transmission: keep going until the audio still held in the interleaver
+                   has been sent as well */
+                int iStopAfterFrame = -1;
+                bool bInputDone = false;
                 time_t tLastStatus = time(nullptr);
                 do
                 {
@@ -60,7 +65,14 @@ CTx::run()
                         tLastStatus = time(nullptr);
                         qInfo("MDI %s: %s", tx.MDIChannel().c_str(), tx.MDIStatus().c_str());
                     }
-                } while (eRunState == RUNNING && !tx.CanSoftStopExit() && !bQuit);
+                    if (iStopAfterFrame < 0 && !tx.IsMDIInput() && tx.GetReadData()->InputEnded())
+                        iStopAfterFrame = tx.GetTransData()->GetFramesWritten() + 7;
+                    bInputDone = iStopAfterFrame >= 0 && tx.GetTransData()->GetFramesWritten() >= iStopAfterFrame;
+                } while (eRunState == RUNNING && !tx.CanSoftStopExit() && !bQuit && !bInputDone);
+#ifdef HAVE_SDR_TX
+                if (bInputDone)
+                    tx.GetTransData()->DrainSDR();
+#endif
             }
             while (eRunState == RESTART && !bQuit);
         }
@@ -109,7 +121,17 @@ void CTx::SetOutputDevice(QString s)
 
 void CTx::SetInputDevice(string s)
 {
-    tx.SetInputDevice(s);
+    tx.SetLastError("");
+    try
+    {
+        tx.SetInputDevice(s);
+    }
+    catch (const CGenErr& e)
+    {
+        /* called from the window: an unreadable file must not end the program */
+        qWarning("%s", e.strError.c_str());
+        tx.SetLastError(e.strError);
+    }
     emit InputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
 }
 
@@ -287,6 +309,21 @@ std::string CTx::MDIChannel()
 std::string CTx::GetLastError()
 {
     return tx.GetLastError();
+}
+
+bool CTx::IsAudioFileInput() const
+{
+    return tx.IsAudioFileInput();
+}
+
+void CTx::SetAudioFileLoop(bool b)
+{
+    tx.SetAudioFileLoop(b);
+}
+
+bool CTx::GetAudioFileLoop() const
+{
+    return tx.GetAudioFileLoop();
 }
 
 #ifdef HAVE_SDR_TX
