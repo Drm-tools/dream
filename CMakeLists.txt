@@ -133,8 +133,37 @@ endif()
 if(ENABLE_HAMLIB)
     dream_library(hamlib)
     if(WIN32)
-        find_path(HAMLIB_INCLUDE_DIR hamlib/rig.h REQUIRED)
-        target_include_directories(dream PRIVATE "${HAMLIB_INCLUDE_DIR}")
+        include(FetchContent)
+        set(HAMLIB_VERSION "4.7.2")
+        set(HAMLIB_REPO    "https://github.com/Hamlib/Hamlib")
+
+        FetchContent_Declare(
+            hamlib_prebuilt
+            URL      "${HAMLIB_REPO}/releases/download/${HAMLIB_VERSION}/hamlib-w64-${HAMLIB_VERSION}.zip"
+            URL_HASH SHA256=8553bc6c5c6032e8debf99c017e98f58fed7e07e7c25d04815dc3e8bbe3304c7
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(hamlib_prebuilt)
+
+        # Create an imported target for MSVC
+        add_library(Hamlib::Hamlib SHARED IMPORTED GLOBAL)
+        set_target_properties(Hamlib::Hamlib PROPERTIES
+            IMPORTED_LOCATION             "${hamlib_prebuilt_SOURCE_DIR}/bin/libhamlib-4.dll"
+            IMPORTED_IMPLIB               "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib"
+            INTERFACE_INCLUDE_DIRECTORIES "${hamlib_prebuilt_SOURCE_DIR}/include"
+        )
+
+        # Link against your target
+        target_link_libraries(dream PRIVATE Hamlib::Hamlib)
+
+        # Copy libhamlib-4.dll and transitive runtime DLLs (libgcc, libwinpthread, libusb) to output dir
+        file(GLOB HAMLIB_RUNTIME_DLLS "${hamlib_prebuilt_SOURCE_DIR}/bin/*.dll")
+        add_custom_command(TARGET dream POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${HAMLIB_RUNTIME_DLLS}
+                $<TARGET_FILE_DIR:dream>
+            COMMENT "Copying Hamlib runtime DLLs to $<TARGET_FILE_DIR:your_app>"
+        )
     endif()
     target_compile_definitions(dream PRIVATE HAVE_LIBHAMLIB)
     target_sources(dream PRIVATE src/util/Hamlib.cpp)
