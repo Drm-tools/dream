@@ -59,13 +59,12 @@ jobs:
 
     - name: Install dependencies with vcpkg
       run: |
-        vcpkg --triplet x64-windows install hamlib qwt fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
+        vcpkg --allow-unsupported --triplet x64-windows install hamlib qwt fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
 
     - name: Build Qt 6 GUI and standalone console
       shell: pwsh
       run: |
         $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
-        $hamlib = "$PWD/hamlib-w64-4.6.5"
         $options = @(
           '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
           "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
@@ -89,7 +88,6 @@ jobs:
     - name: Copy DLLs to release folder
       run: |
         copy $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll release
-        copy hamlib-w64-4.6.5/bin/*.dll release
         copy COPYING release/COPYING.txt
         copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
 
