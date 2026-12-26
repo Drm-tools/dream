@@ -30,7 +30,6 @@ if(USE_QT)
             endif()
         endif()
     endif()
-    include(cmake/Qwt.cmake)
 endif()
 
 option(ENABLE_FDK_AAC "Use a system FDK AAC library" OFF)
