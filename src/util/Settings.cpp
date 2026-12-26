@@ -71,13 +71,80 @@ CSettings::Load(int argc, char **argv)
 	   The command line arguments overwrite settings in init-file! */
 	(void)LoadIni(DREAM_INIT_FILE_NAME);
 	ParseArguments(argc, argv);
+	ApplyStartupSection();
 }
 
 void
+CSettings::ApplyStartupSection()
+{
+	/* The "command" section holds the options of this run and is never saved.
+	   [Startup] in the init-file gives the same options for every start; an
+	   option on the command line wins. The SDR transmitter options are left out
+	   on purpose: an ini file must never select RF output. */
+	static const char* const options[] = {
+		"rsiout", "rciin", "rciout", "rsirecordprofile", "rsirecordtype",
+		"recordiq", "permissive", "fracwinsize", "fracwincent", "writewav",
+#ifdef QT_CORE_LIB
+		"schedule",
+#endif
+		"statusfile"
+	};
+
+	if (Get("command", "mode", string()) != "receive")
+	{
+		if (Get("command", "mdiin", string()).empty())
+			Put("command", "mdiin", Get("Startup", "mdiin", string()));
+		return;
+	}
+
+	for (const char* option : options)
+	{
+		const string value = Get("Startup", option, string());
+		if (!value.empty() && Get("command", option, string()).empty())
+			Put("command", option, value);
+	}
+
+	/* One input only: any input on the command line replaces the saved one */
+	if (Get("command", "rsiin", string()).empty() && Get("command", "fileio", string()).empty())
+	{
+		const string rsiin = Get("Startup", "rsiin", string());
+		const string fileio = Get("Startup", "fileio", string());
+		if (!rsiin.empty())
+			Put("command", "rsiin", rsiin);
+		else if (!fileio.empty())
+			FileArg(fileio);
+	}
+}
+
+bool
 CSettings::Save()
 {
 	/* Just write settings in init-file */
-	SaveIni(DREAM_INIT_FILE_NAME);
+	ofstream file(DREAM_INIT_FILE_NAME);
+	WriteIni(file, NextStart());
+	file.close();
+	return !file.fail();
+}
+
+void
+CSettings::PutForNextStart(const string& section, const string& key, const string& value)
+{
+	Mutex.Lock();
+	nextStart[section][key] = value;
+	Mutex.Unlock();
+}
+
+INIFile
+CSettings::NextStart() const
+{
+	INIFile result = Copy();
+	result.erase("command");
+	const_cast<CMutex*>(&Mutex)->Lock();
+	for (const auto& section : nextStart)
+		for (const auto& entry : section.second)
+			result[section.first][entry.first] = entry.second;
+	const_cast<CMutex*>(&Mutex)->Unlock();
+	return result;
 }
 
 string
@@ -930,16 +997,32 @@ CIniFile::LoadIni(const char *filename)
 	return ok;
 }
 
-void
+INIFile
+CIniFile::Copy() const
+{
+	const_cast<CMutex*>(&Mutex)->Lock();
+	INIFile result = ini;
+	const_cast<CMutex*>(&Mutex)->Unlock();
+	return result;
+}
+
+bool
 CIniFile::SaveIni(const char *filename) const
 {
-	fstream file(filename, std::ios::out);
+	ofstream file(filename);
 	SaveIni(file);
 	file.close();
+	return !file.fail();
 }
 
 void
 CIniFile::SaveIni(ostream& file) const
+{
+	WriteIni(file, Copy());
+}
+
+void
+CIniFile::WriteIni(ostream& file, const INIFile& ini)
 {
 	bool bFirstSection = true;	/* Init flag */
 	if (!file.good())

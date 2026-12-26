@@ -28,6 +28,7 @@
 
 #include "TransmDlg.h"
 #include "SoundCardSelMenu.h"
+#include "SettingsFileDlg.h"
 #include <QCloseEvent>
 #include <QTreeWidget>
 #include <QFileDialog>
@@ -426,6 +427,10 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
     menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+    QAction* settingsFileAction = SettingsFileDlg::addToMenu(menu_Settings, tx, Settings, this);
+    connect(menu_Settings, &QMenu::aboutToShow, this, [this, settingsFileAction] {
+        settingsFileAction->setEnabled(!tx.isRunning());
+    });
 #ifdef HAVE_SDR_TX
     sdrButton = new SoapyTxButton(tx, this);
     statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);

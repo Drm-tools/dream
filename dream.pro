@@ -79,6 +79,7 @@ contains(QT,gui) {
         src/GUI-QT/MultColorLED.h \
         src/GUI-QT/MultSettingsDlg.h \
         src/GUI-QT/Schedule.h \
+        src/GUI-QT/SettingsFileDlg.h \
         src/GUI-QT/SlideShowViewer.h \
         src/GUI-QT/SoundCardSelMenu.h \
         src/GUI-QT/StationsDlg.h \
@@ -102,6 +103,7 @@ contains(QT,gui) {
         src/GUI-QT/MultColorLED.cpp \
         src/GUI-QT/MultSettingsDlg.cpp \
         src/GUI-QT/Schedule.cpp \
+        src/GUI-QT/SettingsFileDlg.cpp \
         src/GUI-QT/SlideShowViewer.cpp \
         src/GUI-QT/SoundCardSelMenu.cpp \
         src/GUI-QT/StationsDlg.cpp \
