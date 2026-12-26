@@ -59,7 +59,7 @@ jobs:
 
     - name: Install dependencies with vcpkg
       run: |
-        vcpkg --triplet x64-mingw-dynamic install qtbase[windeployqt] qtpositioning qtwebchannel qtwebengine hamlib qwt fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
+        vcpkg --triplet x64-windows install qtbase[windeployqt] qtpositioning qtwebchannel qtwebengine qwt fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
 
     - name: Build Qt 6 GUI and standalone console
       shell: pwsh
