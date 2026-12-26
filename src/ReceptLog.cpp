@@ -30,6 +30,7 @@
 #include "ReceptLog.h"
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include "matlib/MatlibStdToolbox.h"
 
 /* implementation --------------------------------------------- */
@@ -114,6 +115,10 @@ CReceptLog::GetRobModeStr()
         chRobMode = 'D';
         break;
 
+    case RM_ROBUSTNESS_MODE_E:
+        chRobMode = 'E';
+        break;
+
     case RM_NO_MODE_DETECTED:
         chRobMode = 'X';
         break;
@@ -132,10 +137,70 @@ CShortLog::init()
     iCount = 0;
 }
 
+/* Audio codec as text, identical to the display in the main window
+   (FDRMDialog::GetCodecString), e.g. "AAC", "AAC+", "xHE-AAC" */
+static string
+AudioCodecText(const CService& service)
+{
+    string s;
+    const CAudioParam& ap = service.AudioParam;
+    switch (ap.eAudioCoding)
+    {
+    case CAudioParam::AC_AAC:
+        /* 12 kHz sample rate is shown in lower case in the display */
+        s = (ap.eAudioSamplRate == CAudioParam::AS_12KHZ) ? "aac" : "AAC";
+        break;
+    case CAudioParam::AC_xHE_AAC:
+        s = "xHE-AAC";
+        break;
+    case CAudioParam::AC_OPUS:
+        s = "OPUS ";
+        switch (ap.eOPUSSubCod)
+        {
+        case CAudioParam::OS_SILK:   s += "SILK ";   break;
+        case CAudioParam::OS_HYBRID: s += "HYBRID "; break;
+        case CAudioParam::OS_CELT:   s += "CELT ";   break;
+        }
+        switch (ap.eOPUSBandwidth)
+        {
+        case CAudioParam::OB_NB:  s += "NB";  break;
+        case CAudioParam::OB_MB:  s += "MB";  break;
+        case CAudioParam::OB_WB:  s += "WB";  break;
+        case CAudioParam::OB_SWB: s += "SWB"; break;
+        case CAudioParam::OB_FB:  s += "FB";  break;
+        }
+        break;
+    default:;
+    }
+    if (ap.eSBRFlag == CAudioParam::SB_USED)
+        s += "+";
+    return s;
+}
+
+/* Audio mode as text: Mono, Stereo, P-Stereo */
+static string
+AudioModeText(const CService& service)
+{
+    const CAudioParam& ap = service.AudioParam;
+    if (ap.eAudioCoding == CAudioParam::AC_NONE)
+        return "";
+    if (ap.eAudioCoding == CAudioParam::AC_OPUS)
+        return (ap.eOPUSChan == CAudioParam::OC_MONO) ? "Mono" : "Stereo";
+    switch (ap.eAudioMode)
+    {
+    case CAudioParam::AM_MONO:     return "Mono";
+    case CAudioParam::AM_P_STEREO: return "P-Stereo";
+    case CAudioParam::AM_STEREO:   return "Stereo";
+    default:;
+    }
+    return "";
+}
+
 void
 CShortLog::writeHeader()
 {
     string latitude, longitude, label, RobMode;
+    string audioCodec, audioMode, protection;
     ESpecOcc SpecOcc=SO_5;
     _REAL bitrate = 0.0;
 
@@ -156,6 +221,25 @@ CShortLog::writeHeader()
         bitrate = Parameters.GetBitRateKbps(iCurSelServ, false);
         RobMode = GetRobModeStr();
         SpecOcc = Parameters.GetSpectrumOccup();
+
+        /* Audio parameters of the service being listened to (audio services only) */
+        if (Parameters.Service[iCurSelServ].eAudDataFlag == CService::SF_AUDIO)
+        {
+            audioCodec = AudioCodecText(Parameters.Service[iCurSelServ]);
+            audioMode = AudioModeText(Parameters.Service[iCurSelServ]);
+
+            /* EEP/UEP as in the display: part A share > 0 => UEP */
+            const _REAL rPartABLenRat = Parameters.PartABLenRatio(iCurSelServ);
+            if (int(rPartABLenRat) != 0)
+            {
+                ostringstream os;
+                os << "UEP (" << fixed << setprecision(1)
+                   << rPartABLenRat * 100 << " %)";
+                protection = os.str();
+            }
+            else
+                protection = "EEP";
+        }
     }
 
     Parameters.Unlock();
@@ -228,6 +312,14 @@ CShortLog::writeHeader()
             File << "10 kHz";
         }
         File << endl;
+
+        /* Audio parameters (only if known; same format as the lines above) */
+        if (audioCodec != "")
+            File << "Audio codec      " << audioCodec << endl;
+        if (audioMode != "")
+            File << "Audio mode       " << audioMode << endl;
+        if (protection != "")
+            File << "Protection       " << protection << endl;
     }
 
     File << endl << "MINUTE  SNR     SYNC    AUDIO     TYPE";
