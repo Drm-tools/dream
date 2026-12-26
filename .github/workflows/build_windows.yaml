@@ -61,7 +61,6 @@ jobs:
       run: |
         vcpkg --triplet x64-windows install hamlib qwt fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
 
-    - na
     - name: Build Qt 6 GUI and standalone console
       shell: pwsh
       run: |
