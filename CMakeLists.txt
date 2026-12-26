@@ -78,7 +78,7 @@ else()
     endif()
 endif()
 
-# The Windows CI stages the vcpkg and Hamlib import libraries in one prefix.
+# The Windows CI stages the vcpkg import libraries in one prefix.
 function(dream_library module)
     if(WIN32)
         string(MAKE_C_IDENTIFIER "${module}" key)
@@ -150,7 +150,8 @@ if(ENABLE_HAMLIB)
             IMPORTED_IMPLIB               "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib"
             INTERFACE_INCLUDE_DIRECTORIES "${hamlib_prebuilt_SOURCE_DIR}/include"
         )
-
+        target_link_libraries(dream PRIVATE hamlib)
+    
         # Copy libhamlib-4.dll and transitive runtime DLLs (libgcc, libwinpthread, libusb) to output dir
         file(GLOB HAMLIB_RUNTIME_DLLS "${hamlib_prebuilt_SOURCE_DIR}/bin/*.dll")
         add_custom_command(TARGET dream POST_BUILD
@@ -159,8 +160,9 @@ if(ENABLE_HAMLIB)
                 $<TARGET_FILE_DIR:dream>
             COMMENT "Copying Hamlib runtime DLLs to $<TARGET_FILE_DIR:dream>"
         )
+    else()
+        dream_library(hamlib)
     endif()
-    dream_library(hamlib)
     target_compile_definitions(dream PRIVATE HAVE_LIBHAMLIB)
     target_sources(dream PRIVATE src/util/Hamlib.cpp)
     if(USE_QT)
