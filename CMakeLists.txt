@@ -137,7 +137,7 @@ if(ENABLE_HAMLIB)
 
         FetchContent_Declare(
             hamlib_prebuilt
-            URL      "${HAMLIB_REPO}/releases/download/${HAMLIB_VERSION}/hamlib-w64-${HAMLIB_VERSION}.zip"
+            URL "${HAMLIB_REPO}/releases/download/${HAMLIB_VERSION}/hamlib-w64-${HAMLIB_VERSION}.zip"
             URL_HASH SHA256=8553bc6c5c6032e8debf99c017e98f58fed7e07e7c25d04815dc3e8bbe3304c7
             DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         )
@@ -145,7 +145,7 @@ if(ENABLE_HAMLIB)
 
         # Create an imported target for MSVC
         add_library(hamlib SHARED IMPORTED GLOBAL)
-        set_target_properties(Hamlib::Hamlib PROPERTIES
+        set_target_properties(hamlib PROPERTIES
             IMPORTED_LOCATION             "${hamlib_prebuilt_SOURCE_DIR}/bin/libhamlib-4.dll"
             IMPORTED_IMPLIB               "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib"
             INTERFACE_INCLUDE_DIRECTORIES "${hamlib_prebuilt_SOURCE_DIR}/include"
