@@ -37,66 +37,38 @@
 #include "../sound/selectioninterface.h"
 #include "../main-Qt/ctrx.h"
 
-typedef struct CHANSEL {
-    const char* Name;
-    const int iChanSel;
-} CHANSEL;
-
-class CFileMenu;
+/* Sound card selection of the transmitter. The receiver has its input and
+   output tabs for this, see ReceiverTabs.h */
 class CSoundCardSelMenu : public QMenu
 {
     Q_OBJECT
 
 public:
-    CSoundCardSelMenu(
-        CTRx& ntrx,
-        CFileMenu* pFileMenu,
-        QWidget* parent = 0);
+    CSoundCardSelMenu(CTRx& ntrx, QWidget* parent = 0);
 
 protected:
     CTRx&               trx;
-    QMenu*				menuSigInput;
     QMenu*				menuInputDev;
-    QMenu*				menuInputSampleRate;
-    QMenu*				menuOutputSampleRate;
     QMenu*				menuOutputDev;
-    QMenu*              menuInputChannel;
-    QMenu*              menuOutputChannel;
 
-    const bool			bReceiver;
-    QAction*            actionUpscale;
-
-    QMenu* InitChannel(QMenu* parent, const QString& text, const CHANSEL* ChanSel);
     QMenu* InitSampleRate(QMenu* parent, const QString& text, const int* SampleRate);
     void UpdateDeviceMenu(QMenu* menu, const std::vector<string>& names, const std::vector<string>& descriptions, const std::string& selected);
 
 public slots:
     // slots connected to signals from user
-    void OnSoundInChannel(QAction*);
-    void OnSoundOutChannel(QAction*);
     void OnSoundInDevice(QAction*);
     void OnSoundOutDevice(QAction*);
     void OnSoundInputSampleRate(QAction*);
     void OnSoundOutputSampleRate(QAction*);
-    void OnSoundSignalUpscale(bool);
-    void OnSoundFileChanged(QString);
-    // slots connected to signals from receiver
+    // slots connected to signals from the transmitter
     void OnSoundInDeviceChanged(QString);
     void OnSoundOutDeviceChanged(QString);
-    void OnSoundInSampleRateChanged(int);
-    void OnSoundOutSampleRateChanged(int);
-    void OnSoundUpscaleRatioChanged(int);
-    void OnSoundInChannelChanged(int chan);
-    void OnSoundOutChannelChanged(int chan);
 
 signals:
     void soundInSampleRateChanged(int);
     void soundOutSampleRateChanged(int);
     void soundInDeviceChanged(QString);
     void soundOutDeviceChanged(QString);
-    void soundInChannelChanged(int);
-    void soundOutChannelChanged(EOutChanSel);
-    void soundSignalUpscaleChanged(int);
 };
 
 class CFileMenu : public QMenu

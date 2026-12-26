@@ -99,11 +99,14 @@ protected:
 	QMutex			ListItemsMutex;
 
 	QString			okMessage, badMessage;
+	bool			bRigSubscribed;
+	void			ShowFrequency(int iFrequency);
 
 signals:
 	void subscribeRig();
 	void unsubscribeRig();
 public slots:
+	void OnReceiverModeChanged();
 	void OnSigStr(double);
 	void OnTimer();
 	void OnSMeterMenu(int iID);

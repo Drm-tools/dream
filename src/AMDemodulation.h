@@ -285,7 +285,7 @@ public:
 
     void SetFilterBW(const int iNewBW);
     int GetFilterBW() {
-        return (int) (rBPNormBW * iSigSampleRate);
+        return iBandwidth; /* also right before the first InitInternal() */
     }
 
     void SetAGCType(const EAmAgcType eNewType);

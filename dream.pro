@@ -78,6 +78,7 @@ contains(QT,gui) {
         src/GUI-QT/LiveScheduleDlg.h \
         src/GUI-QT/MultColorLED.h \
         src/GUI-QT/MultSettingsDlg.h \
+        src/GUI-QT/ReceiverTabs.h \
         src/GUI-QT/Schedule.h \
         src/GUI-QT/SlideShowViewer.h \
         src/GUI-QT/SoundCardSelMenu.h \
@@ -101,6 +102,7 @@ contains(QT,gui) {
         src/GUI-QT/LiveScheduleDlg.cpp \
         src/GUI-QT/MultColorLED.cpp \
         src/GUI-QT/MultSettingsDlg.cpp \
+        src/GUI-QT/ReceiverTabs.cpp \
         src/GUI-QT/Schedule.cpp \
         src/GUI-QT/SlideShowViewer.cpp \
         src/GUI-QT/SoundCardSelMenu.cpp \
@@ -346,9 +348,8 @@ hamlib {
        SOURCES += src/util-QT/Rig.cpp
      }
      contains(QT,gui) {
-         HEADERS += src/GUI-QT/RigDlg.h
-         SOURCES += src/GUI-QT/RigDlg.cpp
-         FORMS += RigDlg.ui
+         HEADERS += src/GUI-QT/RigPanel.h
+         SOURCES += src/GUI-QT/RigPanel.cpp
      }
      message("with hamlib")
 }

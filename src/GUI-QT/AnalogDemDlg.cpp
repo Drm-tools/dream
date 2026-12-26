@@ -29,7 +29,6 @@
 \******************************************************************************/
 
 #include <QMessageBox>
-#include <QMenuBar>
 #include <QString>
 #include <QLabel>
 #include <QRadioButton>
@@ -37,7 +36,6 @@
 #include <QToolTip>
 #include <QButtonGroup>
 #include <QPushButton>
-#include <QFileDialog>
 #include <QSlider>
 #include <QLayout>
 #include <QProgressBar>
@@ -54,32 +52,28 @@
 
 /* Implementation *************************************************************/
 AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
-	CFileMenu* pFileMenu, CSoundCardSelMenu* pSoundCardMenu, QWidget* parent) :
+	QWidget* parent) :
 	CWindow(parent, Settings, "AM"),
     rx(nrx),
-    AMSSDlg(nrx, Settings, this), MainPlot(nullptr),
-	pFileMenu(pFileMenu), pSoundCardMenu(pSoundCardMenu)
+    AMSSDlg(nrx, Settings), MainPlot(nullptr)
 {
 	setupUi(this);
+
+	/* This is a page of the main window, and AMSS is a panel on it */
+	embed();
+	AMSSDlg.embed();
+	/* its natural height is too much for a small screen */
+	AMSSDlg.setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+	AMSSDlg.verticalLayout->setContentsMargins(0, 0, 0, 0);
+	verticalLayout_3->addWidget(&AMSSDlg);
 
 	/* Set help text for the controls */
 	AddWhatsThisHelp();
 
-	/* Add file and sound card menu */
-	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
-	menu_Settings->addMenu(pSoundCardMenu);
-
-	connect(action_Stations_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewStationsDlg()));
-	connect(action_Live_Schedule_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewLiveScheduleDlg()));
-	connect(actionExit, SIGNAL(triggered()), this, SLOT(close()));
-	connect(actionAM, SIGNAL(triggered()), this, SIGNAL(NewAMAcquisition()));
-	connect(actionFM, SIGNAL(triggered()), this, SLOT(OnSwitchToFM()));
-	connect(actionDRM, SIGNAL(triggered()), this, SLOT(OnSwitchToDRM()));
-    connect(pFileMenu, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
-    connect(pSoundCardMenu, SIGNAL(soundInSampleRateChanged(int)), this, SLOT(OnSampleRateInChanged(int)));
-    connect(pSoundCardMenu, SIGNAL(soundOutSampleRateChanged(int)), this, SLOT(OnSampleRateOutChanged(int)));
-	connect(actionAbout_Dream, SIGNAL(triggered()), this, SLOT(OnHelpAbout()));
-	connect(actionWhats_This, SIGNAL(triggered()), this, SLOT(OnWhatsThis()));
+	connect(ButtonNewAcquisition, SIGNAL(clicked()), this, SIGNAL(NewAMAcquisition()));
+	connect(&rx, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
+	connect(&rx, SIGNAL(inputSampleRateChanged(int)), this, SLOT(OnSampleRateInChanged(int)));
+	connect(&rx, SIGNAL(outputSampleRateChanged(int)), this, SLOT(OnSampleRateOutChanged(int)));
 	SliderBandwidth->setTickPosition(QSlider::TicksBothSides);
 	MainPlot = new CDRMPlot(nullptr, plot);
 
@@ -139,12 +133,6 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 
 
     /* Connect controls ----------------------------------------------------- */
-    connect(ButtonDRM, &QPushButton::clicked,
-            this, &AnalogDemDlg::OnSwitchToDRM);
-
-    connect(ButtonAMSS, &QPushButton::clicked,
-            &AMSSDlg, &QDialog::show);
-
     connect(ButtonWaterfall, &QPushButton::clicked,
             this, &AnalogDemDlg::OnButtonWaterfall);
 
@@ -166,12 +154,6 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
             this, &AnalogDemDlg::OnSliderBWChange);
 
     /* Check boxes */
-    connect(CheckBoxMuteAudio, &QCheckBox::clicked,
-            this, &AnalogDemDlg::OnCheckBoxMuteAudio);
-
-    connect(CheckBoxSaveAudioWave, &QCheckBox::clicked,
-            this, &AnalogDemDlg::OnCheckSaveAudioWAV);
-
     connect(CheckBoxAutoFreqAcq, &QCheckBox::clicked,
             this, &AnalogDemDlg::OnCheckAutoFreqAcq);
 
@@ -185,25 +167,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
     connect(&TimerPLLPhaseDial, &QTimer::timeout,
         this, &AnalogDemDlg::OnTimerPLLPhaseDial);
 
-    connect(&TimerClose, &QTimer::timeout,
-            this, &AnalogDemDlg::OnTimerClose);
-
 	/* Don't activate real-time timers, wait for show event */
-}
-
-void AnalogDemDlg::OnWhatsThis()
-{
-	QWhatsThis::enterWhatsThisMode();
-}
-
-void AnalogDemDlg::OnSwitchToDRM()
-{
-	emit SwitchMode(RM_DRM);
-}
-
-void AnalogDemDlg::OnSwitchToFM()
-{
-	emit SwitchMode(RM_FM);
 }
 
 void AnalogDemDlg::eventUpdate()
@@ -211,8 +175,7 @@ void AnalogDemDlg::eventUpdate()
 	/* Put (re)initialization code here for the settings that might have
 	   be changed by another top level window. Called on mode switch */
     //pFileMenu->UpdateMenu();
-    cerr << "AMDialog eventUpdate" << endl;
-	UpdateSliderBandwidth();
+	UpdateControls();
 }
 
 void AnalogDemDlg::eventShow(QShowEvent*)
@@ -244,33 +207,15 @@ void AnalogDemDlg::eventHide(QHideEvent*)
 	putSetting("waterfall", waterfall);
 }
 
-void AnalogDemDlg::eventClose(QCloseEvent* ce)
-{
-	if (!TimerClose.isActive())
-	{
-		/* Stop real-time timers */
-		Timer.stop();
-		TimerPLLPhaseDial.stop();
-
-		/* Tell every other window to close too */
-		emit Closed();
-
-		/* Set the timer for polling the working thread state */
-		TimerClose.start(50);
-	}
-
-	/* Stay open until working thread is done */
-    if (true) // TODO rx.GetParameters()->eRunState == CParameter::STOPPED)
-	{
-        TimerClose.stop();
-		ce->accept();
-	}
-	else
-		ce->ignore();
-}
-
 void AnalogDemDlg::UpdateControls()
 {
+	/* The tab is shown before the receiver has changed its mode. The settings
+	   are not valid yet, and must not be sent back by the controls. */
+	if (rx.GetReceiverMode() != RM_AM)
+		return;
+
+	UpdateSliderBandwidth();
+
 	/* Set demodulation type */
     switch (rx.GetAMDemodulationType())
 	{
@@ -364,9 +309,6 @@ void AnalogDemDlg::UpdateControls()
     TextLabelBandWidth->setText(QString().setNum(SliderBandwidth->value()) +	tr(" Hz"));
 
 	/* Update check boxes */
-    CheckBoxMuteAudio->setChecked(rx.isAudioMuted());
-	CheckBoxSaveAudioWave->setChecked(rx.isWriteWaveFile());
-
     CheckBoxAutoFreqAcq->setChecked(rx.isAMAutoFrequencyAcquisitionEnabled());
 
     CheckBoxPLL->setChecked(rx.isAMPLLEnabled());
@@ -401,21 +343,9 @@ void AnalogDemDlg::OnSoundFileChanged(QString)
 
 void AnalogDemDlg::OnTimer()
 {
-    switch(rx.GetReceiverMode())
-	{
-	case RM_DRM:
-		this->hide();
-		break;
-	case RM_FM:
-		this->hide();
-		break;
-	case RM_AM:
-		/* Carrier frequency of AM signal */
+	/* Carrier frequency of AM signal */
+	if (rx.GetReceiverMode() == RM_AM)
         ButtonFreqOffset->setText(QString().setNum(rx.ConvertFrequency(rx.GetAMMixerFrequencyOffset()), 'f', 2) + " Hz");
-		break;
-	case RM_NONE:
-		break;
-	}
 }
 
 void AnalogDemDlg::OnTimerPLLPhaseDial()
@@ -440,11 +370,6 @@ void AnalogDemDlg::OnTimerPLLPhaseDial()
 		if (PhaseDial->isEnabled())
 			PhaseDial->setEnabled(false);
 	}
-}
-
-void AnalogDemDlg::OnTimerClose() // TODO
-{
-		close();
 }
 
 void AnalogDemDlg::OnRadioDemodulation(int iID)
@@ -557,37 +482,6 @@ void AnalogDemDlg::OnCheckPLL()
     rx.EnableAMPLL(CheckBoxPLL->isChecked());
 }
 
-void AnalogDemDlg::OnCheckBoxMuteAudio()
-{
-    rx.MuteAudio(CheckBoxMuteAudio->isChecked());
-}
-
-void AnalogDemDlg::OnCheckSaveAudioWAV()
-{
-/*
-	This code is copied in systemevalDlg.cpp. If you do changes here, you should
-	apply the changes in the other file, too
-*/
-	if (CheckBoxSaveAudioWave->isChecked())
-	{
-		/* Show "save file" dialog */
-		QString strFileName =
-			QFileDialog::getSaveFileName(this, tr("Save Audio"), "DreamOut.wav", tr("Wav (*.wav)"));
-		/* Check if user not hit the cancel button */
-		if (!strFileName.isEmpty())
-		{
-            rx.StartWriteWaveFile(strFileName.toLocal8Bit().constData());
-		}
-		else
-		{
-			/* User hit the cancel button, uncheck the button */
-			CheckBoxSaveAudioWave->setChecked(false);
-		}
-	}
-	else
-        rx.StopWriteWaveFile();
-}
-
 void AnalogDemDlg::OnChartxAxisValSet(double dVal)
 {
 	/* Perform range check */
@@ -687,18 +581,6 @@ void AnalogDemDlg::AddWhatsThisHelp()
 		"<li><b>FM:</b> This is a narrow band frequency demodulation.</li>"
 		"</ul>");
 
-	/* Mute Audio (same as in systemevaldlg.cpp!) */
-	QString strCheckBoxMuteAudio =
-		tr("<b>Mute Audio:</b> The audio can be muted by "
-		"checking this box. The reaction of checking or unchecking this box "
-		"is delayed by approx. 1 second due to the audio buffers.");
-
-	/* Save audio as wave (same as in systemevaldlg.cpp!) */
-	QString strCheckBoxSaveAudioWave =
-		tr("<b>Save Audio as WAV:</b> Save the audio signal "
-		"as stereo, 16-bit, 48 kHz sample rate PCM wave file. Checking this "
-		"box will let the user choose a file name for the recording.");
-
 	/* Carrier Frequency */
 	QString strTextFreqOffset =
 		tr("<b>Carrier Frequency:</b> The (estimated) carrier frequency of the "
@@ -740,14 +622,12 @@ void AnalogDemDlg::AddWhatsThisHelp()
     RadioButtonDemFM->setWhatsThis(strDemodType);
     GroupBoxAutoFreqAcq->setWhatsThis(strAutoFreqAcqu);
     CheckBoxAutoFreqAcq->setWhatsThis(strAutoFreqAcqu);
-    CheckBoxMuteAudio->setWhatsThis(strCheckBoxMuteAudio);
     GroupBoxPLL->setWhatsThis(strPLL);
     CheckBoxPLL->setWhatsThis(strPLL);
     PhaseDial->setWhatsThis(strPLL);
     TextLabelPhaseOffset->setWhatsThis(strPLL);
     LabelFreqOffset->setWhatsThis(strTextFreqOffset);
     ButtonFreqOffset->setWhatsThis(strTextFreqOffset);
-    CheckBoxSaveAudioWave->setWhatsThis(strCheckBoxSaveAudioWave);
     groupBoxNoiseReduction->setWhatsThis(strNoiseReduction);
     groupBoxAGC->setWhatsThis(strAGC);
     groupBoxDemodulation->setWhatsThis(strDemodType);

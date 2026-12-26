@@ -69,6 +69,10 @@ class BWSViewer;
 class JLViewer;
 class SlideShowViewer;
 class CScheduler;
+class CInputTab;
+class COutputTab;
+class QDoubleSpinBox;
+class QTabWidget;
 
 class FDRMDialog : public CWindow, public Ui_DRMMainWindow
 {
@@ -100,15 +104,16 @@ protected:
     AnalogDemDlg*		pAnalogDemDlg;
     FMDialog*			pFMDlg;
     GeneralSettingsDlg* pGeneralSettingsDlg;
-    QMenuBar*			pMenu;
     QButtonGroup*		pButtonGroup;
-    QMenu*				pReceiverModeMenu;
-    QMenu*				pSettingsMenu;
-    QMenu*				pPlotStyleMenu;
     CSysTray*           pSysTray;
-    CWindow*            pCurrentWindow;
+    CWindowGroup*       pDRMWindows; /* parent of the windows only used with DRM */
     CFileMenu*			pFileMenu;
-    CSoundCardSelMenu*	pSoundCardMenu;
+    CInputTab*          pInputTab;
+    COutputTab*         pOutputTab;
+    QTabWidget*         pMainTabs;
+    QTabWidget*         pModeTabs;
+    QDoubleSpinBox*     pFrequency;
+    ERecMode            eGUIMode; /* mode shown, follows the receiver */
     CAboutDlg		    AboutDlg;
     int			        iMultimediaServiceBit;
     int			        iLastMultimediaServiceSelected;
@@ -118,6 +123,9 @@ protected:
     CScheduler* 	    pScheduler;
     QTimer*		        pScheduleTimer;
 
+    void CreateTabs();
+    void ChangeGUIMode(ERecMode);
+    void UpdateFrequency();
     void SetStatus(CMultColorLED* LED, ETypeRxStatus state);
     virtual void        eventClose(QCloseEvent* ce);
     virtual void        eventHide(QHideEvent* pEvent);
@@ -154,8 +162,8 @@ public slots:
     void OnMenuSetDisplayColor();
     void OnNewAcquisition();
     void OnSwitchMode(int);
-    void OnSwitchToFM();
-    void OnSwitchToAM();
+    void OnModeTab(int);
+    void OnFrequency(double);
     void OnHelpAbout() {AboutDlg.show();}
     void OnSoundFileChanged(QString);
     void OnWhatsThis();

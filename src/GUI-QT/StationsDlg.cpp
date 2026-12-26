@@ -29,7 +29,7 @@
 #include "DialogUtil.h"
 #ifdef HAVE_LIBHAMLIB
 # include "../util-QT/Rig.h"
-# include "RigDlg.h"
+# include "../util-QT/Rig.h"
 #endif
 #include <QActionGroup>
 #include <QHideEvent>
@@ -54,7 +54,8 @@ rx(rx),
 #endif
 greenCube(":/icons/greenCube.png"), redCube(":/icons/redCube.png"),
 orangeCube(":/icons/orangeCube.png"), pinkCube(":/icons/pinkCube.png"),
-bReInitOnFrequencyChange(false)
+bReInitOnFrequencyChange(false),
+bRigSubscribed(false)
 {
 	setupUi(this);
 #if QWT_VERSION < 0x060100
@@ -155,12 +156,9 @@ bReInitOnFrequencyChange(false)
 
 	//connect(actionGetUpdate, SIGNAL(triggered()), this, SLOT(OnGetUpdate()));
 # ifdef HAVE_LIBHAMLIB
-	RigDlg *pRigDlg = new RigDlg(Rig, this);
-	connect(actionChooseRig, SIGNAL(triggered()), pRigDlg, SLOT(show()));
     connect(actionSyncRigFreq, SIGNAL(triggered()), this, SLOT(OnSyncRigFreq()));
     connect(syncBtn, SIGNAL(clicked()), this, SLOT(OnSyncRigFreq()));
 # else
-	actionChooseRig->setEnabled(false);
     actionSyncRigFreq->setEnabled(false);
     syncBtn->setEnabled(false);
 # endif
@@ -314,7 +312,7 @@ void StationsDlg::eventShow(QShowEvent*)
 {
     //Load dialog settings on create or show
     LoadSettings();
-    QwtCounterFrequency->setValue(rx.GetFrequency());
+    ShowFrequency(rx.GetFrequency());
 	bool ensmeter = false;
 	ensmeter = actionEnable_S_Meter->isChecked();
 	if(ensmeter)
@@ -364,6 +362,25 @@ void StationsDlg::eventShow(QShowEvent*)
     QTimer::singleShot(1000, this, SLOT(OnTimer()));
 }
 
+void StationsDlg::OnReceiverModeChanged()
+{
+    /* The list, its filters and columns are different for DRM and analogue:
+       do what hiding and showing the window does */
+    if (isVisible())
+    {
+        eventHide(nullptr);
+        eventShow(nullptr);
+    }
+}
+
+void StationsDlg::ShowFrequency(int iFrequency)
+{
+    /* The counter cannot show FM frequencies. It would change them to its
+       own maximum and tune the receiver to that. */
+    if (iFrequency <= MAX_RF_FREQ)
+        QwtCounterFrequency->setValue(iFrequency);
+}
+
 void StationsDlg::OnTimer()
 {
 	/* Get current UTC time */
@@ -385,7 +402,7 @@ void StationsDlg::OnTimer()
 
 	if (iFrequency != iCurFrequency)
 	{
-		QwtCounterFrequency->setValue(iFrequency);
+		ShowFrequency(iFrequency);
 	}
 
 	/* reload schedule on minute boundaries */
@@ -826,14 +843,23 @@ void StationsDlg::EnableSMeter()
 	ProgrSigStrength->setEnabled(true);
 	TextLabelSMeter->show();
 	ProgrSigStrength->show();
-	emit subscribeRig();
+	if (!bRigSubscribed)
+	{
+		bRigSubscribed = true;
+		emit subscribeRig();
+	}
 }
 
 void StationsDlg::DisableSMeter()
 {
 	TextLabelSMeter->hide();
 	ProgrSigStrength->hide();
-	emit unsubscribeRig();
+	/* the rig settings and the log file use the S-meter as well */
+	if (bRigSubscribed)
+	{
+		bRigSubscribed = false;
+		emit unsubscribeRig();
+	}
 }
 
 void StationsDlg::OnSigStr(double rCurSigStr)

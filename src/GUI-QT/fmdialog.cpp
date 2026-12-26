@@ -31,39 +31,26 @@
 #ifdef HAVE_LIBHAMLIB
 # include "../util-QT/Rig.h"
 #endif
-#include <QMessageBox>
-#include <QInputDialog>
-#include <QWhatsThis>
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QCloseEvent>
 #include <QEvent>
 #include <qwt_thermo.h>
-#include "SoundCardSelMenu.h"
 
 /* Implementation *************************************************************/
 FMDialog::FMDialog(CRx& nrx, CSettings& Settings,
-	CFileMenu* pFileMenu, CSoundCardSelMenu* pSoundCardMenu, QWidget* parent) :
+	QWidget* parent) :
 	CWindow(parent, Settings, "FM"),
-    rx(nrx),
-	pFileMenu(pFileMenu), pSoundCardMenu(pSoundCardMenu), eReceiverMode(RM_NONE)
+    rx(nrx)
 {
 	setupUi(this);
 
+	/* This is a page of the main window */
+	embed();
+	verticalLayout->addStretch(1);
+
 	/* Set help text for the controls */
 	AddWhatsThisHelp();
-
-	/* Add file and sound card menu */
-	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
-	menu_Settings->addMenu(pSoundCardMenu);
-    connect(actionTune,        &QAction::triggered, this, &FMDialog::OnTune);
-    connect(actionExit,        &QAction::triggered, this, &FMDialog::close);
-    connect(actionAM,          &QAction::triggered, this, &FMDialog::OnSwitchToAM);
-    connect(actionDRM,         &QAction::triggered, this, &FMDialog::OnSwitchToDRM);
-    connect(actionDisplayColor,&QAction::triggered, this, &FMDialog::OnMenuSetDisplayColor);
-    connect(actionAbout_Dream, &QAction::triggered, this, &FMDialog::OnHelpAbout);
-    connect(actionWhats_This,  &QAction::triggered, this, &FMDialog::OnWhatsThis);
-
 
 	/* Reset text */
 	LabelBitrate->setText("");
@@ -105,37 +92,8 @@ FMDialog::FMDialog(CRx& nrx, CSettings& Settings,
 
 	/* Connect timers */
     connect(&Timer,      &QTimer::timeout, this, &FMDialog::OnTimer);
-    connect(&TimerClose, &QTimer::timeout, this, &FMDialog::OnTimerClose);
 
-
-	/* Activate real-time timers */
- 	Timer.start(GUI_CONTROL_UPDATE_TIME);
-}
-
-void FMDialog::OnWhatsThis()
-{
-	QWhatsThis::enterWhatsThisMode();
-}
-
-void FMDialog::OnSwitchToDRM()
-{
-	emit SwitchMode(RM_DRM);
-}
-
-void FMDialog::OnSwitchToAM()
-{
-	emit SwitchMode(RM_AM);
-}
-
-void FMDialog::OnTune()
-{
-	bool ok;
-    double freq = double(rx.GetFrequency())/1000.0;
-	double f = QInputDialog::getDouble(this, tr("Dream FM"), tr("Frequency (MHz):"), freq, 86.0, 110.0, 2, &ok);
-	if (ok)
-	{
-        rx.SetFrequency(int(1000.0*f));
-	}
+	/* Don't activate real-time timers, wait for show event */
 }
 
 void FMDialog::SetStatus(CMultColorLED* LED, ETypeRxStatus state)
@@ -162,51 +120,34 @@ void FMDialog::SetStatus(CMultColorLED* LED, ETypeRxStatus state)
 
 void FMDialog::OnTimer()
 {
-    ERecMode eNewReceiverMode = rx.GetReceiverMode();
-	switch(eNewReceiverMode)
-	{
-	case RM_DRM:
-		this->hide();
-		break;
-	case RM_AM:
-		this->hide();
-		break;
-	case RM_FM:
-		{
-            CParameter& Parameters = *rx.GetParameters();
-			Parameters.Lock();
+    /* wait until the working thread is in this mode */
+    if (rx.GetReceiverMode() != RM_FM)
+        return;
 
-			/* Input level meter */
-			ProgrInputLevel->setValue(Parameters.GetIFSignalLevel());
+    CParameter& Parameters = *rx.GetParameters();
+	Parameters.Lock();
 
-			SetStatus(CLED_SDC, Parameters.ReceiveStatus.SDC.GetStatus());
-			SetStatus(CLED_FAC, Parameters.ReceiveStatus.FAC.GetStatus());
-			// TODO Data broadcasts
-			int iShortID = Parameters.GetCurSelAudioService();
-			SetStatus(CLED_MSC, Parameters.AudioComponentStatus[iShortID].GetStatus());
+	/* Input level meter */
+	ProgrInputLevel->setValue(Parameters.GetIFSignalLevel());
 
-            int freq = rx.GetFrequency();
-			QString fs = QString("%1 MHz").arg(double(freq)/1000.0, 5, 'f', 2);
+	SetStatus(CLED_SDC, Parameters.ReceiveStatus.SDC.GetStatus());
+	SetStatus(CLED_FAC, Parameters.ReceiveStatus.FAC.GetStatus());
+	// TODO Data broadcasts
+	int iShortID = Parameters.GetCurSelAudioService();
+	SetStatus(CLED_MSC, Parameters.AudioComponentStatus[iShortID].GetStatus());
 
-			LabelServiceLabel->setText(fs);
+    int freq = rx.GetFrequency();
+	QString fs = QString("%1 MHz").arg(double(freq)/1000.0, 5, 'f', 2);
 
-			Parameters.Unlock();
+	LabelServiceLabel->setText(fs);
 
-			/* Check if receiver does receive a signal */
-            if(rx.GetAcquisitionState() == AS_WITH_SIGNAL)
-				UpdateDisplay();
-			else
-				ClearDisplay();
-		}
-		break;
-	default: // wait until working thread starts operating
-		break;
-	}
-}
+	Parameters.Unlock();
 
-void FMDialog::OnTimerClose()
-{
-		close();
+	/* Check if receiver does receive a signal */
+    if(rx.GetAcquisitionState() == AS_WITH_SIGNAL)
+		UpdateDisplay();
+	else
+		ClearDisplay();
 }
 
 void FMDialog::UpdateDisplay()
@@ -396,7 +337,6 @@ void FMDialog::eventUpdate()
 	/* Put (re)initialization code here for the settings that might have
 	   be changed by another top level window. Called on mode switch */
     //pFileMenu->UpdateMenu();
-    cerr << "FMDialog eventUpdate" << endl;
 	SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
 }
 
@@ -419,35 +359,6 @@ void FMDialog::SetService(int iNewServiceID)
 	Parameters.Lock();
 	Parameters.SetCurSelAudioService(iNewServiceID);
 	Parameters.Unlock();
-}
-
-void FMDialog::OnMenuSetDisplayColor()
-{
-    const QColor color = CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true));
-    const QColor newColor = QColorDialog::getColor(color, this);
-    if (newColor.isValid())
-	{
-		/* Store new color and update display */
-		SetDisplayColor(newColor);
-    	putSetting("colorscheme", CRGBConversion::RGB2int(newColor), true);
-	}
-}
-
-void FMDialog::eventClose(QCloseEvent*)
-{
-	if (!TimerClose.isActive())
-	{
-		/* Stop real-time timer */
-		Timer.stop();
-
-		/* Tell every other window to close too */
-		emit Closed();
-
-		/* Set the timer for polling the working thread state */
-		TimerClose.start(50);
-    }
-
-    /* TODO Stay open until working thread is done */
 }
 
 QString FMDialog::GetCodecString(const int iServiceID)

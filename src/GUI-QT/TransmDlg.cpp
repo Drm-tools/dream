@@ -423,9 +423,9 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
 
 	/* Set Menu ***************************************************************/
-    CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
+    new CFileMenu(tx, this, menu_Settings);
 
-    menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+    menu_Settings->addMenu(new CSoundCardSelMenu(tx, this));
 #ifdef HAVE_SDR_TX
     sdrButton = new SoapyTxButton(tx, this);
     statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);

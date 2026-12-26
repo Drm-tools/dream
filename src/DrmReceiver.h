@@ -180,6 +180,7 @@ public:
     void SetTuner(CTuner *t)
     {
         pTuner = t;
+        pRigTuner = t;
     }
     void SetFrequency(int, bool useOffset = false);
     void GetTunedFrequency(int& freq, bool useOffset = false);
@@ -459,6 +460,7 @@ protected:
     int iBwFM;
     time_t time_keeper;
     CTuner *pTuner;
+    CTuner *pRigTuner; /* tunes the receiver connected to the sound card */
 
     CPlotManager PlotManager;
     std::string rsiOrigin;

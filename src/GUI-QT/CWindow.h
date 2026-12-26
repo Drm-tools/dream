@@ -91,6 +91,9 @@ public:
 	void putSetting(const QString& key, const int value, const bool bCommon=false);
 	void putSetting(const QString& key, const _REAL value, const bool bCommon=false);
 	virtual void eventUpdate();
+	/* Use this window as a page inside another one. Its place, size and
+	   visibility are then those of the page, and are not saved. */
+	void embed();
 
 private:
 	void init();
@@ -107,6 +110,7 @@ private:
 	QMap <QWidget*, QString> parents;
 	const QString windowName;
 	CEventFilter ef;
+	bool bEmbedded;
 
 protected:
 	virtual void eventClose(QCloseEvent*);
@@ -119,6 +123,31 @@ public slots:
 	void OnShowWindow(QWidget* window, bool bVisible);
 	void OnCloseWindow(QWidget* window);
 	void OnDeleteWindow(QWidget* window);
+
+signals:
+	void showWindow(QWidget* window, bool bVisible);
+	void closeWindow(QWidget* window);
+	void deleteWindow(QWidget* window);
+};
+
+
+/* CWindowGroup ------------------------------------------------------------- */
+
+/* Invisible parent for windows which are only used in one receiver mode.
+   They are hidden when the group is not active and come back afterwards, as
+   if the group was the window that they belong to. */
+
+class CWindowGroup : public QWidget
+{
+	Q_OBJECT
+
+public:
+	CWindowGroup(QWidget* parent) : QWidget(parent), bActive(false) { hide(); }
+	void setActive(bool bNewActive);
+	void closeAll() { emit closeWindow(this); }
+
+private:
+	bool bActive;
 
 signals:
 	void showWindow(QWidget* window, bool bVisible);

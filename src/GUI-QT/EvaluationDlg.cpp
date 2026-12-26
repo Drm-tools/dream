@@ -34,7 +34,6 @@
 #include <QMessageBox>
 #include <QLayout>
 #include <QDateTime>
-#include <QFileDialog>
 #include <QHideEvent>
 #include <QShowEvent>
 
@@ -171,20 +170,12 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
     /* Check boxes */
     connect(CheckBoxFlipSpec, SIGNAL(clicked()),
             this, SLOT(OnCheckFlipSpectrum()));
-    connect(CheckBoxMuteAudio, SIGNAL(clicked()),
-            this, SLOT(OnCheckBoxMuteAudio()));
-    connect(SliderAudioGain, SIGNAL(valueChanged(int)),
-            this, SLOT(OnSliderAudioGain(int)));
     connect(CheckBoxWriteLog, SIGNAL(stateChanged(int)),
             this, SLOT(OnCheckWriteLog(int)));
-    connect(CheckBoxSaveAudioWave, SIGNAL(clicked()),
-            this, SLOT(OnCheckSaveAudioWAV()));
     connect(CheckBoxRecFilter, SIGNAL(clicked()),
             this, SLOT(OnCheckRecFilter()));
     connect(CheckBoxModiMetric, SIGNAL(clicked()),
             this, SLOT(OnCheckModiMetric()));
-    connect(CheckBoxReverb, SIGNAL(clicked()),
-            this, SLOT(OnCheckBoxReverb()));
 
     /* Timer */
     connect(&Timer, SIGNAL(timeout()),
@@ -199,8 +190,6 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
 
 systemevalDlg::~systemevalDlg()
 {
-    if(rx.isWriteWaveFile())
-        rx.StopWriteWaveFile();
     delete MainPlot;
 }
 
@@ -262,15 +251,9 @@ void systemevalDlg::UpdateControls()
     }
 
     /* Update settings checkbuttons */
-    CheckBoxReverb->setChecked(rx.GetReverbEffect());
     CheckBoxRecFilter->setChecked(rx.isFrequencySyncAcquisitionFilterEnabled());
     CheckBoxModiMetric->setChecked(rx.isIntefererConsiderationEnabled());
-    CheckBoxMuteAudio->setChecked(rx.isAudioMuted());
-    SliderAudioGain->setValue(rx.GetAudioGain());
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(rx.GetAudioGain()));
     CheckBoxFlipSpec->setChecked(rx.isSpectrumFlipped());
-
-    CheckBoxSaveAudioWave->setChecked(rx.isWriteWaveFile());
 }
 
 void systemevalDlg::eventShow(QShowEvent*)
@@ -905,53 +888,6 @@ void systemevalDlg::OnCheckModiMetric()
     rx.SetConsiderInterferer(CheckBoxModiMetric->isChecked());
 }
 
-void systemevalDlg::OnCheckBoxMuteAudio()
-{
-    /* Set parameter in working thread module */
-    rx.MuteAudio(CheckBoxMuteAudio->isChecked());
-}
-
-void systemevalDlg::OnSliderAudioGain(int iDb)
-{
-    rx.SetAudioGain(iDb);
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(iDb));
-}
-
-void systemevalDlg::OnCheckBoxReverb()
-{
-    /* Set parameter in working thread module */
-    rx.SetReverberationEffect(CheckBoxReverb->isChecked());
-}
-
-void systemevalDlg::OnCheckSaveAudioWAV()
-{
-    /*
-    	This code is copied in AnalogDemDlg.cpp. If you do changes here, you should
-    	apply the changes in the other file, too
-    */
-    if (CheckBoxSaveAudioWave->isChecked())
-    {
-        /* Show "save file" dialog */
-        QString strFileName =
-            QFileDialog::getSaveFileName(this, "*.wav", tr("DreamOut.wav"));
-
-        /* Check if user not hit the cancel button */
-        if (!strFileName.isEmpty())
-        {
-			string s = strFileName.toUtf8().constData();
-            rx.StartWriteWaveFile(s);
-        }
-        else
-        {
-            /* User hit the cancel button, uncheck the button */
-            CheckBoxSaveAudioWave->setChecked(false);
-        }
-    }
-    else
-        rx.StopWriteWaveFile();
-}
-
-
 void systemevalDlg::OnCheckWriteLog(int state)
 {
     if (state == Qt::Checked)
@@ -1176,18 +1112,6 @@ void systemevalDlg::AddWhatsThisHelp()
                         "will flip or invert the input spectrum. This is necessary if the "
                         "mixer in the front-end uses the lower side band."));
 
-    /* Mute Audio */
-    CheckBoxMuteAudio->setWhatsThis(
-                     tr("<b>Mute Audio:</b> The audio can be muted by "
-                        "checking this box. The reaction of checking or unchecking this box "
-                        "is delayed by approx. 1 second due to the audio buffers."));
-
-    /* Reverberation Effect */
-    CheckBoxReverb->setWhatsThis(
-                     tr("<b>Reverberation Effect:</b> If this check box is checked, a "
-                        "reverberation effect is applied each time an audio drop-out occurs. "
-                        "With this effect it is possible to mask short drop-outs."));
-
     /* Log File */
     CheckBoxWriteLog->setWhatsThis(
                      tr("<b>Log File:</b> Checking this box brings the "
@@ -1370,12 +1294,6 @@ void systemevalDlg::AddWhatsThisHelp()
 
     FACTimeDateL->setWhatsThis(strTimeDate);
     FACTimeDateV->setWhatsThis(strTimeDate);
-
-    /* Save audio as wave */
-    CheckBoxSaveAudioWave->setWhatsThis(
-                     tr("<b>Save Audio as WAV:</b> Save the audio signal "
-                        "as stereo, 16-bit, 48 kHz sample rate PCM wave file. Checking this "
-                        "box will let the user choose a file name for the recording."));
 
     /* Interferer Rejection */
     const QString strInterfRej =

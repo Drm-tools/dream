@@ -33,7 +33,6 @@
 #include "ui_AMMainWindow.h"
 #include "ui_AMSSDlgbase.h"
 #include "CWindow.h"
-#include "SoundCardSelMenu.h"
 #include "DRMPlot.h"
 #include "../GlobalDefinitions.h"
 #include "../main-Qt/crx.h"
@@ -80,24 +79,19 @@ class AnalogDemDlg : public CWindow, public Ui_AMMainWindow
 	Q_OBJECT
 
 public:
-    AnalogDemDlg(CRx&, CSettings&, CFileMenu*, CSoundCardSelMenu*,
-	QWidget* parent = 0);
+    AnalogDemDlg(CRx&, CSettings&, QWidget* parent = 0);
 
 protected:
     CRx&        		rx;
 
 	QTimer				Timer;
 	QTimer				TimerPLLPhaseDial;
-	QTimer				TimerClose;
 	CAMSSDlg			AMSSDlg;
     CDRMPlot*			MainPlot;
-	CFileMenu*			pFileMenu;
-	CSoundCardSelMenu*	pSoundCardMenu;
 
 	void UpdateControls();
 	void UpdateSliderBandwidth();
 	void AddWhatsThisHelp();
-	virtual void eventClose(QCloseEvent* pEvent);
 	virtual void eventShow(QShowEvent* pEvent);
 	virtual void eventHide(QHideEvent* pEvent);
 	virtual void eventUpdate();
@@ -109,11 +103,8 @@ public slots:
     void OnSoundFileChanged(QString);
 	void OnTimer();
 	void OnTimerPLLPhaseDial();
-	void OnTimerClose();
 	void OnRadioDemodulation(int iID);
 	void OnRadioAGC(int iID);
-	void OnCheckBoxMuteAudio();
-	void OnCheckSaveAudioWAV();
 	void OnCheckAutoFreqAcq();
 	void OnCheckPLL();
 	void OnChartxAxisValSet(double dVal);
@@ -122,16 +113,7 @@ public slots:
 	void OnButtonWaterfall();
 	void on_ButtonFreqOffset_clicked(bool);
 	void on_SpinBoxNoiRedLevel_valueChanged(int value);
-	void OnSwitchToDRM();
-	void OnSwitchToFM();
-	void OnHelpAbout() {emit About();}
-	void OnWhatsThis();
 
 signals:
-	void SwitchMode(int);
 	void NewAMAcquisition();
-	void ViewStationsDlg();
-	void ViewLiveScheduleDlg();
-	void Closed();
-	void About();
 };

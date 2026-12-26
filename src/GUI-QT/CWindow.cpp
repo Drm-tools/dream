@@ -75,14 +75,14 @@ bool CEventFilter::isValid(const QEvent* event)
 /* CWindow ------------------------------------------------------------------ */
 
 CWindow::CWindow(QWidget* parent, CSettings& Settings, const QString& windowName) :
-	QMainWindow(), parents(), windowName(windowName), Settings(Settings)
+	QMainWindow(), parents(), windowName(windowName), bEmbedded(false), Settings(Settings)
 {
 	if (parent != nullptr)
 		parents[parent] = "";
 	init();
 }
 CWindow::CWindow(QMap<QWidget*,QString>& parents, CSettings& Settings, const QString& windowName) :
-	QMainWindow(), parents(parents), windowName(windowName), Settings(Settings)
+	QMainWindow(), parents(parents), windowName(windowName), bEmbedded(false), Settings(Settings)
 {
 	init();
 }
@@ -98,6 +98,16 @@ void CWindow::init()
 		connect(parent, SIGNAL(closeWindow(QWidget*)), this, SLOT(OnCloseWindow(QWidget*)));
 		connect(parent, SIGNAL(deleteWindow(QWidget*)), this, SLOT(OnDeleteWindow(QWidget*)));
 	}
+}
+
+void CWindow::embed()
+{
+	bEmbedded = true;
+	setWindowFlags(Qt::Widget);
+	foreach(QWidget* parent, parents.keys())
+		disconnect(parent, nullptr, this, nullptr);
+	parents.clear();
+	setAttribute(Qt::WA_QuitOnClose, false);
 }
 
 CWindow::~CWindow()
@@ -182,6 +192,8 @@ void CWindow::toggleVisibility()
 
 void CWindow::loadWindowGeometry()
 {
+	if (bEmbedded)
+		return;
 	CWinGeom s;
 	Settings.Get(getSection(), s);
 	const QRect WinGeom(s.iXPos, s.iYPos, s.iWSize, s.iHSize);
@@ -190,6 +202,8 @@ void CWindow::loadWindowGeometry()
 }
 void CWindow::saveWindowGeometry()
 {
+	if (bEmbedded)
+		return;
 	CWinGeom s;
 	QRect WinGeom(geometry());
 	s.iXPos = WinGeom.x();
@@ -240,7 +254,7 @@ void CWindow::OnDeleteWindow(QWidget* window)
 void CWindow::setVisible(bool visible)
 {
 	QMainWindow::setVisible(visible);
-	if (visible)
+	if (visible && !bEmbedded)
 	{
 //These are not supported in Linux, but ok in macOS
 #ifndef __linux__
@@ -287,3 +301,13 @@ void CWindow::putSetting(const QString& key, const _REAL value, const bool bComm
 	Settings.Put(getSection(bCommon), string(key.toLocal8Bit()), value);
 }
 
+
+/* CWindowGroup ------------------------------------------------------------- */
+
+void CWindowGroup::setActive(bool bNewActive)
+{
+	if (bNewActive == bActive)
+		return;
+	bActive = bNewActive;
+	emit showWindow(this, bActive);
+}

@@ -59,7 +59,7 @@ CDRMReceiver::CDRMReceiver(CSettings* nPsettings):
     rInitResampleOffset((_REAL) 0.0),
     iBwAM(10000), iBwLSB(5000), iBwUSB(5000), iBwCW(150), iBwFM(6000),
     time_keeper(0),
-    pTuner(nullptr),
+    pTuner(nullptr), pRigTuner(nullptr),
     PlotManager(), iPrevSigSampleRate(0)
 {
     Parameters.SetReceiver(this);
@@ -191,14 +191,24 @@ CDRMReceiver::SetInputDevice(string s)
         soundinfactory.SetItem(device);
         CSoundInInterface* pSound = soundinfactory.GetItem();
         ReceiveData.SetSoundInterface(pSound);
-        CTuner *pTuner = dynamic_cast<CTuner*>(pSound);
-        if (soundinfactory.IsSoundCard() || pTuner)
+        CTuner *pInputTuner = dynamic_cast<CTuner*>(pSound);
+        if (soundinfactory.IsSoundCard() || pInputTuner)
             lastLiveInput = device;
-        fprintf(stderr, "Read pTuner = %p\n", pTuner);
-        if (pTuner)
+        fprintf(stderr, "Read pTuner = %p\n", pInputTuner);
+        if (pInputTuner)
         {
-                SetTuner(pTuner);
-                pTuner->LoadSettings(*pSettings);
+            pInputTuner->LoadSettings(*pSettings);
+            /* it does not know yet what the receiver is tuned to */
+            const int iFreqkHz = Parameters.GetFrequency();
+            if (iFreqkHz > 0)
+                pInputTuner->SetFrequency(iFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset),
+                                          Parameters.eReceiverMode == RM_DRM);
+            pTuner = pInputTuner;
+        }
+        else
+        {
+            /* back from an SDR: tune the rig again */
+            pTuner = pRigTuner;
         }
         break;
     }
@@ -207,6 +217,7 @@ CDRMReceiver::SetInputDevice(string s)
     case FileTyper::file_framing:
     case FileTyper::raw_af:
     case FileTyper::raw_pft:
+        pTuner = pRigTuner;
         pUpstreamRSCI->SetOrigin(device);
     }
 }

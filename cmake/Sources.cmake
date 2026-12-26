@@ -137,6 +137,7 @@ if(USE_QT)
         src/GUI-QT/MultColorLED.cpp
         src/GUI-QT/MultSettingsDlg.cpp
         src/GUI-QT/OpusCodecParams.cpp
+        src/GUI-QT/ReceiverTabs.cpp
         src/GUI-QT/Schedule.cpp
         src/GUI-QT/SlideShowViewer.cpp
         src/GUI-QT/SoundCardSelMenu.cpp

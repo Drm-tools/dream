@@ -371,7 +371,6 @@
     <property name="title">
      <string>&amp;Remote</string>
     </property>
-    <addaction name="actionChooseRig"/>
     <addaction name="actionEnable_S_Meter"/>
     <addaction name="separator"/>
     <addaction name="actionSyncRigFreq"/>
@@ -429,11 +428,6 @@
   <action name="actionGetUpdate">
    <property name="text">
     <string>Get &amp;Update...</string>
-   </property>
-  </action>
-  <action name="actionChooseRig">
-   <property name="text">
-    <string>&amp;Rig Settings...</string>
    </property>
   </action>
   <action name="actionDisabled">

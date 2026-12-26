@@ -41,7 +41,6 @@
 #include <QDialog>
 #include <QColorDialog>
 #include "ui_FMMainWindow.h"
-#include "SoundCardSelMenu.h"
 #include "DialogUtil.h"
 #include "CWindow.h"
 #include "MultColorLED.h"
@@ -55,30 +54,14 @@ class FMDialog : public CWindow, public Ui_FMMainWindow
 	Q_OBJECT
 
 public:
-    FMDialog(CRx&, CSettings&, CFileMenu*, CSoundCardSelMenu*,
-	QWidget* parent = 0);
+    FMDialog(CRx&, CSettings&, QWidget* parent = 0);
 
 protected:
     CRx&                rx;
 
-	QMenuBar*			pMenu;
-	QMenu*				pReceiverModeMenu;
-	QMenu*				pSettingsMenu;
-	QMenu*				pPlotStyleMenu;
-	CFileMenu*			pFileMenu;
-	CSoundCardSelMenu*	pSoundCardMenu;
 	QTimer				Timer;
-	QTimer				TimerClose;
-
-	bool		bSysEvalDlgWasVis;
-	bool		bMultMedDlgWasVis;
-	bool		bLiveSchedDlgWasVis;
-	bool		bStationsDlgWasVis;
-	bool		bEPGDlgWasVis;
-	ERecMode		eReceiverMode;
 
 	void SetStatus(CMultColorLED* LED, ETypeRxStatus state);
-    virtual void	eventClose(QCloseEvent*);
 	virtual void	eventShow(QShowEvent* pEvent);
 	virtual void	eventHide(QHideEvent* pEvent);
 	virtual void	eventUpdate();
@@ -93,21 +76,7 @@ protected:
 	void			SetDisplayColor(const QColor newColor);
 
 public slots:
-	void OnTune();
 	void OnTimer();
-	void OnTimerClose();
-	void OnMenuSetDisplayColor();
-	void OnSwitchToDRM();
-	void OnSwitchToAM();
-	void OnHelpAbout() {emit About();}
-	void OnWhatsThis();
-
-signals:
-	void SwitchMode(int);
-	void ViewStationsDlg();
-	void ViewLiveScheduleDlg();
-	void Closed();
-	void About();
 };
 
 #endif

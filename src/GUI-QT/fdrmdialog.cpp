@@ -35,6 +35,15 @@
 #include <QShowEvent>
 #include <QCloseEvent>
 #include <QObject>
+#include <QDoubleSpinBox>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QTabWidget>
+#include <QVBoxLayout>
+#include <cmath>
+#include "ReceiverTabs.h"
 #include "SlideShowViewer.h"
 #include "JLViewer.h"
 #ifdef QT_WEBENGINEWIDGETS_LIB
@@ -51,6 +60,10 @@
 // David's values
 static _REAL WMERSteps[] = {6.0, 12.0, 18.0, 24.0, 30.0};
 
+/* Tabs of the receiver, in this order */
+static const ERecMode ModeOfTab[] = { RM_AM, RM_DRM, RM_FM };
+static const char* const NameOfTab[] = { "AM", "DRM", "FM" };
+
 /* Implementation *************************************************************/
 #ifdef HAVE_LIBHAMLIB
 FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, CRig& rig, QWidget* parent)
@@ -62,7 +75,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     rx(*reinterpret_cast<CRx*>(pRx)),
     done(false),
     serviceLabels(4), pLogging(nullptr),
-    pSysTray(nullptr), pCurrentWindow(this),
+    pSysTray(nullptr), eGUIMode(RM_NONE),
     iMultimediaServiceBit(0),
     iLastMultimediaServiceSelected(-1),
     pScheduler(nullptr), pScheduleTimer(nullptr)
@@ -77,23 +90,20 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     pLogging = new CLogging(Parameters);
     pLogging->LoadSettings(Settings);
 
-    /* Creation of file and sound card menu */
+    /* Creation of file menu */
     pFileMenu = new CFileMenu(rx, this, menu_View);
-    pSoundCardMenu = new CSoundCardSelMenu(rx, pFileMenu, this);
-    menu_Settings->addMenu(pSoundCardMenu);
     connect(&rx, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
     connect(&rx, SIGNAL(finished()), this, SLOT(OnWorkingThreadFinished()));
 
-    /* Analog demodulation window */
-    pAnalogDemDlg = new AnalogDemDlg(rx, Settings, pFileMenu, pSoundCardMenu);
-
-    /* FM window */
-    pFMDlg = new FMDialog(rx, Settings, pFileMenu, pSoundCardMenu);
+    /* Input, receiver and output tabs */
+    CreateTabs();
+#ifdef HAVE_LIBHAMLIB
+    pInputTab->AddRig(rig);
+#endif
 
     /* Parent list for Stations and Live Schedule window */
 	QMap <QWidget*,QString> parents;
 	parents[this] = "drm";
-	parents[pAnalogDemDlg] = "analog";
 
     /* Stations window */
 #ifdef HAVE_LIBHAMLIB
@@ -105,22 +115,25 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     /* Live Schedule window */
     pLiveScheduleDlg = new LiveScheduleDlg(rx, Settings, parents);
 
+    /* The next windows are only for DRM: hidden in the other modes */
+    pDRMWindows = new CWindowGroup(this);
+
     /* MOT broadcast website viewer window */
 #ifdef QT_WEBENGINEWIDGETS_LIB
-    pBWSDlg = new BWSViewer(rx, Settings, this);
+    pBWSDlg = new BWSViewer(rx, Settings, pDRMWindows);
 #endif
 
     /* Journaline viewer window */
-    pJLDlg = new JLViewer(rx, Settings, this);
+    pJLDlg = new JLViewer(rx, Settings, pDRMWindows);
 
     /* MOT slide show window */
-    pSlideShowDlg = new SlideShowViewer(rx, Settings, this);
+    pSlideShowDlg = new SlideShowViewer(rx, Settings, pDRMWindows);
 
     /* Programme Guide Window */
-    pEPGDlg = new EPGDlg(rx, Settings, this);
+    pEPGDlg = new EPGDlg(rx, Settings, pDRMWindows);
 
     /* Evaluation window */
-    pSysEvalDlg = new systemevalDlg(rx, Settings, this);
+    pSysEvalDlg = new systemevalDlg(rx, Settings, pDRMWindows);
 
     /* general settings window */
     pGeneralSettingsDlg = new GeneralSettingsDlg(Parameters, Settings, this);
@@ -139,10 +152,6 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 
     connect(actionMultimediaSettings, SIGNAL(triggered()), pMultSettingsDlg, SLOT(show()));
     connect(actionGeneralSettings, SIGNAL(triggered()), pGeneralSettingsDlg, SLOT(show()));
-
-    connect(actionAM, SIGNAL(triggered()), this, SLOT(OnSwitchToAM()));
-    connect(actionFM, SIGNAL(triggered()), this, SLOT(OnSwitchToFM()));
-    connect(actionDRM, SIGNAL(triggered()), this, SLOT(OnNewAcquisition()));
 
     connect(actionDisplayColor, SIGNAL(triggered()), this, SLOT(OnMenuSetDisplayColor()));
 
@@ -194,9 +203,6 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     connect(pButtonGroup, &QButtonGroup::idClicked,
             this, &FDRMDialog::OnSelectDataService);
 
-    connect(pFMDlg, SIGNAL(About()), this, SLOT(OnHelpAbout()));
-    connect(pAnalogDemDlg, SIGNAL(About()), this, SLOT(OnHelpAbout()));
-
     /* Init progress bar for input signal level */
 #if QWT_VERSION < 0x060100
     ProgrInputLevel->setRange(-50.0, 0.0);
@@ -235,16 +241,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     CLED_SDC->SetUpdateTime(1500);
     CLED_MSC->SetUpdateTime(600);
 
-    connect(pAnalogDemDlg, SIGNAL(SwitchMode(int)), this, SLOT(OnSwitchMode(int)));
     connect(pAnalogDemDlg, SIGNAL(NewAMAcquisition()), this, SLOT(OnNewAcquisition()));
-    connect(pAnalogDemDlg, SIGNAL(ViewStationsDlg()), pStationsDlg, SLOT(show()));
-    connect(pAnalogDemDlg, SIGNAL(ViewLiveScheduleDlg()), pLiveScheduleDlg, SLOT(show()));
-    connect(pAnalogDemDlg, SIGNAL(Closed()), this, SLOT(close()));
-
-    connect(pFMDlg, SIGNAL(SwitchMode(int)), this, SLOT(OnSwitchMode(int)));
-    connect(pFMDlg, SIGNAL(Closed()), this, SLOT(close()));
-    connect(pFMDlg, SIGNAL(ViewStationsDlg()), pStationsDlg, SLOT(show()));
-    connect(pFMDlg, SIGNAL(ViewLiveScheduleDlg()), pLiveScheduleDlg, SLOT(show()));
 
     connect(&Timer, SIGNAL(timeout()), this, SLOT(OnTimer()));
 
@@ -277,6 +274,74 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     Timer.start(GUI_CONTROL_UPDATE_TIME);
 }
 
+void FDRMDialog::CreateTabs()
+{
+    /* DRM: what was the whole window before, with two more buttons */
+    QWidget* pDRMPage = takeCentralWidget();
+    QPushButton* pNewAcquisition = new QPushButton(tr("New Acquisition"));
+    QPushButton* pEvaluation = new QPushButton(tr("System Evaluation..."));
+    QHBoxLayout* pDRMButtons = new QHBoxLayout;
+    pDRMButtons->addWidget(pNewAcquisition);
+    pDRMButtons->addStretch(1);
+    pDRMButtons->addWidget(pEvaluation);
+    verticalLayout->addLayout(pDRMButtons);
+
+    pAnalogDemDlg = new AnalogDemDlg(rx, Settings);
+    pFMDlg = new FMDialog(rx, Settings);
+
+    /* One tab for each mode */
+    QWidget* pages[] = { pAnalogDemDlg, pDRMPage, pFMDlg };
+    pModeTabs = new QTabWidget;
+    for (int i = 0; i < 3; i++)
+        pModeTabs->addTab(pages[i], NameOfTab[i]);
+    pModeTabs->setCurrentWidget(pDRMPage);
+
+    /* Tuning, for all modes */
+    pFrequency = new QDoubleSpinBox;
+    pFrequency->setKeyboardTracking(false); /* don't tune to a half typed number */
+    pFrequency->setAlignment(Qt::AlignRight);
+    pFrequency->setRange(0.0, 9999999.0);
+    pFrequency->setMinimumWidth(pFrequency->fontMetrics().horizontalAdvance("0000000 kHz") + 50);
+    QPushButton* pStations = new QPushButton(tr("Stations..."));
+    QPushButton* pLiveSchedule = new QPushButton(tr("Live Schedule..."));
+    QHBoxLayout* pTuning = new QHBoxLayout;
+    pTuning->addWidget(new QLabel(tr("Frequency")));
+    pTuning->addWidget(pFrequency);
+    pTuning->addStretch(1);
+    pTuning->addWidget(pStations);
+    pTuning->addWidget(pLiveSchedule);
+
+    QWidget* pReceiverPage = new QWidget;
+    QVBoxLayout* pReceiver = new QVBoxLayout(pReceiverPage);
+    pReceiver->addLayout(pTuning);
+    pReceiver->addWidget(pModeTabs, 1);
+
+    pInputTab = new CInputTab(rx, Settings, pFileMenu);
+    pOutputTab = new COutputTab(rx);
+
+    pMainTabs = new QTabWidget;
+    pMainTabs->addTab(pInputTab, tr("Input"));
+    pMainTabs->addTab(pReceiverPage, tr("Receiver"));
+    pMainTabs->addTab(pOutputTab, tr("Output"));
+    pMainTabs->setCurrentWidget(pReceiverPage);
+    setCentralWidget(pMainTabs);
+
+    /* The buttons do what the menu items did, and keep their shortcuts */
+    addAction(action_Evaluation_Dialog);
+    addAction(action_Stations_Dialog);
+    addAction(action_Live_Schedule_Dialog);
+    connect(pEvaluation, SIGNAL(clicked()), action_Evaluation_Dialog, SLOT(trigger()));
+    connect(pStations, SIGNAL(clicked()), action_Stations_Dialog, SLOT(trigger()));
+    connect(pLiveSchedule, SIGNAL(clicked()), action_Live_Schedule_Dialog, SLOT(trigger()));
+    connect(pNewAcquisition, SIGNAL(clicked()), this, SLOT(OnNewAcquisition()));
+    connect(pModeTabs, SIGNAL(currentChanged(int)), this, SLOT(OnModeTab(int)));
+    connect(pFrequency, SIGNAL(valueChanged(double)), this, SLOT(OnFrequency(double)));
+
+    pFrequency->setWhatsThis(tr("<b>Frequency:</b> The frequency that the "
+        "SoapySDR device or the connected rig is tuned to. With another "
+        "receiver, enter the frequency here so that it is in the log file."));
+}
+
 void FDRMDialog::setBars(int bars)
 {
 	onebar->setAutoFillBackground(bars>0);
@@ -307,11 +372,11 @@ void FDRMDialog::OnSysTrayActivated(QSystemTrayIcon::ActivationReason reason)
 #endif
     )
     {
-        const Qt::WindowStates ws = pCurrentWindow->windowState();
+        const Qt::WindowStates ws = windowState();
         if (ws & Qt::WindowMinimized)
-            pCurrentWindow->setWindowState((ws & ~Qt::WindowMinimized) | Qt::WindowActive);
+            setWindowState((ws & ~Qt::WindowMinimized) | Qt::WindowActive);
         else
-            pCurrentWindow->toggleVisibility();
+            toggleVisibility();
     }
 }
 
@@ -360,14 +425,30 @@ void FDRMDialog::OnWhatsThis()
     QWhatsThis::enterWhatsThisMode();
 }
 
-void FDRMDialog::OnSwitchToFM()
+void FDRMDialog::OnModeTab(int i)
 {
-    OnSwitchMode(RM_FM);
+    /* The tab was clicked: change the receiver. ChangeGUIMode() is called
+       when that is done. */
+    OnSwitchMode(ModeOfTab[i]);
 }
 
-void FDRMDialog::OnSwitchToAM()
+void FDRMDialog::OnFrequency(double rFrequency)
 {
-    OnSwitchMode(RM_AM);
+    const int iFreqkHz = int(std::lround(eGUIMode == RM_FM ? 1000.0 * rFrequency : rFrequency));
+    if (iFreqkHz != rx.GetFrequency())
+        rx.SetFrequency(iFreqkHz);
+}
+
+void FDRMDialog::UpdateFrequency()
+{
+    /* It can also be changed by the stations window, RSCI or the schedule.
+       Don't disturb the user who is typing. */
+    const QLineEdit* pEdit = pFrequency->findChild<QLineEdit*>();
+    if (pFrequency->hasFocus() && pEdit != nullptr && pEdit->isModified())
+        return;
+    const QSignalBlocker blocker(pFrequency);
+    const double rFrequency = rx.GetFrequency();
+    pFrequency->setValue(eGUIMode == RM_FM ? rFrequency / 1000.0 : rFrequency);
 }
 
 void FDRMDialog::SetStatus(CMultColorLED* LED, ETypeRxStatus state)
@@ -474,6 +555,12 @@ void FDRMDialog::OnScheduleTimer()
 
 void FDRMDialog::OnTimer()
 {
+    UpdateFrequency();
+
+    /* the AM and FM pages have their own timers */
+    if (eGUIMode != RM_DRM)
+        return;
+
     UpdateDRM_GUI(); // TODO move this to signal driven
 
     // do this here so GUI has initialised before we might pop up a message box
@@ -912,46 +999,69 @@ void FDRMDialog::UpdateWindowTitle(QString filename)
     if(fi.exists()) {
 
         setWindowTitle(QString("Dream") + " - " + fi.baseName());
-        pAnalogDemDlg->setWindowTitle(tr("Analog Demodulation") + " - " + fi.baseName());
-        pFMDlg->setWindowTitle(tr("FM Receiver") + " - " + fi.baseName());
     }
     else {
         setWindowTitle("Dream");
-        pAnalogDemDlg->setWindowTitle(tr("Analog Demodulation"));
-        pFMDlg->setWindowTitle(tr("FM Receiver"));
     }
 }
 
-/* change mode is only called when the mode REALLY has changed
- * so no conditionals are needed in this routine
+/* Called when the working thread has started in a mode. This is also after a
+ * new acquisition or another sample rate, so the mode can be the same.
  */
 
 void FDRMDialog::ChangeGUIModeToDRM()
 {
     CSysTray::Start(pSysTray);
-    pCurrentWindow = this;
-    pCurrentWindow->eventUpdate();
-    pCurrentWindow->show();
+    ChangeGUIMode(RM_DRM);
 }
 
 void FDRMDialog::ChangeGUIModeToAM()
 {
-    hide();
-    Timer.stop();
     CSysTray::Stop(pSysTray, tr("Dream AM"));
-    pCurrentWindow = pAnalogDemDlg;
-    pCurrentWindow->eventUpdate();
-    pCurrentWindow->show();
+    ChangeGUIMode(RM_AM);
 }
 
 void FDRMDialog::ChangeGUIModeToFM()
 {
-    hide();
-    Timer.stop();
     CSysTray::Stop(pSysTray, tr("Dream FM"));
-    pCurrentWindow = pFMDlg;
-    pCurrentWindow->eventUpdate();
-    pCurrentWindow->show();
+    ChangeGUIMode(RM_FM);
+}
+
+void FDRMDialog::ChangeGUIMode(ERecMode eNewMode)
+{
+    const bool bChanged = eNewMode != eGUIMode;
+    eGUIMode = eNewMode;
+
+    if (bChanged)
+    {
+        /* the mode can also come from the settings, the stations window or RSCI */
+        const QSignalBlocker blockTabs(pModeTabs);
+        for (int i = 0; i < 3; i++)
+            if (ModeOfTab[i] == eNewMode)
+                pModeTabs->setCurrentIndex(i);
+
+        /* kHz, or MHz for FM */
+        const bool bFM = eNewMode == RM_FM;
+        const QSignalBlocker blockFrequency(pFrequency);
+        pFrequency->setDecimals(bFM ? 2 : 0);
+        pFrequency->setSingleStep(bFM ? 0.1 : 1.0);
+        pFrequency->setSuffix(bFM ? tr(" MHz") : tr(" kHz"));
+        pFrequency->setValue(bFM ? rx.GetFrequency() / 1000.0 : rx.GetFrequency());
+
+        /* no multimedia without DRM */
+        if (eNewMode != RM_DRM)
+            action_Multimedia_Dialog->setEnabled(false);
+        action_Programme_Guide_Dialog->setEnabled(eNewMode == RM_DRM);
+        action_Evaluation_Dialog->setEnabled(eNewMode == RM_DRM);
+    }
+
+    eventUpdate();
+    show();
+    pDRMWindows->setActive(isVisible() && eGUIMode == RM_DRM);
+
+    /* last, it can ask the user to get a schedule file */
+    if (bChanged)
+        pStationsDlg->OnReceiverModeChanged();
 }
 
 void FDRMDialog::eventUpdate()
@@ -959,8 +1069,9 @@ void FDRMDialog::eventUpdate()
     /* Put (re)initialization code here for the settings that might have
        be changed by another top level window. Called on mode switch */
     //pFileMenu->UpdateMenu();
-    cerr << "DRMDialog eventUpdate" << endl;
     SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
+    static_cast<CWindow*>(pAnalogDemDlg)->eventUpdate();
+    static_cast<CWindow*>(pFMDlg)->eventUpdate();
 }
 
 void FDRMDialog::eventShow(QShowEvent*)
@@ -968,12 +1079,16 @@ void FDRMDialog::eventShow(QShowEvent*)
     /* Set timer for real-time controls */
     OnTimer();
     Timer.start(GUI_CONTROL_UPDATE_TIME);
+
+    /* Windows that were open with DRM */
+    pDRMWindows->setActive(eGUIMode == RM_DRM);
 }
 
 void FDRMDialog::eventHide(QHideEvent*)
 {
     /* Deactivate real-time timers */
     Timer.stop();
+    pDRMWindows->setActive(false);
 }
 
 void FDRMDialog::OnNewAcquisition()
@@ -1092,8 +1207,8 @@ void FDRMDialog::OnMenuSetDisplayColor()
     if (newColor.isValid())
     {
         /* Store new color and update display */
-        SetDisplayColor(newColor);
         putSetting("colorscheme", CRGBConversion::RGB2int(newColor), true);
+        eventUpdate();
     }
 }
 
@@ -1106,6 +1221,7 @@ void FDRMDialog::eventClose(QCloseEvent* ce)
      */
 
     if(done) {
+        pDRMWindows->closeAll();
         ce->accept();
     }
     else {
@@ -1120,10 +1236,9 @@ void FDRMDialog::eventClose(QCloseEvent* ce)
         CSysTray::Destroy(&pSysTray);
 
         AboutDlg.close();
-        pAnalogDemDlg->close();
-        pFMDlg->close();
         // we might have already had the signal by now
         if(done) {
+            pDRMWindows->closeAll();
             ce->accept();
         }
         else {
