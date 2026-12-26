@@ -1319,6 +1319,11 @@ void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
         pTuner->GetTunedFrequency(freq, useOffset);
 }
 
+bool CDRMReceiver::InputIsTuner()
+{
+	return dynamic_cast<CTuner*>(soundinfactory.GetItem()) != nullptr;
+}
+
 void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
     Parameters.Lock();
