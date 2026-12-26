@@ -144,15 +144,12 @@ if(ENABLE_HAMLIB)
         FetchContent_MakeAvailable(hamlib_prebuilt)
 
         # Create an imported target for MSVC
-        add_library(Hamlib::Hamlib SHARED IMPORTED GLOBAL)
+        add_library(hamlib SHARED IMPORTED GLOBAL)
         set_target_properties(Hamlib::Hamlib PROPERTIES
             IMPORTED_LOCATION             "${hamlib_prebuilt_SOURCE_DIR}/bin/libhamlib-4.dll"
             IMPORTED_IMPLIB               "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib"
             INTERFACE_INCLUDE_DIRECTORIES "${hamlib_prebuilt_SOURCE_DIR}/include"
         )
-
-        # Link against your target
-        target_link_libraries(dream PRIVATE Hamlib::Hamlib)
 
         # Copy libhamlib-4.dll and transitive runtime DLLs (libgcc, libwinpthread, libusb) to output dir
         file(GLOB HAMLIB_RUNTIME_DLLS "${hamlib_prebuilt_SOURCE_DIR}/bin/*.dll")
