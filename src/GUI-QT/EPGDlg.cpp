@@ -32,6 +32,7 @@
 #include <set>
 #include <QRegularExpression>
 #include <QFile>
+#include <QFileInfo>
 #include <QTimeZone>
 #include <QShowEvent>
 #include <QHideEvent>
@@ -41,6 +42,8 @@
 EPGDlg::EPGDlg(CRx& nrx, CSettings& Settings, QWidget* parent):
     CWindow(parent, Settings, "EPG"),
     do_updates(false),
+    date_chosen(false),
+    last_minute(-1),
     epg(*nrx.GetParameters()),
     rx(nrx),
     greenCube(":/icons/greenCube.png"),
@@ -81,25 +84,43 @@ void EPGDlg::setActive(QTreeWidgetItem* item)
     }
 }
 
+QDateTime EPGDlg::broadcastTime()
+{
+    /* A recording is not from today: use the time in the signal if there is one */
+    CParameter& Parameters = *rx.GetParameters();
+    Parameters.Lock();
+    const QDate date(Parameters.iYear, Parameters.iMonth, Parameters.iDay);
+    const QTime time(Parameters.iUTCHour, Parameters.iUTCMin);
+    Parameters.Unlock();
+    if (date.isValid() && time.isValid())
+        return QDateTime(date, time, QTimeZone::utc());
+    return QDateTime::currentDateTimeUtc();
+}
+
+void EPGDlg::followDate(const QDate& date)
+{
+    dateEdit->setDate(date);
+    date_chosen = false; /* not chosen by the user */
+}
+
 void EPGDlg::OnTimer()
 {
-    /* Get current UTC time */
-    time_t ltime;
-    time(&ltime);
-    tm gmtCur = *gmtime(&ltime);
-    if(gmtCur.tm_sec==0) // minute boundary
-    {
-        /* today in UTC */
-        QDate todayUTC = QDate(gmtCur.tm_year + 1900, gmtCur.tm_mon + 1, gmtCur.tm_mday);
+    const QDateTime now = broadcastTime();
 
-        if ((basic->toPlainText() == tr("no basic profile data"))
-                || (advanced->toPlainText() == tr("no advanced profile data")))
-        {
-            /* not all information is loaded */
-            select();
-        }
+    /* the time can arrive after the window is opened */
+    if (!date_chosen && dateEdit->date() != now.date())
+        followDate(now.date());
+
+    /* a guide was received or updated */
+    if (filesState() != loaded_files)
+        select();
+
+    const qint64 minute = now.toSecsSinceEpoch() / 60;
+    if (minute != last_minute)
+    {
+        last_minute = minute;
         /* Check the items now on line. */
-        if (dateEdit->date() == todayUTC) /* if today */
+        if (dateEdit->date() == now.date()) /* if today */
         {
             for(int i=0; i<Data->topLevelItemCount(); i++)
                 setActive(Data->topLevelItem(i));
@@ -116,8 +137,6 @@ void EPGDlg::eventShow(QShowEvent *)
     int sNo = Parameters.GetCurSelAudioService();
     uint32_t sid = Parameters.Service[sNo].iServiceID;
 
-    // use the current date
-    dateEdit->setDate(QDate::currentDate());
     // update the channels combobox from the epg
     channel->clear();
     int n = -1;
@@ -138,8 +157,9 @@ void EPGDlg::eventShow(QShowEvent *)
     if (n >= 0) {
         channel->setCurrentIndex(n);
     }
+    // use the current date
+    followDate(broadcastTime().date());
     do_updates = true;
-    epg.progs.clear ();
     select();
 
     /* Activate real-time timer when window is shown */
@@ -154,12 +174,12 @@ void EPGDlg::eventHide(QHideEvent*)
 
 void EPGDlg::on_dateEdit_dateChanged(const QDate&)
 {
+    date_chosen = true;
     select();
 }
 
 void EPGDlg::on_channel_activated(int index)
 {
-    epg.progs.clear ();
     select();
 }
 
@@ -171,6 +191,8 @@ void EPGDlg::select()
     if (!do_updates)
         return;
     Data->clear();
+    epg.progs.clear ();
+    loaded_files = filesState();
     basic->setText(tr("no basic profile data"));
     advanced->setText(tr("no advanced profile data"));
     const uint32_t sid = channel->currentData().toUInt();
@@ -286,13 +308,7 @@ void EPGDlg::select()
         l << s_start << name << genre << description << s_duration;
         QTreeWidgetItem* CurrItem = new QTreeWidgetItem(Data, l);
         QDateTime qdt = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(start), QTimeZone::utc());
-        QDateTime dt;
-        dt.setDate(qdt.date());
-        dt.setTime(qdt.time());
-        /*
-        QDateTime dt;
-        dt.setTime(start);*/
-        CurrItem->setData(COL_START, Qt::UserRole, dt);
+        CurrItem->setData(COL_START, Qt::UserRole, qdt);
         CurrItem->setData(COL_DURATION, Qt::UserRole, duration);
         if (isActive(CurrItem))
             CurrActiveItem = CurrItem;
@@ -319,11 +335,27 @@ QString EPGDlg::getFileName_etsi(const QDate& date, uint32_t sid, bool bAdvanced
     return epg.dir + "/" + epgFilename_etsi(d, sid, 1, bAdvanced).c_str();
 }
 
+QString EPGDlg::filesState()
+{
+    const QDate date = dateEdit->date();
+    const uint32_t sid = channel->currentData().toUInt();
+    QString state;
+    for (const QString& path : { getFileName(date, sid, false), getFileName(date, sid, true),
+                                 getFileName_etsi(date, sid, false), getFileName_etsi(date, sid, true) })
+    {
+        const QFileInfo info(path);
+        if (info.exists())
+            state += QString("%1 %2 %3\n").arg(path).arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
+    }
+    return state;
+}
+
 QDomDocument*
 EPGDlg::getFile(const QString& path)
 {
     QFile file (path);
-    if (!file.open (QIODevice::ReadOnly))
+    /* empty: the decoder is just writing it */
+    if (!file.open (QIODevice::ReadOnly) || file.size () == 0)
     {
         return nullptr;
     }
@@ -355,7 +387,7 @@ bool EPGDlg::isActive(QTreeWidgetItem* item)
     QDateTime start = item->data(COL_START, Qt::UserRole).toDateTime();
     int duration = item->data(COL_DURATION, Qt::UserRole).toInt();
     QDateTime end = start.addSecs(duration);
-    QDateTime now = QDateTime::currentDateTime();
+    QDateTime now = broadcastTime();
     if(now<start)
         return false;
     if(now>=end)
