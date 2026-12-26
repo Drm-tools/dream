@@ -20,17 +20,17 @@
 
 namespace {
 // Opening a USB or network radio can take seconds. Never start a stream here.
-class GainProbe : public QThread
+class DeviceProbe : public QThread
 {
 public:
     SoapyTxConfig selection;
-    SoapyTxGain result;
+    SoapyTxDeviceInfo result;
     QString error;
 
     void run() override
     {
         try {
-            result = selection.probeGain();
+            result = selection.probe();
         } catch (const std::exception& e) {
             error = QString::fromUtf8(e.what());
         } catch (...) {
@@ -107,6 +107,9 @@ void SoapyTxButton::refresh()
             ? tr("SDR TX · %1 Hz · %2 underruns").arg(frequency).arg(tx.sdrUnderruns())
             : tr("Configure SDR output… · %1 Hz").arg(frequency);
         QString detail = QString::fromStdString(cfg.device);
+        const double actual = cfg.levels->sampleRate.load();
+        if (tx.isRunning() && actual > 0)
+            detail += tr("\nSDR output: %1 S/s").arg(actual, 0, 'f', 0);
         if (tx.isRunning() && cfg.levels->audioClock) {
             label += tr(" · Audio %1 ppm").arg(cfg.levels->audioPpm.load(), 0, 'f', 1);
             detail += tr("\nAudio input: %1 underruns, %2 overruns")
@@ -164,7 +167,9 @@ void SoapyTxButton::configure()
         return edit;
     };
     auto frequency = field(tr("DRM frequency (Hz)"), cfg.frequency, tr("Required"));
-    auto rate = field(tr("Sample rate (S/s)"), cfg.rate, tr("Device sample rate"));
+    auto rate = field(tr("Sample rate (S/s)"), cfg.rate, tr("Automatic"));
+    rate->setClearButtonEnabled(true);
+    rate->setToolTip(tr("Clear to use the default for the selected radio."));
     auto channel = field(tr("TX channel"), cfg.channel, tr("Zero-based index"));
     auto gain = new QDoubleSpinBox;
     gain->setDecimals(2);
@@ -195,6 +200,7 @@ void SoapyTxButton::configure()
     auto ok = buttons->button(QDialogButtonBox::Ok);
     auto refreshGain = [&] {
         debounce.stop();
+        rate->setPlaceholderText(tr("Automatic"));
         gain->setEnabled(false);
         gain->setRange(0, 0);
         gain->setSpecialValueText(tr("N/A"));
@@ -218,7 +224,7 @@ void SoapyTxButton::configure()
             return;
         }
         probing = true;
-        auto probe = new GainProbe;
+        auto probe = new DeviceProbe;
         probe->selection.device = device->currentText().trimmed().toStdString();
         probe->selection.channel = channel->text().trimmed().toStdString();
         connect(probe, &QThread::finished, &dialog, [&, probe] {
@@ -234,6 +240,7 @@ void SoapyTxButton::configure()
                 return;
             }
             const auto& limits = probe->result;
+            rate->setPlaceholderText(tr("Auto (%1)").arg(limits.defaultRate));
             const bool same = selection.device == cfg.device && selection.channel == cfg.channel;
             if (limits.adjustable()) {
                 gain->setSpecialValueText(QString());
@@ -243,7 +250,7 @@ void SoapyTxButton::configure()
                 bool valid = false;
                 const double previous = QString::fromStdString(cfg.gain).toDouble(&valid);
                 gain->setValue(same && valid && previous >= limits.minimum && previous <= limits.maximum
-                               ? previous : limits.defaultValue());
+                               ? previous : limits.defaultGain());
                 gain->setEnabled(true);
                 range->setText(tr("%1 to %2 dB").arg(limits.minimum).arg(limits.maximum));
             } else {
@@ -272,8 +279,9 @@ void SoapyTxButton::configure()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         if (enabled->isChecked() && (device->currentText().trimmed().isEmpty() ||
-                !(frequency->text().toDouble() > 0) || !(rate->text().toDouble() > 0))) {
-            QMessageBox::warning(&dialog, tr("SoapySDR"), tr("Enter a device, frequency and sample rate."));
+                !(frequency->text().toDouble() > 0) ||
+                (!rate->text().trimmed().isEmpty() && !(rate->text().toDouble() > 0)))) {
+            QMessageBox::warning(&dialog, tr("SoapySDR"), tr("Enter a device and positive frequency. Use a positive sample rate or leave it blank for automatic selection."));
             return;
         }
         dialog.accept();

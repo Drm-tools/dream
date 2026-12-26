@@ -36,6 +36,7 @@
 #include "util/Settings.h"
 #include "util/FileTyper.h"
 #include "tuner.h"
+#include <algorithm>
 
 const int
 CDRMReceiver::MAX_UNLOCKED_COUNT = 2;
@@ -160,7 +161,13 @@ CDRMReceiver::SetInputDevice(string s)
         soundinfactory.Enumerate(names, descriptions, def);
         if (names.size() > 0) {
             if (device == "" || device == "default") {
-                device = def;
+                // Close File requests an empty input. Restore the device used
+                // before playback, even after switching between recordings.
+                if (device.empty() && !lastLiveInput.empty() &&
+                    std::find(names.begin(), names.end(), lastLiveInput) != names.end())
+                    device = lastLiveInput;
+                else
+                    device = def;
                 t = FileTyper::pcm;
             }
             else {
@@ -185,6 +192,8 @@ CDRMReceiver::SetInputDevice(string s)
         CSoundInInterface* pSound = soundinfactory.GetItem();
         ReceiveData.SetSoundInterface(pSound);
         CTuner *pTuner = dynamic_cast<CTuner*>(pSound);
+        if (soundinfactory.IsSoundCard() || pTuner)
+            lastLiveInput = device;
         fprintf(stderr, "Read pTuner = %p\n", pTuner);
         if (pTuner)
         {
