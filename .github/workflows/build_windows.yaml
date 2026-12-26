@@ -38,14 +38,6 @@ jobs:
       shell: pwsh
       run: C:/vcpkg/bootstrap-vcpkg.bat
 
-    - name: Install Qt
-      uses: jurplel/install-qt-action@v4
-      with:
-        version: '6.8.3'
-        aqtversion: '==3.3.0'
-        arch: 'win64_msvc2022_64'
-        modules: 'qtpositioning qtwebchannel qtwebengine'
-
     - name: Checkout code
       uses: actions/checkout@v4
       with:
@@ -67,24 +59,9 @@ jobs:
 
     - name: Install dependencies with vcpkg
       run: |
-        vcpkg --triplet x64-windows install fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
+        vcpkg --triplet x64-windows install hamlib qwt fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
 
-    - name: Download hamlib
-      uses: robinraju/release-downloader@v1
-      with:
-        repository: 'Hamlib/Hamlib'
-        tag: '4.6.5'
-        fileName: 'hamlib-w64-4.6.5.zip'
-        extract: true
-
-    - name: Fetch pinned Qwt sources for Qt 6
-      run: cmake -P cmake/FetchQwt.cmake
-
-    - name: Prepare the Hamlib import library
-      run: |
-        New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
-        lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:hamlib-w64-4.6.5/lib/hamlib.lib
-
+    - na
     - name: Build Qt 6 GUI and standalone console
       shell: pwsh
       run: |
