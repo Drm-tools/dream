@@ -162,7 +162,7 @@ if(ENABLE_HAMLIB)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 ${HAMLIB_RUNTIME_DLLS}
                 $<TARGET_FILE_DIR:dream>
-            COMMENT "Copying Hamlib runtime DLLs to $<TARGET_FILE_DIR:your_app>"
+            COMMENT "Copying Hamlib runtime DLLs to $<TARGET_FILE_DIR:dream>"
         )
     endif()
     target_compile_definitions(dream PRIVATE HAVE_LIBHAMLIB)
