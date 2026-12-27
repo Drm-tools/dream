@@ -112,6 +112,7 @@ cerr<<"Audio param changed"<<endl;
         else
         {
         /* Split data in individual audio blocks */
+        int remaining = iAudioPayloadLen;
         for (int j = 0; j < iNumAudioFrames; j++)
         {
             int bytesEncoded;
@@ -129,6 +130,14 @@ cerr<<"Audio param changed"<<endl;
             bytesEncoded = codec->Encode(vecsEncInData, lNumSampEncIn * iNumChannels, vecsTmpData, lMaxBytesEncOut);
             if (bytesEncoded > 0)
             {
+                // There is no final border. The last AAC frame includes all
+                // unused bytes, which must precede any reversed SBR payload.
+                if (eAudioCoding == CAudioParam::AC_AAC) {
+                    const int minimum = j == iNumAudioFrames - 1 ? remaining : iNumHigherProtectedBytes;
+                    if (minimum > bytesEncoded - 1)
+                        bytesEncoded = codec->EncPadFrame(vecsTmpData, bytesEncoded, minimum + 1);
+                    remaining -= bytesEncoded - 1;
+                }
                 /* Extract CRC */
                 aac_crc_bits[j] = vecsTmpData[0];
 
@@ -294,6 +303,40 @@ else cerr<<" Dropping byte because iCurNumBytes "<<iCurNumBytes<<">= iAudioPaylo
     }
 }
 
+// Both the transmitter and receiver-side re-encoder use 400 ms superframes.
+int CAudioSourceEncoderImplementation::InitAac(CAudioParam& audio, int superFrameBits)
+{
+    // Resolve the profile before sizing the buffers and signalling it in the SDC.
+    if (audio.eAudioMode == CAudioParam::AM_P_STEREO)
+        audio.eSBRFlag = CAudioParam::SB_USED;
+    codec->EncUpdate(audio);
+    if (audio.eAudioSamplRate != CAudioParam::AS_12KHZ)
+        audio.eAudioSamplRate = CAudioParam::AS_24KHZ; // other codecs can leave 48 kHz
+
+    iNumChannels = audio.eAudioMode == CAudioParam::AM_MONO ? 1 : 2;
+    lEncSamprate = audio.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    iNumAudioFrames = lEncSamprate == 12000 ? 5 : 10;
+    iNumBorders = iNumAudioFrames - 1;
+    const int headerBytes = (iNumBorders * 12 + 7) / 8;
+    // One core CRC per frame is stored separately from the audio payload.
+    iAudioPayloadLen = superFrameBits / SIZEOF__BYTE - headerBytes - iNumAudioFrames;
+
+    if (!codec->EncOpen(audio, lNumSampEncIn, lMaxBytesEncOut)) {
+        cerr << "Could not open DRM AAC encoder" << endl;
+        // Keep the resampler and empty-frame path usable if the codec is absent.
+        lNumSampEncIn = AUD_DEC_TRANSFROM_LENGTH;
+        lMaxBytesEncOut = 1;
+        return headerBytes;
+    }
+    lNumSampEncIn /= unsigned(iNumChannels);
+
+    // SBR doubles the input sample count and rate, preserving frame duration.
+    const int frameMs = 400 / iNumAudioFrames;
+    const int payloadBytes = iAudioPayloadLen / iNumAudioFrames;
+    codec->EncSetBitrate(payloadBytes * SIZEOF__BYTE * 1000 / frameMs);
+    return headerBytes;
+}
+
 void
 CAudioSourceEncoderImplementation::InitInternalTx(CParameter & Parameters,
                                                   int &iInputBlockSize,
@@ -357,59 +400,7 @@ CAudioSourceEncoderImplementation::InitInternalTx(CParameter & Parameters,
         switch (eAudioCoding)
         {
         case CAudioParam::AC_AAC:
-        {
-            int iTimeEachAudBloMS = 40;
-
-            iNumChannels = (Parameters.Service[iCurSelServ].AudioParam.eAudioMode==CAudioParam::AM_MONO)?1:2;
-
-            switch (Parameters.Service[iCurSelServ].AudioParam.eAudioSamplRate)
-            {
-            case CAudioParam::AS_12KHZ:
-                iTimeEachAudBloMS = 80;	/* ms */
-                iNumAudioFrames = 5;
-                lEncSamprate = 12000;
-                break;
-
-            default: /* the rate left by another codec (xHE-AAC and Opus use 48 kHz) is not valid for AAC */
-                Parameters.Service[iCurSelServ].AudioParam.eAudioSamplRate = CAudioParam::AS_24KHZ;
-                /* fall through */
-            case CAudioParam::AS_24KHZ:
-                iTimeEachAudBloMS = 40;	/* ms */
-                iNumAudioFrames = 10;
-                lEncSamprate = 24000;
-                break;
-            }
-
-            /* Number of borders, the border of the last frame is not included because
-               the audio frame size of the last frame is the frame remaining bytes */
-            iNumBorders = iNumAudioFrames - 1;
-
-            /* Calculate the number of header bytes */
-            iNumHeaderBytes = (iNumBorders * 12 + 7) / 8;
-
-            /* The audio_payload_length is derived from the length of the audio
-               super frame (data_length_of_part_A + data_length_of_part_B)
-               subtracting the audio super frame overhead (bytes used for the audio
-               super frame header() and for the aac_crc_bits) (5.3.1.1, Table 5) */
-            iAudioPayloadLen = iTotAudFraSizeBits / SIZEOF__BYTE - iNumHeaderBytes - iNumAudioFrames /* for CRCs */ ;
-
-            const int iActEncOutBytes = iAudioPayloadLen / iNumAudioFrames;
-
-            /* Parametric stereo needs SBR, and stereo is 24 kHz only */
-            if (Parameters.Service[iCurSelServ].AudioParam.eAudioMode == CAudioParam::AM_P_STEREO)
-                Parameters.Service[iCurSelServ].AudioParam.eSBRFlag = CAudioParam::SB_USED;
-
-            /* Keep the SDC in sync with the AAC profile the encoder can produce. */
-            codec->EncUpdate(Parameters.Service[iCurSelServ].AudioParam);
-            codec->EncOpen(Parameters.Service[iCurSelServ].AudioParam, lNumSampEncIn, lMaxBytesEncOut);
-            lNumSampEncIn /= unsigned(iNumChannels);
-
-            /* Calculate bitrate, bit per second: the AAC frames of one super
-               frame take iTimeEachAudBloMS each (with SBR a frame holds twice
-               as many input samples, so the sample count cannot be used) */
-            const int iBitRate = iActEncOutBytes * SIZEOF__BYTE * 1000 / iTimeEachAudBloMS;
-            codec->EncSetBitrate(iBitRate);
-        }
+            iNumHeaderBytes = InitAac(Parameters.Service[iCurSelServ].AudioParam, iTotAudFraSizeBits);
             break;
 
         case CAudioParam::AC_OPUS:
@@ -601,50 +592,7 @@ CAudioSourceEncoderImplementation::InitInternalRx(CParameter& Parameters,
     switch (Parameters.Service[0].AudioParam.eAudioCoding) {
 
     case CAudioParam::AC_AAC:
-    {
-        int iTimeEachAudBloMS = 40;
-        iNumChannels = (Parameters.Service[iCurSelServ].AudioParam.eAudioMode==CAudioParam::AM_MONO)?1:2;
-
-        switch (Parameters.Service[iCurSelServ].AudioParam.eAudioSamplRate)
-        {
-        case CAudioParam::AS_12KHZ:
-            iTimeEachAudBloMS = 80;	/* ms */
-            iNumAudioFrames = 5;
-            lEncSamprate = 12000;
-            break;
-
-        case CAudioParam::AS_24KHZ:
-            iTimeEachAudBloMS = 40;	/* ms */
-            iNumAudioFrames = 10;
-            lEncSamprate = 24000;
-            break;
-        }
-
-        /* Number of borders, the border of the last frame is not included because
-           the audio frame size of the last frame is the frame remaining bytes */
-        iNumBorders = iNumAudioFrames - 1;
-
-        /* Calculate the number of header bytes */
-        int iNumHeaderBytes = (iNumBorders * 12 + 7) / 8;
-
-        /* The audio_payload_length is derived from the length of the audio
-           super frame (data_length_of_part_A + data_length_of_part_B)
-           subtracting the audio super frame overhead (bytes used for the audio
-           super frame header() and for the aac_crc_bits) (5.3.1.1, Table 5) */
-        iAudioPayloadLen = iTotAudFraSizeBits / SIZEOF__BYTE - iNumHeaderBytes - iNumAudioFrames /* for CRCs */ ;
-
-        const int iActEncOutBytes = (int) (iAudioPayloadLen / iNumAudioFrames);
-
-        /* Keep the SDC in sync with the AAC profile the encoder can produce. */
-        codec->EncUpdate(Parameters.Service[iCurSelServ].AudioParam);
-        codec->EncOpen(Parameters.Service[iCurSelServ].AudioParam, lNumSampEncIn, lMaxBytesEncOut);
-
-        lNumSampEncIn /= iNumChannels;
-
-        /* Calculate bitrate, bit per second */
-        const int iBitRate = iActEncOutBytes * SIZEOF__BYTE * AUD_DEC_TRANSFROM_LENGTH / lNumSampEncIn / iTimeEachAudBloMS * 1000;
-        codec->EncSetBitrate(iBitRate);
-    }
+        InitAac(Parameters.Service[iCurSelServ].AudioParam, iTotAudFraSizeBits);
         break;
     case CAudioParam::AC_MPEGAAC:
     {
@@ -723,8 +671,9 @@ CAudioSourceEncoderImplementation::InitInternalRx(CParameter& Parameters,
     }
 
     /* Set parameter in global struct */
-    Parameters.Service[0].AudioParam.eAudioMode =
-            iNumChannels == 2 ? CAudioParam::AM_STEREO : CAudioParam::AM_MONO;
+    if (Parameters.Service[0].AudioParam.eAudioCoding != CAudioParam::AC_AAC)
+        Parameters.Service[0].AudioParam.eAudioMode =
+                iNumChannels == 2 ? CAudioParam::AM_STEREO : CAudioParam::AM_MONO;
 
     /* Init storage for actual data, CRCs and frame lengths */
     audio_frame.Init(iNumAudioFrames, lMaxBytesEncOut);

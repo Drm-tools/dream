@@ -102,22 +102,39 @@ bool AacCodec::CanEncode(CAudioParam::EAudCod coding)
 
 void AacCodec::EncUpdate(CAudioParam& ap)
 {
-    ap.eSBRFlag = CAudioParam::SB_NOT_USED;
-    if (ap.eAudioMode == CAudioParam::AM_P_STEREO)
-        ap.eAudioMode = CAudioParam::AM_STEREO;
+    faac_library_info info{};
+    info.struct_size = sizeof(info);
+    if (faac_get_library_info(&info) != FAAC_OK) return;
+
+    if (info.max_channels == 1)
+        ap.eAudioMode = CAudioParam::AM_MONO;
+    if (ap.eAudioMode == CAudioParam::AM_P_STEREO) {
+        ap.eSBRFlag = CAudioParam::SB_USED;
+        if (!(info.flags & FAAC_LIB_PS)) {
+            ap.eAudioMode = CAudioParam::AM_STEREO;
+            ap.eAudioSamplRate = CAudioParam::AS_24KHZ;
+            std::cerr << "FAAC built without PS, using regular stereo" << std::endl;
+        }
+    }
+    if (!(info.flags & FAAC_LIB_SBR))
+        ap.eSBRFlag = CAudioParam::SB_NOT_USED;
 }
 
 bool AacCodec::EncOpen(const CAudioParam& ap, unsigned long& samples, unsigned long& capacity)
 {
     EncClose();
     samples = capacity = 0;
-    if (ap.eAudioCoding != CAudioParam::AC_AAC || ap.eSBRFlag != CAudioParam::SB_NOT_USED ||
-        (ap.eAudioMode != CAudioParam::AM_MONO && ap.eAudioMode != CAudioParam::AM_STEREO) ||
+    const bool ps = ap.eAudioMode == CAudioParam::AM_P_STEREO;
+    const bool sbr = ap.eSBRFlag == CAudioParam::SB_USED;
+    if (ap.eAudioCoding != CAudioParam::AC_AAC || (ps && !sbr) ||
+        (!ps && ap.eAudioMode != CAudioParam::AM_MONO && ap.eAudioMode != CAudioParam::AM_STEREO) ||
         (ap.eAudioSamplRate != CAudioParam::AS_12KHZ && ap.eAudioSamplRate != CAudioParam::AS_24KHZ))
         return false;
     faac_params_init(&params, sizeof(params));
     params.stream_format = FAAC_STREAM_DRM;
-    params.sample_rate = ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    params.object_type = ps ? FAAC_OBJ_HE_AAC_V2 : sbr ? FAAC_OBJ_HE_AAC_V1 : FAAC_OBJ_LC;
+    const unsigned coreRate = ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    params.sample_rate = sbr ? 2 * coreRate : coreRate;
     params.channels = ap.eAudioMode == CAudioParam::AM_MONO ? 1 : 2;
     params.input_format = FAAC_INPUT_16BIT;
     params.flags = FAAC_FLAG_TNS;
@@ -139,8 +156,9 @@ void AacCodec::EncSetBitrate(int rate)
     if (!encoder) return;
     EncClose();
     if (rate <= 0) return;
-    // Dream budgets payload bytes separately from the per-frame CRC byte.
-    params.peak_bit_rate = uint32_t(rate) + params.sample_rate * 8 / 960;
+    // Dream reserves the core CRC separately. The SBR CRC is part of the payload.
+    const unsigned frameSamples = params.object_type == FAAC_OBJ_LC ? 960 : 1920;
+    params.peak_bit_rate = uint32_t(rate) + params.sample_rate * 8 / frameSamples;
     params.bit_rate = uint32_t(rate);
     if (faac_encoder_open(&params, &encoder) != FAAC_OK)
         std::cerr << "FAAC could not configure DRM AAC at " << rate << " bit/s" << std::endl;
@@ -156,6 +174,32 @@ int AacCodec::Encode(CVector<_SAMPLE>& in, unsigned long samples,
                             uint32_t(capacity), &bytes) != FAAC_OK)
         return -1;
     return int(bytes);
+}
+
+int AacCodec::EncPadFrame(CVector<uint8_t>& frame, int bytes, int target)
+{
+    if (!encoder || bytes <= 1 || target <= bytes || size_t(target) > frame.size())
+        return bytes;
+
+    faac_encoder_info info{};
+    info.struct_size = sizeof(info);
+    if (faac_encoder_get_info(encoder, &info) != FAAC_OK ||
+        info.drm_sbr_bits > unsigned(bytes - 1) * 8)
+        return bytes;
+
+    // The core grows forwards and the SBR extension backwards. The boundary
+    // byte can contain both, with the low bits belonging to the extension.
+    const int whole = int(info.drm_sbr_bits / 8);
+    const int rem = int(info.drm_sbr_bits % 8);
+    std::copy_backward(frame.begin() + bytes - whole, frame.begin() + bytes, frame.begin() + target);
+    std::fill(frame.begin() + bytes - whole, frame.begin() + target - whole, 0);
+    if (rem) {
+        const uint8_t mask = uint8_t((1u << rem) - 1);
+        auto& boundary = frame[bytes - whole - 1];
+        frame[target - whole - 1] = boundary & mask;
+        boundary &= uint8_t(~mask);
+    }
+    return target;
 }
 
 void AacCodec::EncClose()
