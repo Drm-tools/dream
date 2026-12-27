@@ -1,6 +1,7 @@
-// Independent channel vectors for ETSI ES 201 980 V4.3.1, clauses 6 and 7.
+// Independent channel vectors for ETSI ES 201 980 V4.3.1, clauses 6–8.
 // No audio files, radios or other DRM implementations are needed.
 #include "modee/Channel.h"
+#include "modee/Waveform.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -100,6 +101,14 @@ static Cells received(const SymbolsIQ& symbols)
 
 int main()
 {
+    // Table 66 and §8.4.4. At s=37, k=22, n=1, m=9 and p=1.
+    check(facCell(7,-86) && !facCell(7,-96),"FAC symbol 7");
+    const auto pilots = references();
+    const auto ref = std::find_if(pilots[37].begin(),pilots[37].end(),
+                                  [](const auto& pilot) { return pilot.k == 22; });
+    check(ref != pilots[37].end() &&
+          std::abs(ref->inverse-std::polar(1/std::sqrt(2.),-Tau*(37+183+92)/1024)) < 1e-10,
+          "gain reference symbol 37");
     auto order = permutation(MuxCells,5);
     check(order[0] == 0 && order[1] == 2047 && order[2] == 4090,"cell order");
     std::sort(order.begin(),order.end());
