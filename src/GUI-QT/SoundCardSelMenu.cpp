@@ -46,7 +46,7 @@
 # define PCAP_FILES ""
 #endif
 #ifdef HAVE_LIBSNDFILE
-# define SND_FILES "*.aif* *.au *.flac *.ogg *.rf64 *.snd *.wav"
+# define SND_FILES "*.iq* *.if* *.aif* *.au *.flac *.ogg *.rf64 *.snd *.wav"
 #else
 # define SND_FILES "*.if* *.iq* *.pcm* *.txt"
 #endif
@@ -412,7 +412,7 @@ CFileMenu::CFileMenu(CTRx& ntrx, QMainWindow* parent,
 }
 
 
-void CFileMenu::OnOpenFile()
+QString CFileMenu::chooseRecording(const QString& path)
 {
 #define FILE_FILTER \
 	"Supported Files (" \
@@ -422,17 +422,23 @@ void CFileMenu::OnOpenFile()
 	SND_FILE2 \
 	RSCI_FILE2 \
 	"All Files (*)"
-    QString filename = QFileDialog::getOpenFileName(this, tr("Open File"), "", tr(FILE_FILTER));
-    /* Check if user hit the cancel button */
-    if (!filename.isEmpty())
-    {
-        emit soundFileChanged(filename);
-        actionCloseFile->setEnabled(true);
-    }
+    const auto filter = modeE ? tr("192 kS/s I/Q recordings (*.iq192 *.wav *.flac);;All files (*)")
+                              : tr(FILE_FILTER);
+    return QFileDialog::getOpenFileName(this,tr("Open recording"),path,filter);
+}
+
+void CFileMenu::OnOpenFile()
+{
+    const auto filename = chooseRecording({});
+    if (filename.isEmpty()) return;
+    if (modeE) emit modeEFileChanged(filename);
+    else emit soundFileChanged(filename);
+    actionCloseFile->setEnabled(true);
 }
 
 void CFileMenu::OnCloseFile()
 {
-    emit soundFileChanged("");
+    if (modeE) emit modeEFileChanged({});
+    else emit soundFileChanged("");
     actionCloseFile->setEnabled(false);
 }

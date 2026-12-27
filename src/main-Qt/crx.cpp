@@ -33,7 +33,7 @@ CRx::run()
     {
         // set the frequency from the command line or ini file
         int iFreqkHz = rx.GetParameters()->GetFrequency();
-        if (!wideband && iFreqkHz != -1)
+        if (!narrowbandIdle() && iFreqkHz != -1)
             rx.SetFrequency(iFreqkHz);
 
 #ifdef USE_CONSOLEIO
@@ -47,17 +47,27 @@ CRx::run()
 
         do
         {
-            // The input, audio output and codec list have one owner. Release
-            // the narrowband stream before accepting a wideband start.
-            if (wideband) {
+            // Release the selected device before acknowledging Stop or a
+            // mode switch. Both input paths use this worker while idle.
+            if (narrowbandIdle()) {
                 rx.CloseSoundInterfaces();
-                emit modeEReady();
-                while (wideband && !quitting) {
+                auto previous = InputPath::Running;
+                while (narrowbandIdle() && !quitting) {
+                    const auto current = path.load();
+                    if (current != previous) {
+                        previous = current;
+                        emit inputReady();
+                    }
                     eventLoop.processEvents();
                     QThread::msleep(20);
                 }
                 if (quitting) break;
-                rx.SetReceiverMode(RM_DRM);
+                // Stop detaches the sound interface. Restarting with a new
+                // source already reattached it. Otherwise reopen the previous
+                // sound device or file when returning from DRM+.
+                if (!rx.GetReceiveData()->GetSoundInterface() && !inputIsRSCI())
+                    rx.SetInputDevice(rx.GetInputDevice());
+                if (previous == InputPath::ModeE) rx.SetReceiverMode(RM_DRM);
             }
             rx.InitReceiverMode();
             rx.SetInStartMode();
@@ -88,11 +98,11 @@ CRx::run()
                 eRunState = CConsoleIO::Update();
 #endif
             }
-            while (eRunState == RUNNING && !wideband && !quitting);
+            while (eRunState == RUNNING && !narrowbandIdle() && !quitting);
 
             /* Restore some parameter previously set by SetInput() */
         }
-        while ((eRunState == RESTART || wideband) && !quitting);
+        while ((eRunState == RESTART || narrowbandIdle()) && !quitting);
 
         rx.CloseSoundInterfaces();
 
@@ -140,8 +150,9 @@ void CRx::SetInputDevice(QString s)
 void CRx::SetInputDevice(string s)
 {
     rx.SetInputDevice(s);
+    if (path == InputPath::Paused) path = InputPath::Running;
     eRunState = RESTART;
-    QString id = QString::fromStdString(rx.GetInputDevice());
+    QString id = QString::fromStdString(s.empty() ? rx.GetInputDevice() : s);
     emit InputDeviceChanged(id);
     emit soundFileChanged(id); // TODO only send if it is a file!!!
 }
@@ -189,13 +200,13 @@ void CRx::Restart()
 void CRx::setModeE(bool enabled)
 {
     if (!enabled) modeEControl.stop = true;
-    wideband = enabled;
+    path = enabled ? InputPath::ModeE : InputPath::Running;
 }
 
 void CRx::runModeE(modee::Options options)
 {
     // Called via a queued invocation on the same worker as DRM, AM and FM.
-    if (!wideband || quitting) return;
+    if (!isModeE() || quitting) return;
     options.playback = rx.GetWriteData();
     try {
         const int result = modee::run(options, modeEControl);
@@ -512,6 +523,7 @@ void CRx::SetReverberationEffect(bool b)
 
 void CRx::SetReceiverMode(ERecMode e)
 {
+    if (path == InputPath::Paused) path = InputPath::Running;
     rx.SetReceiverMode(e);
     eRunState = RESTART;
 }

@@ -280,7 +280,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 	setBars(0);
 
 	/* Activate real-time timers */
-    initModeE();
+    initReceiverInput();
     Timer.start(GUI_CONTROL_UPDATE_TIME);
 }
 
@@ -324,7 +324,7 @@ void FDRMDialog::OnSysTrayActivated(QSystemTrayIcon::ActivationReason reason)
 
 void FDRMDialog::OnSysTrayTimer()
 {
-    if (rx.isModeE()) return;
+    if (rx.narrowbandIdle()) return;
     QString Title, Message;
     if (rx.GetAcquisitionState() == AS_WITH_SIGNAL)
     {
@@ -482,7 +482,7 @@ void FDRMDialog::OnScheduleTimer()
 
 void FDRMDialog::OnTimer()
 {
-    if (rx.isModeE()) return;
+    if (rx.narrowbandIdle()) return;
     UpdateDRM_GUI(); // TODO move this to signal driven
 
     // do this here so GUI has initialised before we might pop up a message box

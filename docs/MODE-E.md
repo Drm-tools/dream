@@ -1,16 +1,17 @@
 # DRM+ (robustness mode E) receiver and transmitter
 
-Open Dream and choose **DRM+ (E)** at the top of the receiver. The
-`dream --mode-e` shortcut preselects it. Selecting **DRM (A–D)** after
-stopping returns to narrowband reception in the same window. The receiver
-releases its previous stream before opening the next one.
+The main receiver has a mode selector, input selector and **Start/Stop**
+button. **DRM30 (A–D)** starts automatically and also accepts sound card
+input. Choose **DRM+ (E)** for wideband I/Q or run `dream --mode-e` to
+preselect it. Stop reception to change the playback device under
+**Audio Output → Device**. Switching modes releases the previous input.
 
 ## Listen to a recording
 
-Choose a file with **Browse** and press **Start**. The first audio service
-is selected automatically. Use the numbered service buttons to switch
-programmes. Choose the playback device and channels under **Audio Output**
-before starting. The receiver needs several hundred milliseconds of
+Select **I/Q recording** and click **Browse**, or choose **File → Open File**
+in either mode. Opening a recording starts playback. Press **Start** to
+replay it. The first audio service is selected automatically. Use the
+numbered service buttons to switch programmes. The receiver needs several hundred milliseconds of
 signal to fill the interleaver and assemble its first audio superframe.
 
 Input must be complex baseband at 192,000 samples per second, centred on
@@ -33,8 +34,9 @@ skipped in the file.
 
 ## Use an SDR
 
-Build with `ENABLE_SOAPYSDR=ON`. Select **SoapySDR receiver**, click
-**Find**, select a device and enter the centre frequency in kHz.
+Build with `ENABLE_SOAPYSDR=ON`. Select the radio by name in the input
+selector. Use **Find devices** to refresh the list while stopped. Enter
+the centre frequency in kHz and press **Start**.
 The device must support complex reception at 192 kS/s. Check the device
 index each time the hardware configuration changes.
 

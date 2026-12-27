@@ -83,7 +83,8 @@ public:
     virtual ~FDRMDialog();
 
 protected:
-    void initModeE();
+    void initReceiverInput();
+    bool receiving = false;
     void displayModeE(const modee::Progress&);
     CRx&                rx;
     bool                done;
