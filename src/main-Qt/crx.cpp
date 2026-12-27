@@ -24,12 +24,7 @@ CRx::run()
     {
         // set the frequency from the command line or ini file
         int iFreqkHz = rx.GetParameters()->GetFrequency();
-        //if input is not a tuner, change ini freq value to whatever it's currently tuned to.
-        //if (!rx.InputIsTuner()) {
-        //    rx.GetTunedFrequency(iFreqkHz, false);
-            //need to update parameters since SetFrequency() won't do it for us.
-        //    rx.FreqChanged(iFreqkHz);
-        //} else {
+        //Only initially tune iff input is a tuner.
 	    if (rx.InputIsTuner()) {
             if (iFreqkHz != -1)
                 rx.SetFrequency(iFreqkHz);
