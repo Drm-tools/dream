@@ -253,6 +253,15 @@ CSettings::ParseArguments(int argc, char **argv)
 	const char* ReceiverTransmitter = bIsReceiver ? "Receiver" : "Transmitter";
 	Put("command", "mode", bIsReceiver ? string("receive") : string("transmit"));
 	Put("command", "gui", string("true"));
+    bool modeE = false;
+    for (int i = 1; i < argc; ++i)
+        if (string(argv[i]) == "--mode-e") modeE = true;
+    if (modeE && !bIsReceiver) {
+        cerr << "--mode-e is receive only" << endl;
+        exit(1);
+    }
+    Put("command", "mode-e", modeE);
+    Put("command", "mode-e-service", -1);
 #ifdef HAVE_SDR_TX
     // An ini file must never select RF output on startup.
     Put("command", "sdr-tx", string());
@@ -261,7 +270,16 @@ CSettings::ParseArguments(int argc, char **argv)
 
 	for (int i = 1; i < argc; i++)
 	{
-		/* Console mode flag ---------------------------------------- */
+		if (string(argv[i]) == "--mode-e") continue;
+        if (GetNumericArgument(argc, argv, i, "--mode-e-service", "--mode-e-service", 0, 3, rArgument)) {
+            if (!modeE || !std::isfinite(rArgument) || rArgument != int(rArgument)) {
+                cerr << "--mode-e-service requires --mode-e and an integer short ID from 0 to 3" << endl;
+                exit(1);
+            }
+            Put("command", "mode-e-service", int(rArgument));
+            continue;
+        }
+        /* Console mode flag ---------------------------------------- */
 		if (GetFlagArgument(argc, argv, i, "-n", "--console")) {
 			Put("command", "gui", string("false"));
 			continue;
@@ -466,7 +484,7 @@ CSettings::ParseArguments(int argc, char **argv)
 
 		/* Wanted RF Frequency   -------------------------------------------- */
 		if (GetNumericArgument(argc, argv, i, "-r", "--frequency", 0,
-							   MAX_RF_FREQ, rArgument))
+							   modeE ? 300000 : MAX_RF_FREQ, rArgument))
 		{
 			Put("Receiver", "frequency", (int) rArgument);
 			continue;
@@ -727,6 +745,8 @@ CSettings::UsageArguments()
 		"  -s <r>, --sampleoff <r>      sample rate offset initial value [Hz] (allowed range: -200.0...200.0)\n"
 		"  -m <b>, --muteaudio <b>      mute audio output (0: off; 1: on)\n"
 		"  -b <b>, --reverb <b>         audio reverberation on drop-out (0: off; 1: on)\n"
+		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
+		"  --mode-e-service <0..3>      select audio by short ID (default first audio service)\n"
 		"  -f <s>, --fileio <s>         disable sound card, use file <s> instead\n"
 		"  -w <s>, --writewav <s>       write output to wave file\n"
 		"  --status-file <s>            console receiver: write the status as JSON to <s> once a second\n"
