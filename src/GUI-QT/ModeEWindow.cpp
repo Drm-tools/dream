@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "fdrmdialog.h"
 #include <QComboBox>
-#include <QFileDialog>
+#include <QFileInfo>
 #include <QLineEdit>
+#include <QSignalBlocker>
 #include <QSpinBox>
-#ifdef USE_SOAPYSDR
-#include "../sound/drm_soapySDR.h"
-#endif
 
-void FDRMDialog::initModeE()
+void FDRMDialog::initReceiverInput()
 {
     const bool initial = Settings.Get("command","mode-e",false);
     modee::Options options(Settings);
@@ -20,11 +18,13 @@ void FDRMDialog::initModeE()
     menuBar()->insertMenu(menuHelp->menuAction(),playback);
     auto row = new QHBoxLayout;
     auto mode = new QComboBox;
-    mode->addItems({tr("DRM (A–D)"),tr("DRM+ (E)")});
+    mode->addItems({tr("DRM30 (A–D)"),tr("DRM+ (E)")});
     row->addWidget(mode);
     auto source = new QComboBox;
-    source->addItem(tr("192 kS/s I/Q file"));
-    row->addWidget(source);
+    source->setAccessibleName(tr("Signal input"));
+    source->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    source->setMinimumContentsLength(17);
+    row->addWidget(source,1);
     auto start = new QPushButton(tr("Start"));
     row->addWidget(start);
     verticalLayout->insertLayout(0,row);
@@ -33,101 +33,141 @@ void FDRMDialog::initModeE()
     auto input = new QHBoxLayout(inputs);
     input->setContentsMargins(0,0,0,0);
     verticalLayout->insertWidget(1,inputs);
-    auto file = new QLineEdit(QString::fromStdString(options.file));
-    file->setPlaceholderText(tr("I/Q recording"));
+    auto file = new QLineEdit;
+    file->setReadOnly(true);
+    file->setPlaceholderText(tr("Choose a recording"));
     auto browse = new QPushButton(tr("Browse…"));
     input->addWidget(file,1);
     input->addWidget(browse);
-    connect(browse,&QPushButton::clicked,this,[this,file] {
-        auto path = QFileDialog::getOpenFileName(this,tr("Open Mode E recording"),
-            file->text(),tr("I/Q recordings (*.iq192 *.wav *.flac);;All files (*)"));
-        if (!path.isEmpty()) file->setText(path);
-    });
-    auto status = new QLabel;
-    status->setWordWrap(true);
-    status->setTextFormat(Qt::PlainText);
-    verticalLayout->insertWidget(2,status);
-#ifdef USE_SOAPYSDR
-    source->addItem(tr("SoapySDR receiver"));
-    auto device = new QComboBox;
-    device->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    auto find = new QPushButton(tr("Find"));
+    auto find = new QPushButton(tr("Find devices"));
     auto frequency = new QSpinBox;
     frequency->setRange(1,300000);
     frequency->setSuffix(" kHz");
     frequency->setValue(options.frequencyKHz > 0 ? options.frequencyKHz : 100000);
-    if (options.radio.find("SoapySDR device #") == 0) {
-        device->addItem(QString::fromStdString(options.radio));
-        if (options.file.empty()) source->setCurrentIndex(1);
-    }
-    input->addWidget(device,1);
-    input->addWidget(find);
     input->addWidget(frequency);
-    connect(find,&QPushButton::clicked,this,[=] {
-        try {
-            CSoapySDRIn radio;
-            std::vector<std::string> names, descriptions;
-            std::string first;
-            radio.Enumerate(names,descriptions,first);
-            device->clear();
-            for (size_t i = 0; i < names.size(); ++i) {
-                device->addItem(QString::fromStdString(names[i]));
-                device->setItemData(int(i),QString::fromStdString(descriptions[i]),Qt::ToolTipRole);
-            }
-            status->setText(tr("%1 receiver(s) found").arg(names.size()));
-        } catch (const std::exception& e) { status->setText(QString::fromLocal8Bit(e.what())); }
-    });
-#endif
-    auto showInput = [=](int index) {
-        file->setVisible(!index);
-        browse->setVisible(!index);
-#ifdef USE_SOAPYSDR
-        device->setVisible(index);
-        find->setVisible(index);
-        frequency->setVisible(index);
-#endif
-    };
-    connect(source,&QComboBox::currentIndexChanged,this,showInput);
-    showInput(source->currentIndex());
+    input->addWidget(find);
+    auto status = new QLabel;
+    status->setWordWrap(true);
+    status->setTextFormat(Qt::PlainText);
+    verticalLayout->insertWidget(2,status);
 
-    auto idle = [=](bool enabled) {
-        playback->setEnabled(enabled);
-        source->setEnabled(enabled);
-        inputs->setEnabled(enabled);
-        mode->setEnabled(enabled);
-        start->setEnabled(true);
-        start->setText(enabled ? tr("Start") : tr("Stop"));
+    auto showInput = [=] {
+        const bool recording = source->currentIndex() == 0;
+        file->setVisible(recording);
+        browse->setVisible(recording);
+        frequency->setVisible(!recording && rx.isModeE());
+        find->setVisible(!recording || source->count() <= 1);
+        source->setToolTip(source->currentData(Qt::ToolTipRole).toString());
     };
-    auto selectMode = [=](int index) {
-        const bool wide = index == 1;
-        rx.setModeE(wide);
-        source->setVisible(wide);
-        inputs->setVisible(wide);
-        status->setVisible(wide);
-        start->setVisible(wide);
-        pFileMenu->showInputActions(!wide);
-        playback->menuAction()->setVisible(wide && options.wav.empty() && options.output != "null");
-        menu_View->menuAction()->setVisible(!wide);
-        menu_Settings->menuAction()->setVisible(!wide);
+    auto populate = [=](const QString& selection) {
+        const QSignalBlocker block(source);
+        const bool wide = rx.isModeE();
+        source->clear();
+        source->addItem(wide ? tr("I/Q recording") : tr("I/Q or IF recording"));
+        source->setItemData(0,wide ? tr("192 kS/s complex I/Q · 32-bit raw, WAV or FLAC")
+                                   : tr("Signal recordings, 16-bit raw I/Q or MDI/RSCI files"),Qt::ToolTipRole);
+        for (auto action : pSoundCardMenu->inputDevices()) {
+            const QString name = action->data().toString();
+            if (name == "-" || name == "-mono" || QFileInfo(name).isFile()) continue;
+            const bool sdr = name.startsWith("SoapySDR device #");
+            if (wide && !sdr) continue;
+            QString title = name;
+            const auto description = action->text();
+            const auto label = description.section("label=",1).section(',',0,0).trimmed();
+            if (sdr && !label.isEmpty()) title = label;
+            source->addItem(title,name);
+            source->setItemData(source->count()-1,description,Qt::ToolTipRole);
+        }
+        int index = source->findData(selection);
+        if (!selection.isEmpty() && (QFileInfo(selection).isFile() || (!wide && rx.inputIsRSCI()))) {
+            file->setText(selection);
+            index = 0;
+        } else if (index < 0 && !wide && !selection.isEmpty()) {
+            source->addItem(selection,selection);
+            index = source->count()-1;
+        }
+        source->setCurrentIndex(index < 0 ? 0 : index);
+        showInput();
+    };
+    auto selected = [=] {
+        return source->currentIndex() ? source->currentData().toString() : file->text();
+    };
+    connect(find,&QPushButton::clicked,this,[=] {
+        const QString previous = selected();
+        pSoundCardMenu->OnSoundInDeviceChanged(QString::fromStdString(rx.GetInputDevice()));
+        populate(previous);
+        status->setText(tr("%1 input device(s) found").arg(source->count()-1));
+    });
+    connect(source,&QComboBox::currentIndexChanged,this,showInput);
+    connect(&rx,&CRx::InputDeviceChanged,this,[=](const QString& name) {
+        if (!rx.isModeE()) populate(name);
+    });
+    connect(browse,&QPushButton::clicked,pFileMenu,&CFileMenu::OnOpenFile);
+    connect(pFileMenu,&CFileMenu::modeEFileChanged,this,[=](const QString& path) {
+        source->setCurrentIndex(0);
+        file->setText(path);
+        if (!path.isEmpty()) start->click();
+    });
+    auto running = [=](bool active) {
+        receiving = active;
+        const bool busy = active && rx.isModeE();
+        pFileMenu->setInputEnabled(!busy);
+        playback->setEnabled(!busy);
+        source->setEnabled(!busy);
+        inputs->setEnabled(!busy);
+        mode->setEnabled(!busy);
+        find->setEnabled(!active);
+        start->setEnabled(true);
+        start->setText(active ? tr("Stop") : tr("Start"));
+    };
+    auto clear = [this] {
         ClearDisplay();
         setBars(0);
         for (auto led : {CLED_FAC,CLED_SDC,CLED_MSC}) SetStatus(led,NOT_PRESENT);
         ProgrInputLevel->setValue(-50);
+    };
+    auto selectMode = [=](int index) {
+        const bool wide = index == 1;
+        rx.setModeE(wide);
+        pFileMenu->setModeE(wide);
+        playback->menuAction()->setVisible(!wide || (options.wav.empty() && options.output != "null"));
+        menu_View->menuAction()->setVisible(!wide);
+        menu_Settings->menuAction()->setVisible(!wide);
+        clear();
+        mode->setEnabled(false);
+        source->setEnabled(false);
+        inputs->setEnabled(false);
+        start->setEnabled(false);
+        playback->setEnabled(false);
+        pFileMenu->setInputEnabled(false);
+        status->setText(tr("Switching receiver…"));
+        if (!wide && source->count()) file->setProperty("modeESelection",selected());
+        file->clear();
         if (wide) {
-            mode->setEnabled(false);
-            playback->setEnabled(false);
-            start->setEnabled(false);
-            status->setText(tr("Switching receiver…"));
             LabelServiceLabel->setText(tr("DRM+"));
             setWindowTitle(tr("Dream — DRM+ (Mode E)"));
-        } else {
-            mode->setEnabled(false);
-            UpdateWindowTitle(QString::fromStdString(rx.GetInputDevice()));
         }
     };
-    connect(&rx,&CRx::drmModeStarted,this,[mode] { mode->setEnabled(true); });
+    connect(&rx,&CRx::drmModeStarted,this,[=] {
+        if (rx.narrowbandIdle()) return;
+        const auto device = QString::fromStdString(rx.GetInputDevice());
+        UpdateWindowTitle(device);
+        populate(device);
+        running(true);
+        status->clear();
+        status->hide();
+    });
     connect(mode,&QComboBox::currentIndexChanged,this,selectMode);
-    rx.modeEControl.service = options.service;
+    connect(source,&QComboBox::activated,this,[=](int index) {
+        if (!receiving || rx.isModeE()) return;
+        if (index == 0) {
+            const auto path = pFileMenu->chooseRecording(file->text());
+            if (path.isEmpty()) populate(QString::fromStdString(rx.GetInputDevice()));
+            else pSoundCardMenu->OnSoundFileChanged(path);
+        } else {
+            pSoundCardMenu->OnSoundFileChanged(selected());
+        }
+    });
     rx.modeEControl.update = [this,status](const modee::Progress& p) {
         QMetaObject::invokeMethod(this,[this,status,p] {
             if (!rx.isModeE()) return;
@@ -137,17 +177,29 @@ void FDRMDialog::initModeE()
             displayModeE(p);
         },Qt::QueuedConnection);
     };
-    bool autoStart = initial && !options.file.empty();
-    connect(&rx,&CRx::modeEReady,this,[=]() mutable {
-        ChangeGUIModeToDRM();
-        idle(true);
-        status->setText(tr("Ready · 100 kHz channel"));
-        if (autoStart) start->click();
-        autoStart = false;
+    connect(&rx,&CRx::inputReady,this,[=,autoStart = initial]() mutable {
+        running(false);
+        status->show();
+        clear();
+        if (rx.isModeE()) {
+            ChangeGUIModeToDRM();
+            QString name = QString::fromStdString(rx.GetInputDevice());
+            if (autoStart) name = QString::fromStdString(options.file.empty() ? options.radio : options.file);
+            if (!name.startsWith("SoapySDR device #") && !autoStart) name.clear();
+            if (!autoStart && name.isEmpty()) name = file->property("modeESelection").toString();
+            populate(name);
+            LabelServiceLabel->setText(tr("DRM+"));
+            status->setText(tr("Ready · 100 kHz channel · 192 kS/s I/Q"));
+            if (autoStart && !options.file.empty()) start->click();
+            autoStart = false;
+        } else {
+            LabelServiceLabel->setText(tr("Stopped"));
+            status->setText(tr("Ready · DRM30"));
+        }
     });
     connect(&rx,&CRx::modeEFinished,this,[=](const QString& result) {
         status->setText(result);
-        idle(true);
+        running(false);
         for (auto button : pButtonGroup->buttons()) button->setEnabled(false);
         if (rx.modeEControl.stop) {
             ClearDisplay();
@@ -157,28 +209,30 @@ void FDRMDialog::initModeE()
         ProgrInputLevel->setValue(-50);
     });
     connect(start,&QPushButton::clicked,this,[=]() mutable {
-        if (!mode->isEnabled()) {
-            rx.modeEControl.stop = true;
+        if (receiving) {
+            if (rx.isModeE()) rx.modeEControl.stop = true;
+            else rx.pauseInput();
+            mode->setEnabled(false);
+            source->setEnabled(false);
+            inputs->setEnabled(false);
             start->setText(tr("Stopping…"));
             start->setEnabled(false);
             return;
         }
         if (source->currentIndex() == 0 && file->text().isEmpty()) {
             browse->click();
-            if (file->text().isEmpty()) return;
+            return;
+        }
+        clear();
+        running(true);
+        if (!rx.isModeE()) {
+            pSoundCardMenu->OnSoundFileChanged(selected());
+            return;
         }
         options.file = source->currentIndex() ? "" : file->text().toStdString();
-#ifdef USE_SOAPYSDR
-        if (source->currentIndex() && !device->count()) {
-            find->click();
-            if (!device->count()) return;
-        }
-        options.radio = device->currentText().toStdString();
+        options.radio = source->currentData().toString().toStdString();
         options.frequencyKHz = frequency->value();
-#endif
-        ClearDisplay();
         rx.modeEControl.service = options.service;
-        idle(false);
         status->setText(tr("Acquiring…"));
         rx.modeEControl.stop = false;
         QMetaObject::invokeMethod(&rx,[this,options] { rx.runModeE(options); },Qt::QueuedConnection);

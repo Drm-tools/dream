@@ -20,7 +20,9 @@ public:
     void run() override;
     void setModeE(bool enabled);
     void runModeE(modee::Options options);
-    bool isModeE() const { return wideband; }
+    bool isModeE() const { return path == InputPath::ModeE; }
+    bool narrowbandIdle() const { return path != InputPath::Running; }
+    void pauseInput() { path = InputPath::Paused; }
     modee::Control modeEControl;
 #ifdef USE_SOAPYSDR
     CSoapySDRIn* GetSdrInput();
@@ -127,7 +129,9 @@ public slots:
 private:
     CDRMReceiver& rx;
     std::atomic<ERunState> eRunState;
-    std::atomic<bool> wideband{false}, quitting{false};
+    enum class InputPath { Running, Paused, ModeE };
+    std::atomic<InputPath> path{InputPath::Running};
+    std::atomic<bool> quitting{false};
 
 signals:
     void inputSampleRateChanged(int);
@@ -171,7 +175,7 @@ signals:
     void AcquisitionStateChanged(EAcqStat);
     void FrequencyChanged(int);
     void drmModeStarted();
-    void modeEReady();
+    void inputReady();
     void modeEFinished(QString result);
     void amModeStarted();
     void fmModeStarted();
