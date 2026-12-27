@@ -91,6 +91,13 @@ static Bits pattern(size_t count)
     return data;
 }
 
+static Cells received(const SymbolsIQ& symbols)
+{
+    Cells cells;
+    for (auto v : symbols) cells.push_back({std::complex<float>(v),1.f});
+    return cells;
+}
+
 int main()
 {
     auto order = permutation(MuxCells,5);
@@ -101,6 +108,9 @@ int main()
     Bits fac = pattern(108), raw = fac;
     appendCRC(raw,8,0x1d);
     auto cells = modulate(encode(randomize(raw),{"0123"},21,true));
+    auto txFAC = received(encodeFAC(fac));
+    for (size_t i = 0; i < cells.size(); ++i)
+        check(std::abs(cells[i].value-txFAC.at(i).value) < 1e-6f,"FAC vector");
     cells[53].value *= -1.f;
     check(decodeFAC(cells) == fac,"FAC bit correction");
     raw.back() ^= 1;
@@ -112,6 +122,7 @@ int main()
         raw.resize(robust ? 465 : 930);
         auto transmit = [&] { return modulate(encode(randomize(raw),{robust ? "0123" : "01"},21)); };
         check(decodeSDC(transmit(),robust) == sdc,"SDC coding");
+        check(decodeSDC(received(encodeSDC(sdc,robust)),robust) == sdc,"SDC round trip");
         raw[104] ^= 1;
         check(decodeSDC(transmit(),robust).empty(),"bad SDC CRC");
     }
@@ -119,6 +130,11 @@ int main()
     // Annex J.5 capacities. Zero coded bits give the PRBS at the output.
     constexpr int sizes[][4] = {{3727,4969,5962,7454},{9938,12243,14907,18635}};
     for (int q : {0,1}) for (int p = 0; p < 4; ++p) {
+        check(muxBytes(q,p) == sizes[q][p]/8,"MSC byte capacity");
+        auto payload = pattern(8*muxBytes(q,p));
+        auto decoded = decodeMSC(received(encodeMSC(payload,q,p)),q,0,p,0);
+        payload.resize(sizes[q][p]);
+        check(decoded == payload,"MSC round trip with fill bits");
         Bits zero(2*MuxCells);
         auto grid = modulate(zero,q ? zero : Bits{});
         check(decodeMSC(grid,q,0,p,0) == randomize(Bits(sizes[q][p])),"MSC capacity");

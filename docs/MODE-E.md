@@ -1,4 +1,4 @@
-# Receiving DRM+ (robustness mode E)
+# DRM+ (robustness mode E) receiver and transmitter
 
 Use **View → DRM+ (Mode E) receiver** in the Qt receiver, or run
 `dream --mode-e`. The menu opens a separate Dream process. Release the
@@ -56,6 +56,61 @@ the radio's default gain settings.
   resets the interleaver and decoder, which can interrupt audio without
   incrementing the decoder error count.
 
+## Generate a DRM+ signal
+
+Run `dream -t --mode-e` or select **Settings → DRM+ (Mode E) transmitter**
+in the transmitter window. Choose an audio input, set the service label and
+ID, then choose the MSC constellation and equal protection level. **Write
+I/Q file** saves complex baseband without opening an SDR. The receiver can
+read the resulting file directly.
+
+For a console loopback with a 48 kHz WAV file, use these commands.
+
+```sh
+dream -n -t --mode-e -f programme.wav --mode-e-label "Dream Test" --iq-out test.iq192
+dream -n --mode-e -f test.iq192 -w decoded.wav
+```
+
+The transmitter accepts a 48 kHz sound card (`-I device`), a mono or stereo
+48 kHz file via libsndfile (`-f`), or interleaved stereo signed 16-bit PCM
+from standard input (`-n -I -`). The sound card defaults to the selected
+transmitter input. Each block consumes 400 ms of PCM. File and pipe EOF pad
+the final block with silence and add three superframes to drain the encoder
+and interleaver. An explicit stop skips this drain.
+
+This implementation carries one stereo audio service with short ID 0.
+The default label is `Dream DRM+` and the test service ID is `0xD00001`.
+Use `--mode-e-label` (up to 16 characters) and `--mode-e-id` (decimal)
+to change them. The SDC uses rate 1/2 by default. Select
+`--mode-e-robust-sdc` for rate 1/4.
+
+| `--mode-e-qam` | Audio profile | EEP 0 | EEP 1 | EEP 2 | EEP 3 |
+|---|---|---:|---:|---:|---:|
+| 4 (default) | HE-AAC stereo, 24 kHz core with SBR | 37.20 | 49.68 | 59.60 | 74.48 |
+| 16 | AAC stereo, 48 kHz core | 99.36 | 122.40 | 149.04 | 186.32 |
+
+Values are usable multiplex kbit/s including framing and CRCs.
+`--mode-e-protection` defaults to 2. Level 0 provides the most redundancy.
+Both profiles take 48 kHz PCM. Build with `ENABLE_VENDORED_FDK=ON` for the
+tested DRM AAC encoder. A build without a compatible encoder reports an
+error before opening the output.
+
+### SoapySDR output
+
+Build with `ENABLE_SDR_TX=ON`. In **SDR output**, enable the radio, choose
+the device and enter the DRM centre frequency in Hz. **Start RF transmission**
+activates the radio. Keep the output connected to a suitable test setup.
+The spectrum view monitors digital samples before the radio hardware.
+The live gain slider changes digital I/Q level. The configured radio gain
+is independent.
+
+The console accepts the [usual SDR options](SOAPY-TX.md) with
+`-n -t --mode-e`. Choose exactly one destination, either `--iq-out` or
+`--sdr-tx` with `--sdr-frequency`. The output is centred at zero IF and
+the radio rate must be at least 192 kS/s. Live sound card input uses the
+existing SDR-driven clock compensation. The file generator runs as fast
+as the computer permits.
+
 ## Implementation and tests
 
 The reference is [ETSI ES 201 980 V4.3.1](https://www.etsi.org/deliver/etsi_es/201900_201999/201980/04.03.01_60/es_201980v040301p.pdf).
@@ -73,16 +128,25 @@ The complex input bypasses the narrowband IF conversion used for modes A–D.
 * Clauses 5 and 6 define the FAC and SDC fields and mapping of two
   100 ms logical frames to one 200 ms audio superframe. The receiver
   uses Dream's audio parsers and codecs. It reads SDC types 0, 1 and 9.
-  Data applications, text display, alternative-frequency switching
-  and Mode E transmission are outside this receiver.
+  The transmitter generates these same entities. Data applications, text
+  display and alternative-frequency switching are outside this path.
+* The transmitter assembles four multiplex frames, applies the six-frame
+  interleaver and maps two dummy cells at the end of each superframe.
+  Time, gain and AFS references follow tables 57–61. A 12-sample cyclic
+  overlap and continuous 257-tap low-pass filter shape the output.
 
 Add `-DENABLE_MODE_E_TESTS=ON` to the normal CMake configuration and run
 the following commands from the source directory.
 
 ```sh
 cmake --build build --target dream tst_modee
-ctest --test-dir build -R '^modee$' --output-on-failure
+ctest --test-dir build -R '^modee' --output-on-failure
 ```
+
+With vendored FDK and Python 3 available, CTest also runs a local
+PCM → I/Q → PCM loopback across both constellations, all four equal
+protection levels and both SDC rates. It checks the recovered tones in
+the left and right channels. No test in this set enables RF.
 
 For an optional end-to-end check with the local Edinburgh trial archive,
 build with `ENABLE_SNDFILE=ON` and `ENABLE_VENDORED_FDK=ON`. The script
