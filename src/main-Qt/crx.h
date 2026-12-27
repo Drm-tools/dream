@@ -2,6 +2,7 @@
 #define CRX_H
 
 #include "ctrx.h"
+#include "../modee/Session.h"
 #include <QObject>
 #include "../Parameter.h"
 
@@ -17,6 +18,10 @@ public:
     explicit CRx(CDRMReceiver& nRx, CTRx *parent = nullptr);
     virtual ~CRx() override;
     void run() override;
+    void setModeE(bool enabled);
+    void runModeE(modee::Options options);
+    bool isModeE() const { return wideband; }
+    modee::Control modeEControl;
 #ifdef USE_SOAPYSDR
     CSoapySDRIn* GetSdrInput();
 #endif
@@ -121,7 +126,8 @@ public slots:
 
 private:
     CDRMReceiver& rx;
-    ERunState eRunState;
+    std::atomic<ERunState> eRunState;
+    std::atomic<bool> wideband{false}, quitting{false};
 
 signals:
     void inputSampleRateChanged(int);
@@ -165,6 +171,8 @@ signals:
     void AcquisitionStateChanged(EAcqStat);
     void FrequencyChanged(int);
     void drmModeStarted();
+    void modeEReady();
+    void modeEFinished(QString result);
     void amModeStarted();
     void fmModeStarted();
     void finished();

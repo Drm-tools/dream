@@ -19,7 +19,8 @@ struct TxOptions {
 };
 struct TxControl {
     std::atomic<bool> stop{false};
-    std::function<void(int,double)> progress;
+    std::atomic<int> left{-100}, right{-100};
+    std::atomic<unsigned> underruns{0};
 };
 void transmit(TxOptions options, TxControl& control);
 int txConsole(const CSettings&);

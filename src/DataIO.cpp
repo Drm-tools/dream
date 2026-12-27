@@ -26,6 +26,7 @@
  *
 \******************************************************************************/
 
+#include <algorithm>
 #include "DataIO.h"
 #include <iomanip>
 #include <ctime>
@@ -48,37 +49,46 @@ void CReadData::Stop()
 
 void CReadData::ProcessDataInternal(CParameter& Parameters)
 {
-    /* Get data from sound interface */
-    if (pSound == nullptr)
-    {
-        return;
-    }
+    if (!pSound) return;
+    ReadAudio(Parameters, vecsSoundBuffer);
+    std::copy_n(vecsSoundBuffer.begin(), iOutputBlockSize, pvecOutputData->begin());
+    UpdateMeters(vecsSoundBuffer);
+}
+
+bool CReadData::ReadAudio(CParameter& Parameters, CVector<_SAMPLE>& samples)
+{
 #ifdef HAVE_SDR_TX
     if (levels) {
         // Open capture only once the SDR has finished device setup.
         if (!capture)
             capture.reset(new CTxAudioCapture(*pSound, Parameters, iSampleRate, iOutputBlockSize, *levels));
-        capture->Read(vecsSoundBuffer);
-    } else
+        capture->Read(samples);
+        return true;
+    }
 #endif
-        pSound->Read(vecsSoundBuffer, Parameters);
-    /* Write data to output buffer */
-    for (int i = 0; i < iOutputBlockSize; i++)
-        (*pvecOutputData)[i] = vecsSoundBuffer[i];
+    return !pSound->Read(samples, Parameters);
+}
 
-    /* Update level meter */
-    SignalLevelMeter.Update((*pvecOutputData));
-    for (int i = 0; i + 1 < iOutputBlockSize; i += 2)
+void CReadData::UpdateMeters(const CVector<_SAMPLE>& samples)
+{
+    SignalLevelMeter.Update(samples);
+    for (int i = 0; i + 1 < samples.Size(); i += 2)
     {
-        SignalLevelMeterL.Update(_REAL((*pvecOutputData)[i]));
-        SignalLevelMeterR.Update(_REAL((*pvecOutputData)[i + 1]));
+        SignalLevelMeterL.Update(_REAL(samples[i]));
+        SignalLevelMeterR.Update(_REAL(samples[i + 1]));
     }
 }
 
 void CReadData::InitInternal(CParameter& Parameters)
 {
     /* Get audio sample rate */
-    iSampleRate = Parameters.GetAudSampleRate();
+    OpenAudio(Parameters.GetAudSampleRate(), false);
+    vecsSoundBuffer.Init(iOutputBlockSize);
+}
+
+void CReadData::OpenAudio(int rate, bool blocking)
+{
+    iSampleRate = rate;
 
     /* Define block-size for output, an audio frame always corresponds
        to 400 ms. We use always stereo blocks */
@@ -89,8 +99,7 @@ void CReadData::InitInternal(CParameter& Parameters)
 #ifdef HAVE_SDR_TX
     if (!levels)
 #endif
-        if (pSound) pSound->Init(iSampleRate, iOutputBlockSize, false);
-    vecsSoundBuffer.Init(iOutputBlockSize);
+        if (pSound) pSound->Init(iSampleRate, iOutputBlockSize, blocking);
 
     /* Init level meter */
     SignalLevelMeter.Init(0);
@@ -110,27 +119,28 @@ CWriteData::CWriteData() :
     /* Constructor */
 }
 
-void CWriteData::ProcessDataInternal(CParameter& Parameters)
+bool CWriteData::WriteAudio(const CVector<_SAMPLE>& samples, int size)
 {
+    if (vecsTmpAudData.Size() != size) vecsTmpAudData.Init(size);
     int i;
 
     /* Calculate size of each individual audio channel */
-    const int iHalfBlSi = iInputBlockSize / 2;
+    const int iHalfBlSi = size / 2;
 
     switch (eOutChanSel)
     {
     case CS_BOTH_BOTH:
         /* left -> left, right -> right (vector sizes might not be the
            same -> use for-loop for copying) */
-        for (i = 0; i < iInputBlockSize; i++)
-            vecsTmpAudData[i] = (*pvecInputData)[i]; /* Just copy data */
+        for (i = 0; i < size; i++)
+            vecsTmpAudData[i] = samples[i]; /* Just copy data */
         break;
 
     case CS_LEFT_LEFT:
         /* left -> left, right muted */
         for (i = 0; i < iHalfBlSi; i++)
         {
-            vecsTmpAudData[2 * i] = (*pvecInputData)[2 * i];
+            vecsTmpAudData[2 * i] = samples[2 * i];
             vecsTmpAudData[2 * i + 1] = 0; /* mute */
         }
         break;
@@ -140,7 +150,7 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
         for (i = 0; i < iHalfBlSi; i++)
         {
             vecsTmpAudData[2 * i] = 0; /* mute */
-            vecsTmpAudData[2 * i + 1] = (*pvecInputData)[2 * i + 1];
+            vecsTmpAudData[2 * i + 1] = samples[2 * i + 1];
         }
         break;
 
@@ -150,8 +160,8 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
         {
             /* Mix left and right channel together. Prevent overflow! First,
                copy recorded data from "short" in "_REAL" type variables */
-            const _REAL rLeftChan = (*pvecInputData)[2 * i];
-            const _REAL rRightChan = (*pvecInputData)[2 * i + 1];
+            const _REAL rLeftChan = samples[2 * i];
+            const _REAL rRightChan = samples[2 * i + 1];
 
             vecsTmpAudData[2 * i] =
                 Real2Sample((rLeftChan + rRightChan) * rMixNormConst);
@@ -166,8 +176,8 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
         {
             /* Mix left and right channel together. Prevent overflow! First,
                copy recorded data from "short" in "_REAL" type variables */
-            const _REAL rLeftChan = (*pvecInputData)[2 * i];
-            const _REAL rRightChan = (*pvecInputData)[2 * i + 1];
+            const _REAL rLeftChan = samples[2 * i];
+            const _REAL rRightChan = samples[2 * i + 1];
 
             vecsTmpAudData[2 * i] = 0; /* mute */
             vecsTmpAudData[2 * i + 1] =
@@ -178,7 +188,7 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
 
     if (iAudioGainDb != 0)
     {
-        for (i = 0; i < iInputBlockSize; i++)
+        for (i = 0; i < size; i++)
         {
             _REAL r = _REAL(vecsTmpAudData[i]) * rAudioGain;
             if (r > 32767.0) r = 32767.0;
@@ -190,13 +200,19 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
     if (bMuteAudio)
     {
         /* Clear both channels if muted */
-        for (i = 0; i < iInputBlockSize; i++)
+        for (i = 0; i < size; i++)
             vecsTmpAudData[i] = 0;
     }
 
     /* Put data to sound card interface. Show sound card state on GUI */
-    const bool bBad = pSound->Write(vecsTmpAudData);
+    return pSound->Write(vecsTmpAudData);
 
+}
+
+void CWriteData::ProcessDataInternal(CParameter& Parameters)
+{
+    int i;
+    const bool bBad = WriteAudio(*pvecInputData, iInputBlockSize);
     Parameters.Lock();
     Parameters.ReceiveStatus.InterfaceO.SetStatus(bBad ? DATA_ERROR : RX_OK); /* Yellow light */
     Parameters.Unlock();

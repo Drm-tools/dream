@@ -83,6 +83,8 @@ public:
     virtual ~FDRMDialog();
 
 protected:
+    void initModeE();
+    void displayModeE(const modee::Progress&);
     CRx&                rx;
     bool                done;
     QTimer				Timer;

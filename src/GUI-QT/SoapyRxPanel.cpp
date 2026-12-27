@@ -60,7 +60,7 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
 
 void SoapyRxPanel::refresh()
 {
-    auto* device = receiver.GetSdrInput();
+    auto* device = receiver.isModeE() ? nullptr : receiver.GetSdrInput();
     const auto state = device ? device->controls.snapshot() : SoapyRxControls::State();
     if (!state.active) {
         input = nullptr;

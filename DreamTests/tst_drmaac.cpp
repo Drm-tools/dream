@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <cmath>
+#include "../src/sourcedecoders/AudioSuperframeWriter.h"
 #include <memory>
 #include <vector>
 #include "../src/GlobalDefinitions.h"
@@ -15,6 +16,40 @@ class DrmAacTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void superframeLayout()
+    {
+        // Both 200 and 400 ms can carry five or ten AAC access units.
+        QCOMPARE(drm_audio::bitrate(1000,5,200),40000);
+        QCOMPARE(drm_audio::bitrate(1000,10,400),20000);
+        for (int count : {5,10}) {
+            QCOMPARE(drm_audio::headerBytes(count-1),count == 5 ? 6 : 14);
+            vector<int> lengths(count,2), crc(count);
+            vector<vector<int>> frames(count);
+            for (int i = 0; i < count; ++i) {
+                frames[i] = {i, i+10};
+                crc[i] = 100+i;
+            }
+            for (int high : {0,1}) {
+                vector<pair<int,int>> fields;
+                const int used = drm_audio::writeSuperframe(count,count-1,high,2*count,true,
+                    lengths,crc,frames,[&](int value,int width) { fields.emplace_back(value,width); });
+                QCOMPARE(used,2*count);
+                vector<pair<int,int>> expected;
+                for (int i = 1; i < count; ++i) expected.emplace_back(2*i,12);
+                if (count == 10) expected.emplace_back(0,4);
+                for (int i = 0; i < count; ++i) {
+                    if (high) expected.emplace_back(i,8);
+                    expected.emplace_back(100+i,8);
+                }
+                for (int i = 0; i < count; ++i) {
+                    if (!high) expected.emplace_back(i,8);
+                    expected.emplace_back(i+10,8);
+                }
+                QVERIFY(fields == expected);
+            }
+        }
+    }
+
     void roundTrip_data();
     void roundTrip();
     void corruptedCrc();
