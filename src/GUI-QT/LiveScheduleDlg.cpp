@@ -428,7 +428,7 @@ LiveScheduleDlg::LoadSettings()
         break;
 
     case NUM_SECONDS_PREV_15MIN:
-        action5minutes->setChecked(true);
+        action15minutes->setChecked(true);
         break;
 
     case NUM_SECONDS_PREV_30MIN:
@@ -507,6 +507,8 @@ void
 LiveScheduleDlg::OnShowPreviewMenu(int iID)
 {
     DRMSchedule.SetSecondsPreview(iID);
+    /* Update list view */
+    SetStationsView();
 }
 
 void

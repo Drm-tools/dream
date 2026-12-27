@@ -103,7 +103,6 @@ protected:
     CVector<_REAL> vecTempResBufOutCurRight;
 
     /* Drop-out masking (reverberation) */
-    bool bAudioWasOK;
     bool bUseReverbEffect;
 
     AudioSuperFrame* pAudioSuperFrame;
