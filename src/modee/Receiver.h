@@ -1,13 +1,11 @@
 #pragma once
-#include "Channel.h"
+#include "Waveform.h"
 #include <array>
 #include <functional>
 #include <memory>
 #include <string>
 
 namespace modee {
-constexpr int SampleRate = 192000;
-using IQ = std::complex<double>;
 struct Service {
     int id = -1;
     int stream = -1;

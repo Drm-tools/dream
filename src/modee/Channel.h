@@ -17,4 +17,11 @@ std::vector<int> permutation(int size, int multiplier);
 Bits decodeFAC(const Cells& cells);
 Bits decodeSDC(const Cells& cells, bool robust);
 Bits decodeMSC(const Cells& cells, bool qam16, int protectionA, int protectionB, int bytesA);
+
+// Transmit a single equal-protection multiplex. Inputs exclude CRC and fill.
+using SymbolsIQ = std::vector<std::complex<double>>;
+SymbolsIQ encodeFAC(Bits bits);
+SymbolsIQ encodeSDC(Bits bits, bool robust);
+int muxBytes(bool qam16, int protection);
+SymbolsIQ encodeMSC(Bits bits, bool qam16, int protection);
 }
