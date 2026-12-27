@@ -84,9 +84,10 @@ dream -n --mode-e -f test.iq192 -w decoded.wav
 ```
 
 The transmitter accepts a 48 kHz sound card (`-I device`), a mono or stereo
-48 kHz file via libsndfile (`-f`), or interleaved stereo signed 16-bit PCM
-from standard input (`-n -I -`). The sound card defaults to the selected
-transmitter input. Each block consumes 400 ms of PCM. File and pipe EOF pad
+file via libsndfile (`-f`), or interleaved 48 kHz stereo signed 16-bit PCM
+from standard input (`-n -I -`). Files at 44.1 or 48 kHz work with libsndfile.
+Builds with SpeexDSP also convert rates from 8 to 192 kHz divisible by 5,
+including 22.05, 32 and 96 kHz. Dream duplicates mono on both channels. Each block consumes 400 ms of PCM. File and pipe EOF pad
 the final block with silence and add three superframes to drain the encoder
 and interleaver. An explicit stop skips this drain.
 

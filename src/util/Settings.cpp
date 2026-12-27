@@ -780,7 +780,7 @@ CSettings::UsageArguments()
 		"  -m <b>, --muteaudio <b>      mute audio output (0: off; 1: on)\n"
 		"  -b <b>, --reverb <b>         audio reverberation on drop-out (0: off; 1: on)\n"
 		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
-        "  -t --mode-e                  transmit DRM+ from 48 kHz audio (-f file, -I device or -I -)\n"
+        "  -t --mode-e                  transmit DRM+ (-f audio file, -I device or -I - for 48 kHz stereo PCM)\n"
         "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"
         "  --mode-e-qam <4|16>          MSC constellation (default 4)\n"
         "  --mode-e-protection <0..3>   MSC equal protection level (default 2)\n"

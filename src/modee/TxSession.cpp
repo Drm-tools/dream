@@ -10,6 +10,11 @@
 #endif
 #ifdef HAVE_LIBSNDFILE
 #include <sndfile.h>
+#ifdef HAVE_SPEEX
+#include <speex/speex_resampler.h>
+#else
+#include "../resample/caudioresample.h"
+#endif
 #endif
 #include <filesystem>
 #include <fstream>
@@ -119,10 +124,82 @@ public:
     }
 };
 
+#ifdef HAVE_LIBSNDFILE
+class ProgrammeFile {
+    SF_INFO info{};
+    std::unique_ptr<SNDFILE,decltype(&sf_close)> audio{nullptr,sf_close};
+    int frames = Block/2;
+    std::vector<short> raw;
+#ifdef HAVE_SPEEX
+    std::unique_ptr<SpeexResamplerState,decltype(&speex_resampler_destroy)>
+        converter{nullptr,speex_resampler_destroy};
+#else
+    CAudioResample converter[2];
+    CVector<_REAL> in, out;
+#endif
+
+public:
+    explicit ProgrammeFile(const std::string& path)
+    {
+        audio.reset(sf_open(path.c_str(),SFM_READ,&info));
+        if (!audio) throw std::runtime_error(std::string("Cannot open audio file: ") + sf_strerror(nullptr));
+        if (info.channels != 1 && info.channels != 2)
+            throw std::runtime_error("Expected mono or stereo audio, got " + std::to_string(info.channels) + " channels");
+        if (info.samplerate == AudioRate) return;
+
+        // A whole number of input frames must cover exactly 400 ms.
+        const auto rate = std::to_string(info.samplerate) + " Hz";
+#ifdef HAVE_SPEEX
+        if (info.samplerate < 8000 || info.samplerate > 192000 || info.samplerate % 5)
+            throw std::runtime_error("Unsupported audio rate " + rate + ". Use a standard rate from 8 to 192 kHz.");
+        int error = RESAMPLER_ERR_SUCCESS;
+        converter.reset(speex_resampler_init(info.channels,info.samplerate,AudioRate,6,&error));
+        if (!converter || error != RESAMPLER_ERR_SUCCESS)
+            throw std::runtime_error("Cannot resample " + rate);
+        frames = info.samplerate * 2 / 5;
+#else
+        if (info.samplerate != 44100)
+            throw std::runtime_error("Unsupported audio rate " + rate + ". Use 44.1 or 48 kHz, or enable SpeexDSP.");
+        frames = 17640;
+        for (int c = 0; c < info.channels; ++c)
+            converter[c].Init(Block/2,info.samplerate,AudioRate);
+        in.Init(frames);
+        out.Init(Block/2);
+#endif
+        raw.resize(frames*info.channels);
+    }
+
+    bool read(CVector<short>& samples)
+    {
+        short* data = raw.empty() ? samples.data() : raw.data();
+        const int n = int(sf_readf_short(audio.get(),data,frames));
+        if (n < 0 || sf_error(audio.get())) throw std::runtime_error("Error reading audio file");
+        std::fill(data+n*info.channels,data+frames*info.channels,0);
+        if (!raw.empty()) {
+#ifdef HAVE_SPEEX
+            spx_uint32_t used = frames, produced = Block/2;
+            const int error = speex_resampler_process_interleaved_int(converter.get(),
+                raw.data(),&used,samples.data(),&produced);
+            if (error != RESAMPLER_ERR_SUCCESS || used != unsigned(frames) || produced != Block/2)
+                throw std::runtime_error("Audio resampler did not produce a complete 400 ms block");
+#else
+            for (int c = 0; c < info.channels; ++c) {
+                for (int i = 0; i < frames; ++i) in[i] = raw[i*info.channels+c];
+                converter[c].Resample(in,out);
+                for (int i = 0; i < Block/2; ++i) samples[i*info.channels+c] = Real2Sample(out[i]);
+            }
+#endif
+        }
+        if (info.channels == 1)
+            for (int i = Block/2-1; i >= 0; --i) samples[2*i] = samples[2*i+1] = samples[i];
+        return n > 0;
+    }
+};
+#endif
+
 class Source {
 #ifdef HAVE_LIBSNDFILE
-    std::unique_ptr<SNDFILE,decltype(&sf_close)> audio{nullptr,sf_close};
-    SF_INFO info{};
+    std::unique_ptr<ProgrammeFile> audio;
 #endif
     std::unique_ptr<CSoundFactoryIn> devices;
     CParameter parameters;
@@ -135,9 +212,7 @@ public:
         parameters.FetchNewSampleRate();
         if (!options.file.empty()) {
 #ifdef HAVE_LIBSNDFILE
-            audio.reset(sf_open(options.file.c_str(),SFM_READ,&info));
-            if (!audio || info.samplerate != AudioRate || (info.channels != 1 && info.channels != 2))
-                throw std::runtime_error("Use a mono or stereo 48 kHz audio file");
+            audio = std::make_unique<ProgrammeFile>(options.file);
             return;
 #else
             throw std::runtime_error("Audio file input requires libsndfile. Use -I - for stereo PCM");
@@ -179,13 +254,7 @@ public:
     {
         samples.Reset(0);
 #ifdef HAVE_LIBSNDFILE
-        if (audio) {
-            int n = int(sf_readf_short(audio.get(),samples.data(),Block/2));
-            if (sf_error(audio.get())) throw std::runtime_error("Error reading audio file");
-            if (info.channels == 1)
-                for (int i = n-1; i >= 0; --i) samples[2*i] = samples[2*i+1] = samples[i];
-            return n > 0;
-        }
+        if (audio) return audio->read(samples);
 #endif
         if (pipe) {
             std::cin.read(reinterpret_cast<char*>(samples.data()),Block*sizeof(short));
@@ -304,10 +373,11 @@ void transmit(TxOptions options, TxControl& control)
     // the final 200 ms audio superframe. An explicit stop skips draining.
     int flush = 0;
     while (!control.stop) {
+        // Preserve the filter tail in the first drain block at file EOF.
+        if (flush) audio.Reset(0);
         if (flush || !source.read(audio)) {
             if (!blocks) throw std::runtime_error("Empty audio input");
             if (++flush > 3) break;
-            audio.Reset(0);
         }
         source.updateLevels(audio,control);
         auto iq = modulator.modulate(encoder.encode(audio));

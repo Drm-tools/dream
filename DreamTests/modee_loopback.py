@@ -22,7 +22,7 @@ def run(directory, *args, pcm=b"", expect_success=True):
     return log
 
 
-def check_audio(wav):
+def check_audio(wav, tones=TONES):
     with wave.open(str(wav)) as decoded:
         if (decoded.getframerate(), decoded.getnchannels(), decoded.getsampwidth()) != (RATE, 2, 2):
             raise RuntimeError("Unexpected stereo output format")
@@ -32,7 +32,7 @@ def check_audio(wav):
         samples.byteswap()
     if len(samples) != 2 * RATE:
         raise RuntimeError("Incomplete audio")
-    for channel, frequency in enumerate(TONES):
+    for channel, frequency in enumerate(tones):
         # Use the magnitude of the tone bin, independent of codec delay.
         x = samples[channel::2]
         omega = math.tau * frequency / RATE
@@ -40,6 +40,36 @@ def check_audio(wav):
         cosine = sum(v * math.cos(omega * n) for n, v in enumerate(x))
         if 2 * math.hypot(sine, cosine) / RATE < 3000:
             raise RuntimeError(f"Missing {frequency} Hz tone in channel {channel}")
+
+
+def check_files(work, iq, audio):
+    source = pathlib.Path(work) / "programme.wav"
+    cases = [(44100, TONES), (48000, TONES[:1])]
+    if "--speex" in sys.argv:
+        cases += [(22050, TONES[:1]), (96000, TONES)]
+    for rate, tones in cases:
+        # End partway into a sixth block to check padding and filter drain.
+        data = array.array("h", (round(7500 * math.sin(math.tau * f * n / rate))
+                                 for n in range(2 * rate + 123) for f in tones))
+        if sys.byteorder != "little":
+            data.byteswap()
+        with wave.open(str(source), "wb") as file:
+            file.setparams((len(tones), 2, rate, 0, "NONE", ""))
+            file.writeframes(data.tobytes())
+        run(work, "-t", "-f", source, "--iq-out", iq)
+        if iq.stat().st_size != 9 * 4 * 19200 * 8:
+            raise RuntimeError(f"Incorrect signal duration at {rate} Hz")
+        log = run(work, "-f", iq, "-w", audio)
+        if "errors=0 rate=48000" not in log:
+            raise RuntimeError(log)
+        check_audio(audio, tones if len(tones) == 2 else tones * 2)
+        print(rate, "Hz", len(tones), "channel(s)")
+        iq.unlink()
+        audio.unlink()
+    source.write_bytes(b"invalid file")
+    log = run(work, "-t", "-f", source, "--iq-out", iq, expect_success=False)
+    if "Cannot open audio file" not in log or iq.exists():
+        raise RuntimeError("Invalid input should fail before opening the output")
 
 
 def main():
@@ -52,6 +82,8 @@ def main():
         audio = pathlib.Path(work) / "decoded.wav"
         run(work, "-t", "-I", "-", expect_success=False)
         run(work, "-t", "--mode-e-qam", "8", "--iq-out", iq, expect_success=False)
+        if "--sndfile" in sys.argv:
+            check_files(work, iq, audio)
         for qam in (4, 16):
             for level in range(4):
                 robust = ["--mode-e-robust-sdc"] if level == 0 else []
