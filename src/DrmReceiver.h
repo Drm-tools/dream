@@ -182,7 +182,8 @@ public:
         pTuner = t;
     }
     void SetFrequency(int, bool useOffset = false);
-	bool InputIsTuner();
+    bool InputIsTuner();
+    void FreqChanged(int iNewFreqkHz);
     void GetTunedFrequency(int& freq, bool useOffset = false);
     int GetFrequency()
     {
