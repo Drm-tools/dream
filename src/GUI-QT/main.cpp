@@ -41,6 +41,7 @@
 #include "../DrmTransmitter.h"
 #include "../DrmSimulation.h"
 #include "../util/Settings.h"
+#include "../modee/Session.h"
 #include "fdrmdialog.h"
 #include "TransmDlg.h"
 #include "MDITxDlg.h"
@@ -193,6 +194,8 @@ void platform_init(QCoreApplication &app) {
 #endif
 }
 
+int modeEWindow(const CSettings&, QApplication&);
+
 int main(int argc, char **argv) {
 
   /* Load and install multi-language support (if available) */
@@ -218,6 +221,7 @@ int main(int argc, char **argv) {
 #endif
       QApplication app(argc, argv);
       platform_init(app);
+      if (Settings.Get("command", "mode-e", false)) return modeEWindow(Settings, app);
 
       if (translator.load("dreamtr"))
         app.installTranslator(&translator);
@@ -234,6 +238,7 @@ int main(int argc, char **argv) {
     } else {
       QCoreApplication app(argc, argv);
       platform_init(app);
+      if (Settings.Get("command", "mode-e", false)) return modee::console(Settings);
 
       if (translator.load("dreamtr"))
         app.installTranslator(&translator);

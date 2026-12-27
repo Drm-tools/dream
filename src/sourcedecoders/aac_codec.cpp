@@ -178,13 +178,16 @@ AacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
     if (hFaadDecoder != nullptr)
     {
         int iDRMchanMode = DRMCH_MONO;
-        /* Only 12 kHz and 24 kHz is allowed */
+        /* DRM AAC core rates including Mode E (24 and 48 kHz). */
         switch (AudioParam.eAudioSamplRate)
         {
         case CAudioParam::AS_12KHZ:
             iAACSampleRate = 12000;
             break;
 
+        case CAudioParam::AS_48KHZ:
+            iAACSampleRate = 48000;
+            break;
         case CAudioParam::AS_24KHZ:
             iAACSampleRate = 24000;
             break;

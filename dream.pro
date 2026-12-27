@@ -1,5 +1,6 @@
 TEMPLATE = app
 CONFIG += warn_on
+SOURCES += src/modee/Channel.cpp src/modee/Receiver.cpp src/modee/Session.cpp
 TARGET = dream
 OBJECTS_DIR = obj
 DEFINES += EXECUTABLE_NAME=$$TARGET
@@ -109,6 +110,7 @@ contains(QT,gui) {
         src/GUI-QT/AACCodecParams.cpp \
         src/GUI-QT/MDITxDlg.cpp \
         src/GUI-QT/TransmDlg.cpp \
+        src/GUI-QT/ModeEWindow.cpp \
         src/GUI-QT/main.cpp
 }
 message($$VERSION_MESSAGE $$DEBUG_MESSAGE $$UI_MESSAGE)

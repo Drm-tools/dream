@@ -36,6 +36,8 @@
 #include <QHideEvent>
 #include <QEvent>
 #include <QShowEvent>
+#include <QProcess>
+#include <QCoreApplication>
 #include <QCloseEvent>
 #include <QObject>
 #include "SlideShowViewer.h"
@@ -85,6 +87,10 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 
     /* Creation of file and sound card menu */
     pFileMenu = new CFileMenu(rx, this, menu_View);
+    auto modeE = menu_View->addAction(tr("DRM+ (Mode E) receiver…"));
+    connect(modeE, &QAction::triggered, this, [] {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--mode-e"});
+    });
     pSoundCardMenu = new CSoundCardSelMenu(rx, pFileMenu, this);
     menu_Settings->addMenu(pSoundCardMenu);
     connect(&rx, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
