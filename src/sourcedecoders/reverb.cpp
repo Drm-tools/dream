@@ -1,4 +1,5 @@
 #include "reverb.h"
+#include <algorithm>
 
 Reverb::Reverb()
 {
@@ -11,13 +12,14 @@ void Reverb::Init(int outputSampleRate, bool bUse)
     AudioRev.Init(1.0 /* seconds delay */, outputSampleRate);
     AudioRev.Clear();
     bUseReverbEffect = bUse;
+    bAudioWasOK = true;
     OldLeft.Init(0);
     OldRight.Init(0);
 }
 
 ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REAL>& CurLeft, CVector<_REAL>& CurRight)
 {
-    const size_t iResOutBlockSize = (CurRight.Size() < iResOutBlockSize) ? CurRight.Size() : CurLeft.Size();
+    const int iResOutBlockSize = std::min(CurLeft.Size(), CurRight.Size());
 
     /* The block size changes with xHE-AAC (frames of different lengths, a decoder which is
        opened again) and after a change of the output sample rate. The old block is used
@@ -34,7 +36,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
     vector<_REAL> tempLeft, tempRight;
     tempLeft.resize(iResOutBlockSize);
     tempRight.resize(iResOutBlockSize);
-    for (size_t i = 0; i < iResOutBlockSize; i++)
+    for (int i = 0; i < iResOutBlockSize; i++)
     {
         tempLeft[i] = CurLeft[i];
         tempRight[i] = CurRight[i];
@@ -50,7 +52,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
 
             /* Fade-out old block to avoid "clicks" in audio. We use linear
                fading which gives a log-fading impression */
-            for (size_t i = 0; i < iResOutBlockSize; i++)
+            for (int i = 0; i < iResOutBlockSize; i++)
             {
                 /* Linear attenuation with time of OLD buffer */
                 const _REAL rAtt = 1.0 - _REAL(i) / _REAL(iResOutBlockSize);
@@ -82,7 +84,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
             if (okToReverb)
             {
                 /* Add Reverberation effect */
-                for (size_t i = 0; i < iResOutBlockSize; i++)
+                for (int i = 0; i < iResOutBlockSize; i++)
                 {
                     /* Mono reverberation signal */
                     OldLeft[i] = OldRight[i] = AudioRev.ProcessSample(0, 0);
@@ -91,7 +93,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
         }
 
         /* Write zeros in current output buffer */
-        for (size_t i = 0; i < iResOutBlockSize; i++)
+        for (int i = 0; i < iResOutBlockSize; i++)
         {
             tempLeft[i] = 0.0;
             tempRight[i] = 0.0;
@@ -112,7 +114,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
             if (okToReverb)
             {
                 /* Add "last" reverbration only to old block */
-                for (size_t i = 0; i < iResOutBlockSize; i++)
+                for (int i = 0; i < iResOutBlockSize; i++)
                 {
                     /* Mono reverberation signal */
                     OldLeft[i] = OldRight[i] = AudioRev.ProcessSample(OldLeft[i], OldRight[i]);
@@ -121,7 +123,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
 
             /* Fade-in new block to avoid "clicks" in audio. We use linear
                fading which gives a log-fading impression */
-            for (size_t i = 0; i < iResOutBlockSize; i++)
+            for (int i = 0; i < iResOutBlockSize; i++)
             {
                 /* Linear attenuation with time */
                 const _REAL rAtt = _REAL(i) / _REAL(iResOutBlockSize);
@@ -146,7 +148,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
     }
 
     /* Store reverberated block into output */
-    for (size_t i = 0; i < iResOutBlockSize; i++)
+    for (int i = 0; i < iResOutBlockSize; i++)
     {
         CurLeft[i] = OldLeft[i];
         CurRight[i] = OldRight[i];
@@ -155,7 +157,7 @@ ETypeRxStatus Reverb::apply(bool bCurBlockOK, bool bCurBlockFaulty, CVector<_REA
     /* Store current audio block for next time */
     OldLeft.Init(iResOutBlockSize);
     OldRight.Init(iResOutBlockSize);
-    for (size_t i = 0; i < iResOutBlockSize; i++)
+    for (int i = 0; i < iResOutBlockSize; i++)
     {
         OldLeft[i] = tempLeft[i];
         OldRight[i] = tempRight[i];
