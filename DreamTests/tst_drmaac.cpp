@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <cmath>
+#include <memory>
 #include <vector>
 #include "../src/GlobalDefinitions.h"
 #include "../src/sourcedecoders/fdk_aac_enc_codec.h"
@@ -18,6 +19,11 @@ private slots:
     void roundTrip();
     void corruptedCrc();
     void faadDecoder();
+#ifdef USE_FAAC3
+    void preferFdk();
+    void nativeEncoder_data() { roundTrip_data(); }
+    void nativeEncoder();
+#endif
 };
 
 struct Result {
@@ -127,6 +133,23 @@ void DrmAacTest::roundTrip()
     QVERIFY(run(makeParam(CAudioParam::EAudioMode(mode), sbr, CAudioParam::EAudSamRat(rate)), bitrate, 60, r));
     QCOMPARE(r.sampleRate, outRate);
     QVERIFY(r.frames >= 55);
+#ifdef USE_FAAC3
+    AacCodec native;
+    int sampleRate = 0;
+    QVERIFY(native.CanDecode(CAudioParam::AC_AAC));
+    QVERIFY(native.DecOpen(makeParam(CAudioParam::EAudioMode(mode), sbr, CAudioParam::EAudSamRat(rate)), sampleRate));
+    QCOMPARE(sampleRate, outRate);
+    CVector<_REAL> left, right;
+    for (const auto& packet : r.coded) {
+        vector<uint8_t> payload(packet.begin() + 1, packet.end());
+        QCOMPARE(native.Decode(payload, packet[0], left, right), CAudioCodec::DECODER_ERROR_OK);
+        QCOMPARE(left.Size(), sbr ? 1920 : 960);
+        QCOMPARE(right.Size(), left.Size());
+    }
+    const auto& last = r.coded.back();
+    vector<uint8_t> payload(last.begin() + 1, last.end());
+    QVERIFY(native.Decode(payload, last[0] ^ 1, left, right) != CAudioCodec::DECODER_ERROR_OK);
+#endif
     QCOMPARE(r.ok, r.frames); /* include the first frame after decoder startup */
     /* both tones at about the level fed in (6500 and 3900), nothing at 3 kHz;
        FdkAacCodec halves the level of mono */
@@ -192,6 +215,95 @@ void DrmAacTest::faadDecoder()
     QCOMPARE(bad, 0L);
     QVERIFY2(energy > 1e9, qPrintable(QString("decoded audio is silent (energy %1)").arg(energy)));
 }
+
+#ifdef USE_FAAC3
+void DrmAacTest::preferFdk()
+{
+    CAudioCodec::InitCodecList();
+    auto* selected = CAudioCodec::GetEncoder(CAudioParam::AC_AAC, true);
+    const bool usesFdk = dynamic_cast<FdkAacEncCodec*>(selected) != nullptr;
+    CAudioCodec::UnrefCodecList();
+    QVERIFY(usesFdk);
+}
+
+void DrmAacTest::nativeEncoder()
+{
+    QFETCH(int, mode);
+    QFETCH(bool, sbr);
+    QFETCH(int, rate);
+    QFETCH(int, bitrate);
+
+    AacCodec enc;
+    FdkAacCodec dec;
+    auto ap = makeParam(CAudioParam::EAudioMode(mode), sbr, CAudioParam::EAudSamRat(rate));
+    QVERIFY(enc.CanEncode(CAudioParam::AC_AAC));
+    enc.EncUpdate(ap);
+    faac_library_info lib{};
+    lib.struct_size = sizeof(lib);
+    QCOMPARE(faac_get_library_info(&lib), FAAC_OK);
+    const bool psFallback = mode == CAudioParam::AM_P_STEREO && !(lib.flags & FAAC_LIB_PS);
+    const bool useSbr = sbr && (lib.flags & FAAC_LIB_SBR);
+    QCOMPARE(ap.eSBRFlag, useSbr ? CAudioParam::SB_USED : CAudioParam::SB_NOT_USED);
+    QCOMPARE(ap.eAudioMode, psFallback ? CAudioParam::AM_STEREO : CAudioParam::EAudioMode(mode));
+    QCOMPARE(ap.eAudioSamplRate, psFallback ? CAudioParam::AS_24KHZ : CAudioParam::EAudSamRat(rate));
+    const int channels = mode == CAudioParam::AM_MONO ? 1 : 2;
+    const int perChannel = useSbr ? 1920 : 960;
+    const int core = ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    unsigned long samples, capacity;
+    QVERIFY(enc.EncOpen(ap, samples, capacity));
+    QCOMPARE(samples, static_cast<unsigned long>(perChannel * channels));
+    enc.EncSetBitrate(bitrate);
+    int hz = 0;
+    QVERIFY(dec.DecOpen(ap, hz));
+    QCOMPARE(hz, core * (useSbr ? 2 : 1));
+
+    // FAAD3 also reports a damaged SBR extension even when the core decodes.
+    faad_config cfg;
+    faad_config_init(&cfg, sizeof(cfg));
+    cfg.stream_format = FAAD_STREAM_DRM;
+    cfg.output_format = FAAD_OUTPUT_16BIT;
+    const auto sdc = ap.getType9Bytes();
+    faad_decoder* raw = nullptr;
+    QCOMPARE(faad_decoder_open(&cfg, sdc.data(), 2, &raw), FAAD_OK);
+    auto close = [](faad_decoder* d) { faad_decoder_close(&d); };
+    std::unique_ptr<faad_decoder, decltype(close)> native(raw, close);
+
+    CVector<_SAMPLE> pcm;
+    CVector<uint8_t> packet;
+    pcm.Init(int(samples));
+    packet.Init(int(capacity));
+    CVector<_REAL> left, right;
+    int frames = 0;
+    double energy = 0;
+    for (int f = 0; f < 32; ++f) {
+        for (int i = 0; i < perChannel; ++i)
+            for (int c = 0; c < channels; ++c)
+                pcm[i * channels + c] = _SAMPLE(9000 * sin((i + f*perChannel) * 2 * M_PI * (c ? 790 : 440) / hz));
+        int n = enc.Encode(pcm, samples, packet, capacity);
+        QVERIFY(n >= 0 && n <= bitrate * 960 / (8 * core) + 1);
+        if (!n) continue;
+        // The last frame includes all unused bytes. Exercise both overlapping
+        // and non-overlapping moves of the reversed extension.
+        const int target = n + (f % 3 == 0 ? 1 : f % 3 == 1 ? 73 : 0);
+        n = enc.EncPadFrame(packet, n, target);
+        QCOMPARE(n, target);
+        vector<uint8_t> frame(packet.begin()+1, packet.begin()+n);
+        QCOMPARE(dec.Decode(frame, packet[0], left, right), CAudioCodec::DECODER_ERROR_OK);
+        QCOMPARE(left.Size(), perChannel);
+        int16_t output[3840];
+        uint32_t used, bytes, flags;
+        QCOMPARE(faad_decode_frame(native.get(), packet.data(), n, &used, output, sizeof(output),
+                                   &bytes, &flags), FAAD_OK);
+        QVERIFY(!(flags & (FAAD_FRAME_DEGRADED | FAAD_FRAME_CONCEALED)));
+        QCOMPARE(bool(flags & FAAD_FRAME_SBR), useSbr);
+        if (ap.eAudioMode == CAudioParam::AM_P_STEREO && frames > 2)
+            QVERIFY(flags & FAAD_FRAME_PS);
+        ++frames;
+        for (auto v : left) energy += v*v;
+    }
+    QVERIFY(frames >= 28 && energy > 1e9);
+}
+#endif
 
 QTEST_APPLESS_MAIN(DrmAacTest)
 
