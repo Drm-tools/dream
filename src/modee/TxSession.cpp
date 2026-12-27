@@ -166,6 +166,7 @@ public:
         input.OpenAudio(AudioRate,true);
     }
     ~Source() { input.Stop(); }
+    bool live() const { return bool(devices); }
 
     void updateLevels(const CVector<short>& samples, TxControl& control)
     {
@@ -291,6 +292,11 @@ void transmit(TxOptions options, TxControl& control)
     Source source(options);
     Output output;
     CVector<short> audio(Block);
+    // SDR setup can take several seconds. Finish it before starting the
+    // capture clock, or the live queue overflows during device calibration.
+    // SoapyTx activates the stream only when we submit the first I/Q.
+    const bool prepareRadio = rf && source.live();
+    if (prepareRadio && !control.stop) output.open(options);
     int blocks = 0;
     double peak = 0;
     // At EOF drain the encoder and the five delayed interleaver branches.
@@ -306,7 +312,7 @@ void transmit(TxOptions options, TxControl& control)
         source.updateLevels(audio,control);
         auto iq = modulator.modulate(encoder.encode(audio));
         if (control.stop) break;
-        if (!blocks) output.open(options);
+        if (!blocks && !prepareRadio) output.open(options);
         peak = std::max(peak,output.write(iq));
         ++blocks;
         control.underruns = output.underruns();
