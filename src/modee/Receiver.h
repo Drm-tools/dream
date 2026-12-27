@@ -6,11 +6,15 @@
 #include <string>
 
 namespace modee {
+struct Packet {
+    int stream = -1, id = 0, length = 0, application = 0;
+};
 struct Service {
     int id = -1;
     int stream = -1;
     std::string label;
     Bits audioParams;
+    Packet packet; // A service may carry both audio and a data application.
 };
 struct Stream {
     int high = 0, low = 0;

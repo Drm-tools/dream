@@ -43,6 +43,16 @@ bool parseSDC(const Bits& bits, Multiplex& mux)
             auto& label = next.services[id].label;
             label.clear();
             for (int i = body+4; i < limit; i += 8) label += char(field(bits,i,8));
+        } else if (type == 5 && !bits[p+7]) {
+            // ES 201 980 §6.4.3.6. DAB packet applications use data units.
+            // The enhancement bit precedes the three-bit application domain.
+            auto& packet = next.services[id].packet;
+            packet = {};
+            if (length >= 4 && bits[body+4] && bits[body+5] && field(bits,body+9,3) == 1) {
+                const int bytes = field(bits,body+12,8);
+                if (bytes) packet = {field(bits,body+2,2),field(bits,body+6,2),
+                                     bytes,field(bits,body+25,11)};
+            }
         } else if (type == 9 && length >= 2 && !bits[p+7]) {
             auto& service = next.services[id];
             service.stream = field(bits,body+2,2);

@@ -113,6 +113,7 @@ void FDRMDialog::initReceiverInput()
         const bool busy = active && rx.isModeE();
         pFileMenu->setInputEnabled(!busy);
         playback->setEnabled(!busy);
+        pSoundCardMenu->setEnabled(!busy);
         source->setEnabled(!busy);
         inputs->setEnabled(!busy);
         mode->setEnabled(!busy);
@@ -131,8 +132,16 @@ void FDRMDialog::initReceiverInput()
         rx.setModeE(wide);
         pFileMenu->setModeE(wide);
         playback->menuAction()->setVisible(!wide || (options.wav.empty() && options.output != "null"));
-        menu_View->menuAction()->setVisible(!wide);
-        menu_Settings->menuAction()->setVisible(!wide);
+        // Preserve the shared settings, guide and multimedia viewers. Only
+        // controls that require the narrowband receiver are unavailable.
+        for (auto action : {actionAM,actionFM,actionDRM,action_Evaluation_Dialog,
+                            action_Stations_Dialog,action_Live_Schedule_Dialog})
+            action->setEnabled(!wide);
+        pSoundCardMenu->setModeE(wide);
+        pSoundCardMenu->setEnabled(false);
+        iMultimediaServiceBit = 0;
+        iLastMultimediaServiceSelected = -1;
+        action_Multimedia_Dialog->setEnabled(false);
         clear();
         mode->setEnabled(false);
         source->setEnabled(false);
@@ -200,8 +209,11 @@ void FDRMDialog::initReceiverInput()
     connect(&rx,&CRx::modeEFinished,this,[=](const QString& result) {
         status->setText(result);
         running(false);
-        for (auto button : pButtonGroup->buttons()) button->setEnabled(false);
+        // Keep the last recording's multimedia available after EOF.
         if (rx.modeEControl.stop) {
+            for (auto button : pButtonGroup->buttons()) button->setEnabled(false);
+            iMultimediaServiceBit = 0;
+            action_Multimedia_Dialog->setEnabled(false);
             ClearDisplay();
             LabelServiceLabel->setText(tr("Stopped"));
         }
@@ -247,18 +259,60 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
     SetStatus(CLED_FAC,locked ? RX_OK : NOT_PRESENT);
     if (p.status.frame <= 0)
         SetStatus(CLED_SDC,!locked ? NOT_PRESENT : p.status.sdc ? RX_OK : CRC_ERROR);
-    SetStatus(CLED_MSC,!locked || p.selected < 0 ? NOT_PRESENT :
-              p.audioOK ? RX_OK : p.errors ? CRC_ERROR : NOT_PRESENT);
+    ETypeRxStatus msc = NOT_PRESENT;
+    if (locked && p.selected >= 0)
+        msc = p.audioOK ? RX_OK : p.errors ? CRC_ERROR : NOT_PRESENT;
+    else if (locked && p.dataService >= 0) {
+        auto& params = *rx.GetParameters();
+        params.Lock();
+        msc = params.DataComponentStatus[p.dataService].GetStatus();
+        params.Unlock();
+    }
+    SetStatus(CLED_MSC,msc);
     ProgrInputLevel->setValue(p.status.levelDb);
-    if (!locked || p.selected < 0) ClearDisplay();
-    if (!locked) return;
+    if (!locked || (p.selected < 0 && p.dataService < 0)) ClearDisplay();
+    iMultimediaServiceBit = 0;
+    if (!locked) {
+        action_Multimedia_Dialog->setEnabled(false);
+        return;
+    }
     for (int i = 0; i < 4; ++i) {
         const auto& svc = p.mux.services[i];
         serviceLabels[i]->setTextFormat(Qt::PlainText);
-        serviceLabels[i]->setText(QString::fromStdString(svc.label));
-        pButtonGroup->button(i)->setEnabled(svc.stream >= 0);
+        QString text = QString::fromStdString(svc.label);
+        const bool data = p.dataMask & (1U << i);
+        if (data) {
+            CService description;
+            description.eAudDataFlag = CService::SF_DATA;
+            description.DataParam.iUserAppIdent = svc.packet.application;
+            if (!text.isEmpty()) text += " · ";
+            text += GetTypeString(description);
+            bool multimedia = svc.packet.application != DAB_AT_EPG;
+#ifndef QT_WEBENGINEWIDGETS_LIB
+            if (svc.packet.application == DAB_AT_BROADCASTWEBSITE) {
+                text += tr(" (requires Qt WebEngine)");
+                multimedia = false;
+            }
+#endif
+            if (multimedia)
+                iMultimediaServiceBit |= 1 << i;
+        }
+        serviceLabels[i]->setText(text);
+        pButtonGroup->button(i)->setEnabled(svc.stream >= 0 || data);
     }
-    if (p.selected < 0) LabelServiceLabel->setText(tr("DRM+"));
+    action_Multimedia_Dialog->setEnabled(iMultimediaServiceBit != 0);
+    if (p.selected < 0 && p.dataService >= 0) {
+        const auto& svc = p.mux.services[p.dataService];
+        CService service;
+        service.eAudDataFlag = CService::SF_DATA;
+        service.strLabel = svc.label;
+        service.iServiceID = svc.id;
+        service.DataParam.iUserAppIdent = svc.packet.application;
+        showServiceInfo(service);
+        pButtonGroup->button(p.dataService)->setChecked(true);
+        const auto& stream = p.mux.streams[svc.packet.stream];
+        LabelBitrate->setText(tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
+    } else if (p.selected < 0) LabelServiceLabel->setText(tr("DRM+"));
     if (p.selected >= 0) {
         const auto& svc = p.mux.services[p.selected];
         if (svc.stream >= 0 && svc.stream < 4) {

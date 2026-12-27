@@ -1001,7 +1001,11 @@ void FDRMDialog::OnSwitchMode(int newMode)
 void FDRMDialog::OnSelectAudioService(int shortId)
 {
     if (rx.isModeE()) {
-        rx.modeEControl.service = shortId;
+        auto& params = *rx.GetParameters();
+        params.Lock();
+        const bool audio = params.Service[shortId].AudioParam.iStreamID != STREAM_ID_NOT_USED;
+        params.Unlock();
+        if (audio) rx.modeEControl.service = shortId;
         return;
     }
     CParameter& Parameters = *rx.GetParameters();
@@ -1015,7 +1019,6 @@ void FDRMDialog::OnSelectAudioService(int shortId)
 
 void FDRMDialog::OnSelectDataService(int shortId)
 {
-    if (rx.isModeE()) return;
     CParameter& Parameters = *rx.GetParameters();
     QWidget* pDlg = nullptr;
 
@@ -1073,7 +1076,8 @@ void FDRMDialog::OnViewMultimediaDlg()
 
         /* Check the validity of iLastMultimediaServiceSelected,
            if invalid set it to none */
-        if (((1<<iLastMultimediaServiceSelected) & iMultimediaServiceBit) == 0)
+        if (iLastMultimediaServiceSelected < 0 ||
+            ((1<<iLastMultimediaServiceSelected) & iMultimediaServiceBit) == 0)
             iLastMultimediaServiceSelected = -1;
 
         /* Simply set to the last selected multimedia if any */

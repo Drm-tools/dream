@@ -1,5 +1,6 @@
 #include "Session.h"
 #include "../DataIO.h"
+#include "../datadecoding/DataDecoder.h"
 #include "../MSC/aacsuperframe.h"
 #include "../MSC/xheaacsuperframe.h"
 #include "../sourcedecoders/AudioCodec.h"
@@ -30,6 +31,113 @@ Options::Options(const CSettings& s)
 {}
 
 namespace {
+// Part A of every stream precedes part B of every stream in an MSC frame.
+struct Positions {
+    int a = 0, b = 0;
+    Positions(const Multiplex& mux, int stream) {
+        for (int i = 0; i < 4; ++i) {
+            b += mux.streams[i].high;
+            if (i < stream) {
+                a += mux.streams[i].high;
+                b += mux.streams[i].low;
+            }
+        }
+    }
+};
+
+struct ParameterLock {
+    CParameter& params;
+    explicit ParameterLock(CParameter& p) : params(p) { params.Lock(); }
+    ~ParameterLock() { params.Unlock(); }
+};
+
+class Applications {
+    Progress& progress;
+    const Options& options;
+    CSingleBuffer<_BINARY> buffer;
+    int bits = 0;
+
+public:
+    Applications(Progress& p, const Options& o) : progress(p), options(o) {}
+
+    // Called on the RX worker, shared with the narrowband decoder. Keep the
+    // service table and selection used by the existing viewers in sync.
+    void update(const Multiplex& mux)
+    {
+        if (!options.decoder || !options.parameters) return;
+        auto& params = *options.parameters;
+        ParameterLock lock(params);
+        unsigned mask = 0;
+        int first = -1;
+        bool changed = false;
+        for (int i = 0; i < 4; ++i) {
+            const auto& src = mux.services[i];
+            auto& dst = params.Service[i];
+            const auto& packet = src.packet;
+            CDataParam data;
+            if (packet.stream >= 0 && packet.stream < 4 && packet.stream != src.stream &&
+                (packet.application == DAB_AT_MOTSLIDESHOW || packet.application == DAB_AT_JOURNALINE ||
+                 packet.application == DAB_AT_BROADCASTWEBSITE || packet.application == DAB_AT_EPG)) {
+                const auto& stream = mux.streams[packet.stream];
+                const int size = stream.high + stream.low;
+                if (size && packet.length > 0 && size % (packet.length+3) == 0) {
+                    data.iStreamID = packet.stream;
+                    data.iPacketID = packet.id;
+                    data.iPacketLen = packet.length;
+                    data.iUserAppIdent = packet.application;
+                    mask |= 1U << i;
+                    if (first < 0) first = i;
+                }
+            }
+            const auto id = src.id < 0 ? uint32_t(SERV_ID_NOT_USED) : uint32_t(src.id);
+            if (dst.DataParam != data || dst.iServiceID != id) {
+                changed = true;
+                params.DataComponentStatus[i].SetStatus(NOT_PRESENT);
+            }
+            dst.iServiceID = id;
+            dst.strLabel = src.label;
+            dst.eAudDataFlag = src.stream >= 0 ? CService::SF_AUDIO : CService::SF_DATA;
+            dst.DataParam = data;
+            dst.AudioParam.iStreamID = src.stream >= 0 ? src.stream : STREAM_ID_NOT_USED;
+            params.Stream[i].iLenPartA = mux.streams[i].high;
+            params.Stream[i].iLenPartB = mux.streams[i].low;
+        }
+        progress.dataMask = mask;
+        if (progress.selected >= 0) params.SetCurSelAudioService(progress.selected);
+        if (first >= 0 && !(mask & (1U << params.GetCurSelDataService())))
+            params.SetCurSelDataService(first);
+        const int selected = first < 0 ? -1 : params.GetCurSelDataService();
+        if (changed || selected != progress.dataService) options.decoder->SetInitFlag();
+        progress.dataService = selected;
+    }
+
+    void receive(const Bits& payload, const Multiplex& mux)
+    {
+        update(mux);
+        if (progress.dataService < 0) return;
+        auto& params = *options.parameters;
+        ParameterLock lock(params);
+        const int selected = params.GetCurSelDataService();
+        const int index = mux.services[selected].packet.stream;
+        if (!(progress.dataMask & (1U << selected))) return;
+        const auto& stream = mux.streams[index];
+        const Positions pos(mux,index);
+        const int n = 8*(stream.high+stream.low);
+        if (8*(pos.b+stream.low) > int(payload.size())) return;
+        if (bits != n) {
+            bits = n;
+            buffer.Init(bits);
+            options.decoder->SetInitFlag();
+        }
+        params.SetNumDataDecoderBits(bits);
+        auto out = buffer.QueryWriteBuffer()->begin();
+        out = std::copy_n(payload.begin()+8*pos.a,8*stream.high,out);
+        std::copy_n(payload.begin()+8*pos.b,8*stream.low,out);
+        buffer.Put(bits);
+        options.decoder->WriteData(params,buffer);
+    }
+};
+
 class Audio {
     Progress& progress;
     const Options& options;
@@ -105,7 +213,11 @@ class Audio {
             parser = std::move(p);
         } else return false;
         codec = CAudioCodec::GetDecoder(params.eAudioCoding,true);
-        if (!codec) throw std::runtime_error("Audio decoder unavailable in this build");
+        if (!codec) {
+            // A missing audio codec must not stop an independent data service.
+            if (progress.dataMask) return false;
+            throw std::runtime_error("Audio decoder unavailable in this build");
+        }
         codec->Init(params,size*8);
         if (!codec->DecOpen(params,rate) || rate <= 0) {
             reset();
@@ -158,14 +270,8 @@ public:
         // combine the two high-protection regions before either low region.
         if (!(frame&1)) { high.clear(); low.clear(); }
         else if (high.empty() && low.empty()) return;
-        int a = 0, b = 0;
-        for (int i = 0; i < 4; ++i) {
-            b += mux.streams[i].high;
-            if (i < svc.stream) {
-                a += mux.streams[i].high;
-                b += mux.streams[i].low;
-            }
-        }
+        const Positions pos(mux,svc.stream);
+        const int a = pos.a, b = pos.b;
         high.insert(high.end(),data.begin()+8*a,data.begin()+8*(a+partA));
         low.insert(low.end(),data.begin()+8*b,data.begin()+8*(b+partB));
         if (!(frame&1)) return;
@@ -327,14 +433,17 @@ int run(const Options& options, Control& control)
             throw std::runtime_error("IQ input and WAV output must be different files");
         Progress p;
         Audio audio(p,options);
+        Applications applications(p,options);
         Receiver rx([&](const Status& status, const Multiplex& mux) {
             p.status = status;
             p.mux = mux;
             if (status.frame >= 0) ++p.fac;
             else audio.reset();
             if (status.sdc) ++p.sdc;
+            if (status.frame < 0 || status.sdc) applications.update(mux);
             if (control.update) control.update(p);
         },[&](int f, const Bits& bits, const Multiplex& mux) {
+            applications.receive(bits,mux);
             audio.receive(f,bits,mux,control.service.load());
         });
         if (options.file.empty()) live(options,rx,control);
@@ -354,10 +463,21 @@ int run(const Options& options, Control& control)
 int console(const CSettings& settings)
 {
     Options options(settings);
+    CParameter parameters;
+    CDataDecoder decoder;
+    for (int i = 0; i < MAX_NUM_PACK_PER_STREAM; ++i)
+        decoder.getApplication(i)->queueObjects();
+    options.parameters = &parameters;
+    options.decoder = &decoder;
     Control control;
     control.service = options.service;
     std::array<std::string,4> labels;
     control.update = [&](const Progress& p) {
+        if (p.dataService >= 0) {
+            CMOTObject slide;
+            if (decoder.GetMOTObject(slide,CDataDecoder::AT_MOTSLIDESHOW))
+                std::cerr << "Mode E MOT slideshow: " << slide.Body.vecData.size() << " bytes" << std::endl;
+        }
         if (p.fac == 1 && p.status.frame >= 0)
             std::cerr << "Mode E " << (p.mux.qam16 ? 16 : 4) << "-QAM, offset " << p.status.offsetHz
                       << " Hz" << (p.status.inverted ? ", inverted IQ" : "") << std::endl;

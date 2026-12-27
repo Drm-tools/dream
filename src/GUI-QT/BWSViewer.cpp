@@ -493,7 +493,7 @@ void BWSViewer::GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QStr
     if (iServiceID)
         *iServiceID = service.iServiceID;
     if (bServiceValid)
-        *bServiceValid = service.IsActive() && service.eAudDataFlag == CService::SF_DATA;
+        *bServiceValid = service.IsActive() && service.DataParam.iStreamID != STREAM_ID_NOT_USED;
     /* Do UTF-8 to QString (UNICODE) conversion with the label strings */
     if (strLabel)
         *strLabel = QString().fromUtf8(service.strLabel.c_str()).trimmed();
