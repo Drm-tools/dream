@@ -81,13 +81,14 @@ protected:
     void chooseIQFile();
     void updateOutput();
     QComboBox* modeEInput;
-    QGroupBox* modeEOutput;
+    QWidget* fileOutput;
     QLineEdit* iqPath;
     QMenu* soundMenu;
     QLabel *profile, *capacity;
     CTx&                tx; /* Working thread object */
 #ifdef HAVE_SDR_TX
     QLabel* outputLabel;
+    QComboBox* destination;
     SoapyTxButton* sdrButton = nullptr;
 #endif
 	CAboutDlg			AboutDlg;

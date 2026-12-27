@@ -417,10 +417,6 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	Service.AudioParam.bTextflag = true;
 
 
-	/* Enable all controls */
-	EnableAllControlsForSet();
-
-
 	/* Set check box remove path */
 	CheckBoxRemovePath->setChecked(true);
 	OnToggleCheckBoxRemovePath(true);
@@ -566,6 +562,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	Timer.start(GUI_CONTROL_UPDATE_TIME);
     TimerStop.setSingleShot(true);
     initModeE();
+    EnableAllControlsForSet();
 }
 
 TransmDialog::~TransmDialog()
@@ -768,21 +765,42 @@ void TransmDialog::initModeE()
     form->addRow(tr("Stereo codec"),profile);
     capacity = new QLabel;
     form->addRow(tr("MSC capacity"),capacity);
-    modeEOutput = new QGroupBox(tr("Baseband output · 192 kS/s I/Q"));
-    auto output = new QHBoxLayout(modeEOutput);
+    // Keep the destination and the action together, independent of the
+    // selected parameter tab. The radio config remains the source of truth.
+    auto destinations = new QHBoxLayout;
+    horizontalLayout_8->insertLayout(0,destinations);
+    horizontalLayout_8->setStretchFactor(ButtonStartStop,1);
+#ifdef HAVE_SDR_TX
+    destination = new QComboBox;
+    auto label = new QLabel(tr("&Output"));
+    label->setBuddy(destination);
+    destinations->addWidget(label);
+    destinations->addWidget(destination);
+    destination->addItems({tr("Sound card"),tr("SDR only (no recording)")});
+    connect(destination,qOverload<int>(&QComboBox::activated),this,[this](int index) {
+        const bool radio = index == 1;
+        const bool current = !tx.sdrConfig().device.empty();
+        if (!bIsStarted && radio != current) sdrButton->selectRadio(radio);
+        updateOutput(); // Also restore the selector when setup was cancelled.
+    });
+#endif
+    fileOutput = new QWidget;
+    auto output = new QHBoxLayout(fileOutput);
+    output->setContentsMargins(0,0,0,0);
     iqPath = new QLineEdit(QString::fromStdString(options.iqFile));
     iqPath->setPlaceholderText(tr("Output file (*.iq192)"));
     auto save = new QPushButton(tr("Save as…"));
     output->addWidget(iqPath);
     output->addWidget(save);
     connect(save,&QPushButton::clicked,this,&TransmDialog::chooseIQFile);
-    verticalLayout_3->addWidget(modeEOutput);
+    destinations->addWidget(fileOutput,1);
     auto showMode = [this, bandwidth, audio, normalHeight = height()](bool enabled) mutable {
         tx.setModeE(enabled);
         for (auto button : ButtonGroupBandwidth->buttons()) button->setVisible(!enabled);
         bandwidth->setVisible(enabled);
         ComboBoxMSCInterleaver->setEnabled(!enabled);
         TabWidgetParam->setTabVisible(TabWidgetParam->indexOf(tabMiscellaneous),!enabled);
+        TabWidgetParam->setTabVisible(TabWidgetParam->indexOf(tabOutput),!enabled);
         ButtonGroupIF->setVisible(!enabled);
         GroupBoxOutput->setVisible(!enabled);
         GroupBoxOutputOption->setVisible(!enabled);
@@ -862,15 +880,20 @@ void TransmDialog::updateOutput()
 #ifdef HAVE_SDR_TX
     const auto device = QString::fromStdString(tx.sdrConfig().device);
     rf = !device.isEmpty();
+    destination->setItemText(0,tx.isModeE() ? tr("I/Q file only (no RF)") : tr("Sound card"));
+    destination->setCurrentIndex(rf ? 1 : 0);
+    destination->setToolTip(rf ? device : QString());
     outputLabel->setText(rf ? tr("Output: %1").arg(device) :
                          tx.isModeE() ? tr("Output: I/Q file") : tr("Output: Sound card"));
     outputLabel->setToolTip(device);
     GroupBoxOutput->setEnabled(!rf);
     GroupBoxOutputOption->setEnabled(!rf);
 #endif
-    modeEOutput->setVisible(tx.isModeE() && !rf);
+    const bool file = tx.isModeE() && !rf;
+    fileOutput->setVisible(file);
+    horizontalLayout_8->setStretch(0,file ? 3 : 0);
     if (!bIsStarted) {
-        ButtonStartStop->setText(rf ? tr("&Start RF") : tx.isModeE() ? tr("&Start · Write I/Q") : tr("&Start"));
+        ButtonStartStop->setText(rf ? tr("&Transmit RF") : tx.isModeE() ? tr("&Save I/Q file") : tr("&Start"));
         if (pActionStartStop) pActionStartStop->setText(ButtonStartStop->text());
     }
 }
@@ -983,7 +1006,8 @@ void TransmDialog::OnButtonStartStop()
 			ButtonStartStop->setText(tr("&Stop"));
 			if (pActionStartStop)
 				pActionStartStop->setText(ButtonStartStop->text());
-			CSysTray::SetToolTip(pSysTray, QString(), tr("Transmitting"));
+			CSysTray::SetToolTip(pSysTray, QString(), tx.isModeE() && !tx.modeEOptions().iqFile.empty()
+                ? tr("Saving I/Q file") : tr("Transmitting"));
 
 			DisableAllControlsForSet();
 
@@ -1755,6 +1779,10 @@ void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
 
 void TransmDialog::DisableAllControlsForSet()
 {
+    fileOutput->setEnabled(false);
+#ifdef HAVE_SDR_TX
+    destination->setEnabled(false);
+#endif
     soundMenu->setEnabled(false);
     // xHE-AAC channel and loudness signalling are fixed at encoder startup.
     if (RadioButtonXHEAAC->isChecked())
@@ -1767,6 +1795,10 @@ void TransmDialog::DisableAllControlsForSet()
 
 void TransmDialog::EnableAllControlsForSet()
 {
+    fileOutput->setEnabled(true);
+#ifdef HAVE_SDR_TX
+    destination->setEnabled(true);
+#endif
     if (RadioButtonXHEAAC->isChecked())
         ButtonCodec->setEnabled(true);
 	TabWidgetEnableTabs(TabWidgetParam, true);
