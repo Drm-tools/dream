@@ -13,7 +13,7 @@ Additional contributions by Stephane Fillod, Andrea Russo, Julian Cable, Mark J 
 Introduction
 ------------
 
-See the [Mode E receiver guide](docs/MODE-E.md) for DRM+ reception.
+See the [Mode E guide](docs/MODE-E.md) for DRM+ reception and transmission.
 
 AAC / HE-AAC / xHE-AAC transmit: see [docs/TRANSMIT-AAC.md](docs/TRANSMIT-AAC.md).
 With a SoapySDR receiver selected, tune in kHz at the top of the DRM window.
