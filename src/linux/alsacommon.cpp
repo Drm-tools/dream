@@ -141,7 +141,9 @@ snd_pcm_t* Init_hw(snd_pcm_uframes_t period_size, int iSampleRate, string name, 
         qDebug("Unable to set sw params : %s", snd_strerror(err));
         throw CGenErr("alsa CSoundOut::Init_HW ");
     }
-    snd_pcm_start(handle);
+    // Playback starts on the first write. Starting an empty ring here
+    // underruns while the receiver is still acquiring the signal.
+    if (direction == SND_PCM_STREAM_CAPTURE) snd_pcm_start(handle);
     qDebug("alsa init done");
     return handle;
 }
@@ -154,7 +156,7 @@ int write_hw(snd_pcm_t* handle, _SAMPLE *playbuf, snd_pcm_uframes_t size )
 
     while (size) {
 
-        ret = snd_pcm_writei(handle, &playbuf[int(start)], size );
+        ret = snd_pcm_writei(handle, &playbuf[start * NUM_OUT_CHANNELS], size );
         if (ret < 0) {
             if (ret ==  -EAGAIN) {
                 if ((ret = snd_pcm_wait (handle, 100)) < 0) {
