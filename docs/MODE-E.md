@@ -64,11 +64,17 @@ the radio's default gain settings.
 
 Run `dream -t` and choose **E (DRM+)** under **Robustness Mode**.
 The shortcut `dream -t --mode-e` preselects E in the same window.
-Choose a 48 kHz input under **Service 1**, enter a service label and
+Choose **Audio input** under **Service 1**, enter a service label and
 hexadecimal ID, then set the MSC constellation and protection level.
 The codec and capacity follow the selected profile. **Output → Save as**
 sets the destination for **Start · Write I/Q**. The resulting `.iq192`
 file can be opened in the receiver. File output leaves the SDR idle.
+
+For live audio, select **Live · device** in **Audio input**. For a studio
+feed, choose the monitor of a dedicated programme bus and route receiver
+playback to a different device to avoid feedback. Press **Stop** before
+switching sources. **Open file…** selects a file instead. To return to live
+input, choose the device again in the same list.
 
 For a console loopback with a 48 kHz WAV file, use these commands.
 

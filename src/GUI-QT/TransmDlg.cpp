@@ -755,7 +755,7 @@ void TransmDialog::initModeE()
     modeEInput->setMinimumContentsLength(18);
     auto inputRow = new QHBoxLayout;
     inputRow->addWidget(modeEInput,1);
-    form->addRow(tr("48 kHz input"),inputRow);
+    form->addRow(tr("Audio input"),inputRow);
 #ifdef HAVE_LIBSNDFILE
     auto browse = new QPushButton(tr("Open file…"));
     inputRow->addWidget(browse);
@@ -801,11 +801,15 @@ void TransmDialog::initModeE()
                 std::vector<std::string> names, descriptions;
                 std::string defaultInput;
                 tx.EnumerateInputs(names, descriptions, defaultInput);
-                for (const auto& name : names) {
-                    if (name == "-" || name == "-mono") continue;
+                auto selected = tx.GetInputDevice();
+                if (selected.empty()) selected = defaultInput;
+                for (size_t i = 0; i < names.size(); ++i) {
+                    const auto& name = names[i];
+                    if (name == "-" || name == "-mono" ||
+                        (i < descriptions.size() && descriptions[i] == "file")) continue;
                     auto device = QString::fromStdString(name);
-                    modeEInput->addItem(device.isEmpty() ? tr("Default sound card") : device,device);
-                    if (name == tx.GetInputDevice()) modeEInput->setCurrentIndex(modeEInput->count()-1);
+                    modeEInput->addItem(device.isEmpty() ? tr("Default sound card") : tr("Live · %1").arg(device),device);
+                    if (name == selected) modeEInput->setCurrentIndex(modeEInput->count()-1);
                 }
                 const auto& file = tx.modeEOptions().file;
                 if (!file.empty()) selectAudioFile(QString::fromStdString(file));
@@ -836,7 +840,9 @@ void TransmDialog::initModeE()
 
 void TransmDialog::selectAudioFile(const QString& path)
 {
-    modeEInput->insertItem(0,QFileInfo(path).fileName(),path);
+    const int previous = modeEInput->findData(path);
+    if (previous >= 0) modeEInput->removeItem(previous);
+    modeEInput->insertItem(0,tr("File · %1").arg(QFileInfo(path).fileName()),path);
     modeEInput->setItemData(0,true,Qt::UserRole+1);
     modeEInput->setItemData(0,path,Qt::ToolTipRole);
     modeEInput->setCurrentIndex(0);
