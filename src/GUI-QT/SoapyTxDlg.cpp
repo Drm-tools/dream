@@ -76,7 +76,7 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     showGain(slider->value());
     connect(slider, &QSlider::valueChanged, this, showGain);
     refresh();
-    connect(this, &QPushButton::clicked, this, &SoapyTxButton::configure);
+    connect(this, &QPushButton::clicked, this, [this] { configure(false); });
 }
 
 void SoapyTxButton::showSpectrum()
@@ -120,7 +120,22 @@ void SoapyTxButton::refresh()
     }
 }
 
-void SoapyTxButton::configure()
+void SoapyTxButton::selectRadio(bool radio)
+{
+    if (tx.isRunning()) return;
+    auto& cfg = tx.sdrConfig();
+    if (radio) {
+        // Commit the new destination only after successful configuration.
+        configure(true);
+    } else {
+        previousDevice = QString::fromStdString(cfg.device);
+        cfg.device.clear();
+        slider->setValue(0);
+        refresh();
+    }
+}
+
+void SoapyTxButton::configure(bool selectRadio)
 {
     if (tx.isRunning())
         return;
@@ -130,13 +145,14 @@ void SoapyTxButton::configure()
     auto form = new QFormLayout(&dialog);
     auto enabled = new QCheckBox(!tx.isModeE() ? tr("Use SDR output instead of the sound card")
                                             : tr("Use SDR output instead of the I/Q file"));
-    enabled->setChecked(!cfg.device.empty());
+    enabled->setChecked(selectRadio || !cfg.device.empty());
     form->addRow(enabled);
+    form->setRowVisible(enabled, !selectRadio);
 
     auto device = new QComboBox;
     device->setEditable(true);
     device->setMinimumWidth(300);
-    device->setEditText(QString::fromStdString(cfg.device));
+    device->setEditText(cfg.device.empty() ? previousDevice : QString::fromStdString(cfg.device));
     device->lineEdit()->setPlaceholderText(tr("driver=hackrf,serial=…"));
     auto scan = new QPushButton(tr("Find devices"));
     auto row = new QHBoxLayout;
@@ -193,8 +209,10 @@ void SoapyTxButton::configure()
     auto antenna = field(tr("Antenna port"), cfg.antenna, tr("Device default"));
     auto clock = field(tr("Clock source"), cfg.clock, tr("Device default"));
     auto settings = field(tr("Device settings"), cfg.settings, tr("key=value,key=value"));
-    auto info = new QLabel(tr("Start transmits RF. Dream compensates for the %1 Hz IF.\n"
-                              "SDR output is off when Dream next opens.").arg(tx.isModeE() ? 0 : tx.GetCarrierOffset()));
+    auto info = new QLabel(tx.isModeE()
+        ? tr("Transmit RF sends the signal directly to the SDR without saving an I/Q file.")
+        : tr("Starting the SDR transmits RF. Dream compensates for the %1 Hz IF.").arg(tx.GetCarrierOffset()));
+    info->setText(info->text() + tr("\nSDR output is off when Dream next opens."));
     info->setWordWrap(true);
     form->addRow(info);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -322,7 +340,8 @@ void SoapyTxButton::configure()
     if (!enabled->isChecked() || cfg.device != device->currentText().trimmed().toStdString()
             || cfg.channel != channel->text().trimmed().toStdString())
         slider->setValue(0);
-    cfg.device = enabled->isChecked() ? device->currentText().trimmed().toStdString() : std::string();
+    previousDevice = device->currentText().trimmed();
+    cfg.device = enabled->isChecked() ? previousDevice.toStdString() : std::string();
     cfg.frequency = frequency->text().trimmed().toStdString();
     cfg.rate = rate->text().trimmed().toStdString();
     cfg.channel = channel->text().trimmed().toStdString();

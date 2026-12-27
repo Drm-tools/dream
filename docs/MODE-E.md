@@ -66,9 +66,15 @@ Run `dream -t` and choose **E (DRM+)** under **Robustness Mode**.
 The shortcut `dream -t --mode-e` preselects E in the same window.
 Choose **Audio input** under **Service 1**, enter a service label and
 hexadecimal ID, then set the MSC constellation and protection level.
-The codec and capacity follow the selected profile. **Output → Save as**
-sets the destination for **Start · Write I/Q**. The resulting `.iq192`
-file can be opened in the receiver. File output leaves the SDR idle.
+The codec and capacity follow the selected profile. Choose one destination
+in **Output** next to the action button.
+
+* **I/Q file only (no RF)** saves the modulated signal for replay. Choose
+  a path with **Save as…** and click **Save I/Q file**. The receiver can
+  open the resulting `.iq192` file.
+* **SDR only (no recording)** sends the signal directly to the configured
+  radio when you click **Transmit RF**. Dream ignores any file path left
+  from an earlier recording. This option requires SoapySDR TX support.
 
 For live audio, select **Live · device** in **Audio input**. For a studio
 feed, choose the monitor of a dedicated programme bus and route receiver
@@ -110,9 +116,9 @@ error before opening the output.
 
 ### SoapySDR output
 
-Build with `ENABLE_SDR_TX=ON`. In **SDR output**, enable the radio, choose
-the device and enter the DRM centre frequency in Hz. **Start RF**
-activates the radio. Keep the output connected to a suitable test setup.
+Build with `ENABLE_SDR_TX=ON`. Choose **SDR only (no recording)**, select
+the device, enter the DRM centre frequency in Hz and confirm with **OK**.
+Only **Transmit RF** activates the radio. Keep the output connected to a suitable test setup.
 The spectrum view monitors digital samples before the radio hardware.
 The live gain slider changes digital I/Q level. The configured radio gain
 is independent.

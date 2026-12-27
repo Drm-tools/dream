@@ -39,10 +39,10 @@ are appropriate for your setup.
 
 1. Open the transmitter with `dream -t`, or the MDI window with
    `dream --mdiin ADDRESS`.
-2. In the transmitter, open **Settings → SDR output…** or click **SDR output…**
-   on the **Output** tab. **Audio Input** selects the sound source for the
-   programme. In the MDI window, use the **SDR output…** button.
-   Select **Use SDR output instead of the sound card**.
+2. In the transmitter, choose **SDR only (no recording)** in **Output**.
+   **Audio input** selects the sound source for the programme.
+   In the MDI window, click **SDR output…** and select
+   **Use SDR output instead of the sound card**.
    Click **Find devices** or enter the SoapySDR device arguments. Use a serial
    number when several devices share a driver.
 3. Enter the DRM reference frequency in Hz. Leave **Sample rate** blank to
@@ -54,12 +54,13 @@ are appropriate for your setup.
    starts at −6 dB. The control is disabled for fixed gain. Named stage overrides
    are optional and take precedence over the overall gain. Click **OK**.
 5. Check the frequency on the SDR button. The **I/Q** slider next to it
-   starts at +0.0 dB. Click **Start**. You can move this slider during TX.
-   Stop before editing the device settings. Uncheck the SDR option to restore
-   sound output.
+   starts at +0.0 dB. Click **Transmit RF** (**Start** in the MDI window).
+   You can move this slider during TX. Stop before changing the destination
+   or editing device settings.
 
 The SDR selection lasts for this session. Opening the application again
-defaults to sound output unless the command line explicitly requests SDR TX.
+defaults to sound output for DRM30 or I/Q file output for DRM+ unless the
+command line explicitly requests SDR TX.
 
 ### USRP B100 on USB 2.0
 
