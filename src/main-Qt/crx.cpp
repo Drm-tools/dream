@@ -6,6 +6,14 @@
 
 #include "../DrmReceiver.h"
 #include "../util/Settings.h"
+#ifdef USE_SOAPYSDR
+#include "../sound/drm_soapySDR.h"
+
+CSoapySDRIn* CRx::GetSdrInput()
+{
+    return dynamic_cast<CSoapySDRIn*>(rx.GetReceiveData()->GetSoundInterface());
+}
+#endif
 
 CRx::CRx(CDRMReceiver& nRx, CTRx *trx): CTRx(trx), rx(nRx), eRunState(STOPPED)
 {
@@ -53,6 +61,10 @@ CRx::run()
             eRunState = RUNNING;
             do
             {
+#ifdef USE_SOAPYSDR
+                if (auto* input = GetSdrInput())
+                    input->ApplyControls([this](int khz) { SetFrequency(khz); });
+#endif
                 rx.updatePosition();
                 rx.process();
                 eventLoop.processEvents();

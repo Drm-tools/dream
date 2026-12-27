@@ -76,6 +76,17 @@ output may be "-" (stdin/stdout, stereo) or "-mono". The transmitter stops
 at end of input. For IQ output use an IF of 5000 Hz or more (default 6000);
 at 0 Hz the signal does not decode.
 
+## xHE-AAC settings
+
+Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
+the live loudness target. Dream passes this target to the encoder and signals
+the same level to receivers in the DRM static configuration. In the service
+section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
+Missing or invalid values use -23 LUFS.
+
+The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
+left after signalling and framing. If stereo cannot fit, Dream retries in mono.
+
 ## Tested
 
 Loopback through Dream's own receiver and the fdk decoder, 10 kHz (mode B,

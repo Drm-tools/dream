@@ -1321,6 +1321,10 @@ void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
 
 void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
+    // A tuner may reject the request. Only publish a successful change.
+    if(pTuner)
+        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
+
     Parameters.Lock();
     Parameters.SetFrequency(iNewFreqkHz);
     /* clear out AMSS data and re-initialise AMSS acquisition */
@@ -1333,8 +1337,6 @@ void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
         pUpstreamRSCI->SetFrequency(iNewFreqkHz, useOffset);
     }
 
-    if(pTuner)
-        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
 #if 0
     {
         FCD_MODE_ENUM fme;
