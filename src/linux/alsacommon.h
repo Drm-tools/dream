@@ -42,6 +42,8 @@ use one channel for recording) */
 #define BITS_PER_SAMPLE         16      /* Use all bits of the D/A-converter */
 #define BYTES_PER_SAMPLE        2       /* Number of bytes per sample */
 
+#include <atomic>
+
 class CSoundBuf : public CCyclicBuffer<_SAMPLE> {
 
 public:
@@ -50,7 +52,15 @@ public:
         , data_accessed()
 #endif
     {}
-    bool keep_running;
+    std::atomic<bool> keep_running;
+
+    // Init preserves a same-sized buffer. A reopened device must not
+    // inherit stale samples or the previous thread's stop request.
+    void restart(int size) {
+        Init(size);
+        Clear();
+        keep_running = true;
+    }
 #ifdef QT_CORE_LIB
     void lock () {
         data_accessed.lock();

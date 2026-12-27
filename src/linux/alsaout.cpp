@@ -119,7 +119,7 @@ bool CSoundOutAlsa::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
 
     if ( PlayThread.isRunning() == false ) {
         PlayThread.SoundBuf.lock();
-        PlayThread.SoundBuf.Init( SOUNDBUFLEN );
+        PlayThread.SoundBuf.restart(SOUNDBUFLEN);
         PlayThread.SoundBuf.unlock();
         PlayThread.start();
     }
@@ -147,6 +147,7 @@ bool CSoundOutAlsa::Write(CVector< _SAMPLE >& psData)
             int fill = SOUNDBUFLEN - PlayThread.SoundBuf.GetFillLevel();
             PlayThread.SoundBuf.unlock();
             if ( fill > iBufferSize) break;
+            usleep(1000);
         }
     }
 
