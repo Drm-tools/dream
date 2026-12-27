@@ -350,7 +350,8 @@ AacCodec::CanEncode(CAudioParam::EAudCod eAudioCoding)
 bool
 AacCodec::EncOpen(const CAudioParam& AudioParam, unsigned long& lNumSampEncIn, unsigned long& lMaxBytesEncOut)
 {
-    unsigned long iSampleRate = (AudioParam.eAudioSamplRate==CAudioParam::AS_12KHZ)?12000:24000;
+    unsigned long iSampleRate = AudioParam.eAudioSamplRate == CAudioParam::AS_48KHZ ? 48000 :
+                                AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
     unsigned int iChannels=(AudioParam.eAudioMode==CAudioParam::AM_MONO)?1:2;
     iEncChannels = int(iChannels);
     hFaacEncoder = faacEncOpen(iSampleRate, iChannels, &lNumSampEncIn, &lMaxBytesEncOut);

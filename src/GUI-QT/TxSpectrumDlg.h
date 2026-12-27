@@ -2,8 +2,10 @@
 #pragma once
 
 #include <QDialog>
+#include <functional>
 #include "../sound/TxSpectrum.h"
 
+struct SoapyTxConfig;
 class CTx;
 class QCheckBox;
 class QComboBox;
@@ -15,6 +17,7 @@ class QwtPlotCurve;
 class TxSpectrumDlg : public QDialog {
 public:
     TxSpectrumDlg(CTx& tx, QWidget* parent);
+    TxSpectrumDlg(SoapyTxConfig& config, std::function<bool()> running, QWidget* parent);
 
 protected:
     void showEvent(QShowEvent*) override;
@@ -23,7 +26,8 @@ protected:
 private:
     void refresh();
     void redraw();
-    CTx& tx;
+    SoapyTxConfig& config;
+    std::function<bool()> running;
     TxSpectrum spectrum;
     std::vector<double> held;
     unsigned session = 0;

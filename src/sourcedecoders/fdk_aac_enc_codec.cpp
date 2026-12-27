@@ -86,7 +86,8 @@ bool FdkAacEncCodec::EncOpen(const CAudioParam& AudioParam, unsigned long& lNumS
         return false;
     }
     /* the SDC audio sampling rate is the AAC rate, SBR doubles it */
-    int iCoreRate = (AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ) ? 12000 : 24000;
+    int iCoreRate = AudioParam.eAudioSamplRate == CAudioParam::AS_48KHZ ? 48000 :
+                    AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
     const bool bSbr = (AudioParam.eSBRFlag == CAudioParam::SB_USED) ||
                       (AudioParam.eAudioMode == CAudioParam::AM_P_STEREO);
     iSampleRate = bSbr ? 2 * iCoreRate : iCoreRate;

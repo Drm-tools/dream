@@ -3,6 +3,7 @@
 
 #include <QPushButton>
 class CTx;
+struct SoapyTxConfig;
 class QLabel;
 class QSlider;
 class TxSpectrumDlg;
@@ -14,6 +15,8 @@ public:
     SoapyTxButton(CTx& tx, QWidget* parent);
     void refresh();
     void showSpectrum();
+    static void configureOutput(QWidget* parent, SoapyTxConfig& cfg, QSlider* slider,
+                                CTx* narrowband = nullptr);
     QWidget* levelControls() const { return controls; }
 private:
     CTx& tx;

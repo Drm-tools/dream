@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "TxSession.h"
+#include "../sourcedecoders/AudioCodec.h"
+#include "../sound/soundfactory.h"
+#include "../util/Settings.h"
+#ifdef HAVE_SDR_TX
+#include "../sound/TxAudioCapture.h"
+#include "../sound/SoapyTxSettings.h"
+#endif
+#ifdef HAVE_LIBSNDFILE
+#include <sndfile.h>
+#endif
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+namespace modee {
+TxOptions::TxOptions(const CSettings& s)
+    : file(s.Get("command","fileio")), input(s.Get("Transmitter","snddevin")),
+      iqFile(s.Get("command","iq-out"))
+{
+    service.label = s.Get("command","mode-e-label");
+    service.serviceId = s.Get("command","mode-e-id",service.serviceId);
+    service.qam16 = s.Get("command","mode-e-qam",4) == 16;
+    service.protection = s.Get("command","mode-e-protection",2);
+    service.robustSDC = s.Get("command","mode-e-robust-sdc",false);
+#ifdef HAVE_SDR_TX
+    loadSoapyTxCommand(radio,s);
+#endif
+}
+
+namespace {
+constexpr int AudioRate = 48000;
+constexpr int Block = AudioRate*2*4/10; // stereo samples per transmission superframe
+
+struct Codecs {
+    Codecs() { CAudioCodec::InitCodecList(); }
+    ~Codecs() { CAudioCodec::UnrefCodecList(); }
+};
+
+class ProgrammeEncoder {
+    Codecs codecs;
+    CAudioCodec* codec = nullptr;
+    int bytes = 0, count = 0, payload = 0;
+    unsigned long input = 0, capacity = 0;
+    CVector<short> pcm;
+    CVector<uint8_t> encoded;
+
+    Bits superframe(const short* samples)
+    {
+        // §5.4. One 200 ms audio superframe spans two 100 ms logical
+        // frames. With equal protection all core CRCs precede the payload.
+        Bits bits;
+        std::vector<uint8_t> crcs, audio;
+        for (int i = 0; i < count; ++i) {
+            std::copy_n(samples+i*input,input,pcm.begin());
+            int n = codec->Encode(pcm,input,encoded,capacity);
+            if (n <= 1 || n > int(capacity)) throw std::runtime_error("DRM AAC encoding failed");
+            if (i == count-1)
+                n = codec->EncPadFrame(encoded,n,payload-int(audio.size())+1);
+            if (n <= 1 || n > int(capacity) || int(audio.size())+n-1 > payload)
+                throw std::runtime_error("DRM AAC payload exceeds the selected protection capacity");
+            crcs.push_back(encoded[0]);
+            audio.insert(audio.end(),encoded.begin()+1,encoded.begin()+n);
+            if (i < count-1) append(bits,unsigned(audio.size()),12);
+        }
+        if (count == 10) append(bits,0,4);
+        for (auto crc : crcs) append(bits,crc,8);
+        for (auto value : audio) append(bits,value,8);
+        bits.resize(16*bytes);
+        return bits;
+    }
+
+public:
+    ~ProgrammeEncoder() { if (codec) codec->EncClose(); }
+    void open(Programme& p)
+    {
+        bytes = muxBytes(p.qam16,p.protection);
+        // Use the 24 kHz core with SBR for the lower bit rates and a
+        // 48 kHz AAC core for the wider 16-QAM profiles.
+        CAudioParam params;
+        params.eAudioCoding = CAudioParam::AC_AAC;
+        params.eAudioMode = CAudioParam::AM_STEREO;
+        params.eAudioSamplRate = p.qam16 ? CAudioParam::AS_48KHZ : CAudioParam::AS_24KHZ;
+        params.eSBRFlag = p.qam16 ? CAudioParam::SB_NOT_USED : CAudioParam::SB_USED;
+        count = p.qam16 ? 10 : 5;
+        payload = 2*bytes - count - (count == 10 ? 14 : 6);
+        codec = CAudioCodec::GetEncoder(params.eAudioCoding,true);
+        if (!codec) throw std::runtime_error("No DRM AAC encoder in this build");
+        codec->EncUpdate(params);
+        if ((!p.qam16 && params.eSBRFlag != CAudioParam::SB_USED) ||
+            !codec->EncOpen(params,input,capacity) || input*count != Block/2 || capacity < 2)
+            throw std::runtime_error("Encoder cannot provide the requested 48 kHz stereo profile");
+        pcm.Init(int(input));
+        encoded.Init(int(capacity));
+        codec->EncSetBitrate((payload/count)*count*8*5);
+        p.type9 = params.getType9Bytes();
+    }
+
+    LogicalFrames encode(const CVector<short>& samples)
+    {
+        LogicalFrames frames;
+        for (int i = 0; i < 2; ++i) {
+            auto bits = superframe(samples.data()+i*Block/2);
+            auto mid = bits.begin()+8*bytes;
+            frames[2*i].assign(bits.begin(),mid);
+            frames[2*i+1].assign(mid,bits.end());
+        }
+        return frames;
+    }
+};
+
+class Source {
+#ifdef HAVE_LIBSNDFILE
+    std::unique_ptr<SNDFILE,decltype(&sf_close)> audio{nullptr,sf_close};
+    SF_INFO info{};
+#endif
+    std::unique_ptr<CSoundFactoryIn> devices;
+    CSoundInInterface* sound = nullptr;
+    std::unique_ptr<CParameter> parameters;
+    bool pipe = false;
+#ifdef HAVE_SDR_TX
+    std::unique_ptr<CTxAudioCapture> capture;
+#endif
+public:
+    explicit Source(const TxOptions& options)
+    {
+        if (!options.file.empty()) {
+#ifdef HAVE_LIBSNDFILE
+            audio.reset(sf_open(options.file.c_str(),SFM_READ,&info));
+            if (!audio || info.samplerate != AudioRate || (info.channels != 1 && info.channels != 2))
+                throw std::runtime_error("Use a mono or stereo 48 kHz audio file");
+            return;
+#else
+            throw std::runtime_error("Audio file input requires libsndfile. Use -I - for stereo PCM");
+#endif
+        }
+        if (options.input == "-") {
+            pipe = true;
+#ifdef _WIN32
+            _setmode(_fileno(stdin),_O_BINARY);
+#endif
+            return;
+        }
+        devices = std::make_unique<CSoundFactoryIn>(CSoundFactoryIn::Mode::Transmitter);
+        std::string name = options.input;
+        if (name.empty()) {
+            std::vector<std::string> names, descriptions;
+            devices->Enumerate(names,descriptions,name);
+        }
+        devices->SetItem(name);
+        if (devices->InvalidAudioInput() || !devices->IsSoundCard() || !devices->GetItem())
+            throw std::runtime_error("Select a sound card with -I or an audio file with -f");
+        parameters = std::make_unique<CParameter>();
+        sound = devices->GetItem();
+#ifdef HAVE_SDR_TX
+        if (!options.radio.device.empty()) {
+            capture = std::make_unique<CTxAudioCapture>(*sound,*parameters,AudioRate,Block,*options.radio.levels);
+            return;
+        }
+#endif
+        sound->Init(AudioRate,Block,true);
+    }
+    ~Source()
+    {
+#ifdef HAVE_SDR_TX
+        capture.reset();
+#endif
+        if (sound) sound->Close();
+    }
+
+    bool read(CVector<short>& samples)
+    {
+        samples.Reset(0);
+#ifdef HAVE_LIBSNDFILE
+        if (audio) {
+            int n = int(sf_readf_short(audio.get(),samples.data(),Block/2));
+            if (sf_error(audio.get())) throw std::runtime_error("Error reading audio file");
+            if (info.channels == 1)
+                for (int i = n-1; i >= 0; --i) samples[2*i] = samples[2*i+1] = samples[i];
+            return n > 0;
+        }
+#endif
+        if (pipe) {
+            std::cin.read(reinterpret_cast<char*>(samples.data()),Block*sizeof(short));
+            if (std::cin.bad() || std::cin.gcount()%4)
+                throw std::runtime_error("Expected interleaved stereo PCM16 on standard input");
+            return std::cin.gcount() > 0;
+        }
+#ifdef HAVE_SDR_TX
+        if (capture) {
+            capture->Read(samples);
+            return true;
+        }
+#endif
+        if (sound->Read(samples,*parameters)) throw std::runtime_error("Sound card capture failed");
+        return true;
+    }
+};
+
+class Output {
+    std::ofstream file;
+    bool rf = false;
+#ifdef HAVE_SDR_TX
+    SoapyTx sdr;
+#endif
+public:
+    void open(const TxOptions& options)
+    {
+#ifdef HAVE_SDR_TX
+        if (!options.radio.device.empty()) {
+            sdr.open(options.radio,SampleRate,0);
+            rf = true;
+            return;
+        }
+#endif
+        file.open(options.iqFile,std::ios::binary);
+        if (!file) throw std::runtime_error("Cannot open I/Q output file");
+    }
+    double write(const SymbolsIQ& iq)
+    {
+        double peak = 0;
+        std::vector<short> samples;
+        std::vector<unsigned char> data;
+        if (rf) samples.reserve(2*iq.size());
+        else data.reserve(8*iq.size());
+        for (IQ x : iq) {
+            peak = std::max(peak,std::abs(x));
+            for (double v : {x.real(),x.imag()}) {
+                if (!std::isfinite(v) || std::abs(v) >= 1.)
+                    throw std::runtime_error("Mode E baseband signal clipped");
+                if (rf) {
+                    samples.push_back(short(std::lround(32767*v)));
+                } else {
+                    // .iq192 stores signed 32-bit I and Q, little endian.
+                    const uint32_t word = uint32_t(std::lround(2147483647.*v));
+                    for (int shift = 0; shift < 32; shift += 8)
+                        data.push_back(uint8_t(word >> shift));
+                }
+            }
+        }
+#ifdef HAVE_SDR_TX
+        if (rf) {
+            sdr.write(samples.data(),iq.size());
+            return peak;
+        }
+#endif
+        file.write(reinterpret_cast<const char*>(data.data()),data.size());
+        if (!file) throw std::runtime_error("Error writing I/Q file");
+        return peak;
+    }
+    void close(bool drain)
+    {
+#ifdef HAVE_SDR_TX
+        if (rf) {
+            sdr.close(drain);
+            std::cerr << "Mode E SDR underruns: " << sdr.underruns() << std::endl;
+            return;
+        }
+#endif
+        file.close();
+        if (!file) throw std::runtime_error("Error finalizing I/Q file");
+    }
+};
+}
+
+void transmit(TxOptions options, TxControl& control)
+{
+    bool rf = false;
+#ifdef HAVE_SDR_TX
+    rf = !options.radio.device.empty();
+#endif
+    if ((rf && !options.iqFile.empty()) || (!rf && options.iqFile.empty()))
+        throw std::runtime_error("Select exactly one output: --iq-out file.iq192 or --sdr-tx device");
+    if (!rf) {
+        if (std::filesystem::path(options.iqFile).extension() != ".iq192")
+            throw std::runtime_error("Use the .iq192 extension for Mode E output");
+        if (!options.file.empty() && std::filesystem::exists(options.iqFile) &&
+            std::filesystem::equivalent(options.file,options.iqFile))
+            throw std::runtime_error("Audio input and I/Q output must differ");
+    }
+    ProgrammeEncoder encoder;
+    encoder.open(options.service);
+    Modulator modulator(options.service);
+    Source source(options);
+    Output output;
+    CVector<short> audio(Block);
+    int blocks = 0;
+    double peak = 0;
+    // At EOF drain the encoder and the five delayed interleaver branches.
+    // The last full block also gives receivers enough lookahead to close
+    // the final 200 ms audio superframe. An explicit stop skips draining.
+    int flush = 0;
+    while (!control.stop) {
+        if (flush || !source.read(audio)) {
+            if (!blocks) throw std::runtime_error("Empty audio input");
+            if (++flush > 3) break;
+            audio.Reset(0);
+        }
+        auto iq = modulator.modulate(encoder.encode(audio));
+        if (control.stop) break;
+        if (!blocks) output.open(options);
+        peak = std::max(peak,output.write(iq));
+        ++blocks;
+        if (control.progress) control.progress(blocks,peak);
+    }
+    if (blocks) output.close(!control.stop);
+    std::cerr << "Mode E TX " << (options.service.qam16 ? 16 : 4) << "-QAM EEP "
+              << options.service.protection << ", " << blocks << " superframes, "
+              << blocks*0.4 << " s, peak " << peak << std::endl;
+}
+
+int txConsole(const CSettings& settings)
+{
+    try {
+        TxControl control;
+        transmit(TxOptions(settings),control);
+        return 0;
+    } catch (const CGenErr& e) {
+        std::cerr << "Mode E TX: " << e.strError << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "Mode E TX: " << e.what() << std::endl;
+    }
+    return 1;
+}
+}
