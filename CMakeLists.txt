@@ -200,7 +200,8 @@ if(ENABLE_MODE_E_TESTS)
         find_package(Python3 COMPONENTS Interpreter)
         if(Python3_Interpreter_FOUND)
             add_test(NAME modee_loopback COMMAND "${Python3_EXECUTABLE}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream>)
+                "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream>
+                $<$<BOOL:${ENABLE_SNDFILE}>:--sndfile> $<$<BOOL:${ENABLE_SPEEXDSP}>:--speex>)
         endif()
     endif()
 endif()

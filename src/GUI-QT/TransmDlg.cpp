@@ -760,7 +760,7 @@ void TransmDialog::initModeE()
     auto browse = new QPushButton(tr("Open file…"));
     inputRow->addWidget(browse);
     connect(browse,&QPushButton::clicked,this,[this] {
-        const auto path = QFileDialog::getOpenFileName(this,tr("Open 48 kHz audio"));
+        const auto path = QFileDialog::getOpenFileName(this,tr("Open mono or stereo audio"));
         if (!path.isEmpty()) selectAudioFile(path);
     });
 #endif
@@ -899,7 +899,7 @@ bool TransmDialog::prepareModeE()
     service.protection = ComboBoxMSCProtLev->currentIndex();
     service.robustSDC = ComboBoxSDCConstellation->currentIndex() == 1;
     if (modeEInput->currentIndex() < 0) {
-        QMessageBox::warning(this,tr("Audio input"),tr("Select a 48 kHz audio source."));
+        QMessageBox::warning(this,tr("Audio input"),tr("Select a live input or an audio file."));
         return false;
     }
     const bool file = modeEInput->currentData(Qt::UserRole+1).toBool();
