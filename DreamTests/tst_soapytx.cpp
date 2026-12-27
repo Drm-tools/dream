@@ -19,6 +19,7 @@ struct Results {
     bool clock = false, antenna = false, setting = false, bandwidth = false;
     std::vector<float> samples;
     Kwargs streamArgs;
+    std::map<std::string, double> named;
 } result;
 
 class MockTx : public Device {
@@ -53,11 +54,13 @@ public:
     Range getGainRange(int, size_t ch) const override {
         if (mode == "fixed" || ch == 0) return {};
         if (mode == "b100") return {-20, 0, 0.1};
+        if (mode == "hackrf") return {0, 61};
         if (mode == "positive") return {2, 30};
         if (mode == "stepped") return {-15, 15, 5};
         return {-10, 30};
     }
-    Range getGainRange(int, size_t, const std::string&) const override {
+    Range getGainRange(int, size_t, const std::string& name) const override {
+        if (mode == "hackrf") return name == "VGA" ? Range(0, 47, 1) : Range(0, 14, 14);
         if (mode == "fixed") return {5, 5};
         if (mode == "b100") return {-20, 0, 0.1};
         return {0, 10};
@@ -65,10 +68,14 @@ public:
     std::vector<std::string> listGains(int, size_t ch) const override {
         if (ch == 0) return {};
         if (mode == "b100") return {"DAC-pga"};
+        if (mode == "hackrf") return {"VGA","AMP"};
         return {"IF"};
     }
     void setGain(int, size_t, double value) override { ++result.gainWrites; result.gain = value; }
-    void setGain(int, size_t, const std::string&, double value) override { result.stage = value; }
+    void setGain(int, size_t, const std::string& name, double value) override {
+        result.stage = value;
+        result.named[name] = value;
+    }
     Stream* setupStream(int d, const std::string&, const std::vector<size_t>& ch, const Kwargs& args) override
     {
         assert(d == SOAPY_SDR_TX && ch.size() == 1 && ch[0] == 1);
@@ -160,8 +167,15 @@ int main()
         auto hack = cfg;
         hack.device = "driver=dreamtest,serial=hackrf";
         hack.rate = rate;
+        const auto limits = hack.probe();
+        assert(limits.separateAmp() && limits.ampDb == 14 && limits.vgaMax == 47);
+        hack.gain = "30";
+        hack.gains = hack.rate == "8000000" ? "AMP=14,VGA=0" : "AMP=0,VGA=30";
         output.open(hack, 48000, 6000);
         output.close(false);
+        assert(result.gainWrites == 0);
+        assert(result.named.at("AMP") == (hack.rate == "8000000" ? 14 : 0));
+        assert(result.named.at("VGA") == (hack.rate == "8000000" ? 0 : 30));
         if (hack.rate == "8000000") assert(result.streamArgs.empty());
         else assert(result.streamArgs.at("buffers") ==
                     (hack.rate == "4000000" ? "7" : hack.rate == "2000000" ? "3" : "2"));
