@@ -292,9 +292,10 @@ public:
             // FAAD2 fills caller-provided buffers. FDK resizes them itself.
             const int samples = params.eSBRFlag == CAudioParam::SB_USED ? 1920 : 960;
             CVector<_REAL> left(samples), right(samples);
-            if (bytes.empty() || codec->Decode(bytes,crc,left,right) != CAudioCodec::DECODER_ERROR_OK)
-                ++progress.errors;
-            else play(left,right);
+            const auto result = bytes.empty() ? CAudioCodec::DECODER_ERROR_CORRUPTED :
+                                codec->Decode(bytes,crc,left,right);
+            if (result == CAudioCodec::DECODER_ERROR_OK) play(left,right);
+            else if (result != CAudioCodec::DECODER_DELAY) ++progress.errors;
         }
         progress.audioOK = parser->getNumFrames() && progress.errors == previousErrors;
     }
