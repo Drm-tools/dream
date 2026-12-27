@@ -53,6 +53,11 @@ public:
         CFileMenu* pFileMenu,
         QWidget* parent = 0);
 
+    void setModeE(bool wide) {
+        // The Mode E input selector owns the SDR. Playback follows the codec.
+        menuSigInput->setEnabled(!wide);
+        menuOutputSampleRate->setEnabled(!wide);
+    }
     QList<QAction*> inputDevices() const { return menuInputDev->actions(); }
 
     // Mode E playback follows the decoded rate. Reuse the same device
