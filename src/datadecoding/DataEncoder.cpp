@@ -110,8 +110,9 @@ CDataEncoder::GeneratePacket(CVector < _BINARY > &vecbiPacket)
 			vecbiPacket.Enqueue(vecbiCurDataUnit.Separate(1), 1);
 
 		/* Padding */
-		for (i = 0; i < iPacketLen - iRemainSize; i++)
-			vecbiPacket.Enqueue(vecbiCurDataUnit.Separate(1), 1);
+        // The length byte already occupies the first byte of this field.
+        for (i = iRemainSize + SIZEOF__BYTE; i < iPacketLen; i += SIZEOF__BYTE)
+            vecbiPacket.Enqueue(0, SIZEOF__BYTE);
 	}
 
 	/* If this was the last packet, get data for next data unit */

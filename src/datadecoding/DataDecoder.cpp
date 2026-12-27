@@ -44,6 +44,7 @@ CDataDecoder::CDataDecoder ():iServPacketID (0), DoNotProcessData (true),
 CDataDecoder::~CDataDecoder ()
 {
 	delete &Journaline;
+    delete &Experiment;
 }
 
 void
@@ -154,15 +155,15 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 					(int) (*pvecInputData).Separate(SIZEOF__BYTE) *
 					SIZEOF__BYTE;
 
-				if (iNewPacketDataSize > iMaxPacketDataSize)
+				if (iNewPacketDataSize > iMaxPacketDataSize - SIZEOF__BYTE)
 				{
 					/* Error, reset flags */
 					DataUnit[iPacketID].bOK = false;
 					DataUnit[iPacketID].bReady = false;
 
 					/* Set values to read complete packet size */
-                    iNewPacketDataSize = iMaxPacketDataSize; // TODO check the semantics here iNewPacketDataSize;
-					iNumSkipBytes = 2;	/* Only CRC has to be skipped */
+                    iNewPacketDataSize = 0;
+                    iNumSkipBytes = iTotalPacketSize - 2; // Header and length already consumed
 				}
 				else
 				{
@@ -197,6 +198,15 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			/* Add new data to data unit vector (bit-wise copying) */
 			iOldPacketDataSize = DataUnit[iPacketID].vecbiData.Size();
 
+            // §6.6 limits a data unit to 8,215 bytes. Discard incomplete
+            // units until the next first packet, keeping packet alignment.
+            if (!DataUnit[iPacketID].bOK ||
+                iOldPacketDataSize + iNewPacketDataSize > 8215 * SIZEOF__BYTE)
+            {
+                DataUnit[iPacketID].Reset();
+                iNumSkipBytes += iNewPacketDataSize / SIZEOF__BYTE;
+                iNewPacketDataSize = 0;
+            }
 			DataUnit[iPacketID].vecbiData.Enlarge(iNewPacketDataSize);
 
 			/* Read useful bits */
@@ -215,19 +225,6 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 				   (iPacketID == or != iServPacketID) */
 				/* Only DAB multimedia is supported */
 				//cout << "new data unit for packet id " << iPacketID << " apptype " << eAppType[iPacketID] << endl;
-
-				if(eAppType[iPacketID] == AT_NOT_SUP)
-				{
-					int iCurSelDataServ = Parameters.GetCurSelDataService();
-					// TODO int iCurDataStreamID = Parameters.Service[iCurSelDataServ].DataParam.iStreamID;
-					for (int i = 0; i <=3; i++)
-					{
-						if(Parameters.Service[iCurSelDataServ].DataParam.iPacketID == iPacketID)
-						{
-							eAppType[iPacketID] = GetAppType(Parameters.Service[iCurSelDataServ].DataParam);
-						}
-					}
-				}
 
 				switch (eAppType[iPacketID])
 				{
@@ -320,6 +317,9 @@ CDataDecoder::DecodeEPG(const CParameter & Parameters)
 			fileName = NewObj.strName;
 		}
 
+        if (fileName.empty() || fileName == "." || fileName == ".." ||
+            fileName.find_first_of("/\\:") != string::npos || fileName.find('\0') != string::npos ||
+            NewObj.Body.vecData.empty()) return;
 		string path = Parameters.GetDataDirectory("EPG") + fileName;
 		mkdirs(path);
 		//cerr << "writing EPG file " << path << endl;
@@ -359,12 +359,11 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 	iServPacketID =
 		Parameters.Service[iCurSelDataServ].DataParam.iPacketID;
 
-	/* Init application type (will be overwritten by correct type later */
-	eAppType[iServPacketID] = AT_NOT_SUP;
 
 	/* Check, if service is activated. Also, only packet services can be
 	   decoded */
-	if ((iCurDataStreamID != STREAM_ID_NOT_USED) &&
+	if (iServPacketID >= 0 && iServPacketID < MAX_NUM_PACK_PER_STREAM &&
+        (iCurDataStreamID != STREAM_ID_NOT_USED) &&
 		(Parameters.Service[iCurSelDataServ].DataParam.
 		 ePacketModInd == CDataParam::PM_PACKET_MODE))
 	{
@@ -377,7 +376,7 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 			Parameters.Service[iCurSelDataServ].DataParam.iPacketLen + 3;
 
 		/* Check total packet size, could be wrong due to wrong SDC */
-		if ((iTotalPacketSize <= 0) ||
+		if ((iTotalPacketSize <= 3) ||
 			(iTotalPacketSize > iTotalNumInputBytes))
 		{
 			/* Set error flag */
@@ -436,19 +435,23 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 	iEPGService = -1;			/* no service */
 	iEPGPacketID = -1;
 
-	/* look for EPG */
-	for (int i = 0; i <= 3; i++)
-	{
-		if ((Parameters.Service[i].DataParam.eAppDomain ==
-			 CDataParam::AD_DAB_SPEC_APP)
-			&& (Parameters.Service[i].DataParam.iUserAppIdent == 7))
-		{
-			iEPGService = i;
-			iEPGPacketID = Parameters.Service[i].DataParam.iPacketID;
-			eAppType[iEPGPacketID] = AT_EPG;
-			//cerr << "EPG packet id " << iEPGPacketID << endl;
-		}
-	}
+    // Packet IDs are scoped to a stream. Build the map afresh on
+    // service changes, including applications sharing the selected stream.
+    std::fill_n(eAppType, MAX_NUM_PACK_PER_STREAM, AT_NOT_SUP);
+    if (!DoNotProcessData) {
+        for (int i = 0; i < 4; ++i) {
+            const auto& data = Parameters.Service[i].DataParam;
+            if (data.iStreamID != iCurDataStreamID || data.ePacketModInd != CDataParam::PM_PACKET_MODE ||
+                data.iPacketLen + 3 != iTotalPacketSize ||
+                data.iPacketID < 0 || data.iPacketID >= MAX_NUM_PACK_PER_STREAM) continue;
+            const auto app = GetAppType(data);
+            eAppType[data.iPacketID] = app;
+            if (app == AT_EPG) {
+                iEPGService = i;
+                iEPGPacketID = data.iPacketID;
+            }
+        }
+    }
 }
 
 bool
