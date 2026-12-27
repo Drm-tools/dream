@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace modee {
 // ETSI ES 201 980 V4.3.1, 7.3.3 and 7.6. Permutation maps received
@@ -69,6 +70,22 @@ constexpr int symbol(int reg)
     return parity(reg & 0155) | (parity(reg & 0117) << 1) | (parity(reg & 0123) << 2);
 }
 
+// Shared by the modulator and the decoder's multistage feedback.
+// Every level terminates with six zero input bits.
+Bits encode(const Level& level, const uint8_t* bits)
+{
+    Bits coded(level.map.size()), transmitted(level.map.size());
+    size_t pos = 0;
+    int state = 0;
+    for (size_t i = 0; i < level.masks.size(); ++i) {
+        state = ((state << 1) | (i+6 < level.masks.size() ? bits[i] : 0)) & 127;
+        for (int j = 0; j < 6; ++j)
+            if ((level.masks[i] >> j) & 1) coded[pos++] = (symbol(state) >> (j%3)) & 1;
+    }
+    for (size_t i = 0; i < coded.size(); ++i) transmitted[i] = coded[level.map[i]];
+    return transmitted;
+}
+
 // Soft-input Viterbi. Keep one predecessor bit per state and step.
 // A changed oldest register bit complements all three distinct outputs.
 Bits decode(const Level& level, const std::vector<float>& metric, Bits* decisions = nullptr)
@@ -101,22 +118,12 @@ Bits decode(const Level& level, const std::vector<float>& metric, Bits* decision
         bits[i] = state & 1;
         state = (state >> 1) | (((path[i] >> state) & 1) << 5);
     }
-    if (decisions) {
-        pos = 0;
-        Bits coded(metric.size());
-        for (size_t i = 0; i < bits.size(); ++i) {
-            state = ((state << 1) | bits[i]) & 127;
-            for (int j = 0; j < 6; ++j)
-                if ((level.masks[i] >> j) & 1) coded[pos++] = (symbol(state) >> (j%3)) & 1;
-        }
-        decisions->resize(coded.size());
-        for (size_t i = 0; i < coded.size(); ++i) (*decisions)[i] = coded[level.map[i]];
-    }
+    if (decisions) *decisions = encode(level,bits.data());
     bits.resize(bits.size()-6);
     return bits;
 }
 
-void descramble(Bits& bits)
+void disperse(Bits& bits)
 {
     unsigned reg = 511;
     for (auto& bit : bits) {
@@ -133,12 +140,12 @@ Bits decodeQPSK(const Cells& cells, const Level& level)
         metric.push_back(c.value.imag()*c.weight);
     }
     Bits bits = decode(level,metric);
-    descramble(bits);
+    disperse(bits);
     return bits;
 }
 
 // Annex D, including the implicit zero nibble after FAC or before SDC.
-bool checkCRC(const Bits& bits, int count, int width, int poly)
+int calculateCRC(const Bits& bits, int count, int width, int poly)
 {
     const int mask = (1 << width)-1;
     int crc = mask;
@@ -147,9 +154,14 @@ bool checkCRC(const Bits& bits, int count, int width, int poly)
         int bit = (p >= 0 && p < count) ? bits[p] : 0;
         crc = ((crc << 1) & mask) ^ ((bit ^ (crc >> (width-1))) ? poly : 0);
     }
+    return crc ^ mask;
+}
+
+bool checkCRC(const Bits& bits, int count, int width, int poly)
+{
     int received = 0;
     for (int i = 0; i < width; ++i) received = 2*received+bits[count+i];
-    return (crc ^ mask) == received;
+    return calculateCRC(bits,count,width,poly) == received;
 }
 }
 
@@ -210,7 +222,68 @@ Bits decodeMSC(const Cells& cells, bool qam16, int a, int b, int bytesA)
     bits.insert(bits.end(),d1.begin(),d1.begin()+l1.highBits);
     bits.insert(bits.end(),d0.begin()+l0.highBits,d0.end());
     bits.insert(bits.end(),d1.begin()+l1.highBits,d1.end());
-    descramble(bits);
+    disperse(bits);
     return bits;
+}
+
+namespace {
+SymbolsIQ constellation(const Bits& first, const Bits& second = {})
+{
+    auto axis = [&](size_t i) {
+        int value = 1-2*first[i];
+        if (second.empty()) return value/std::sqrt(2.);
+        return (value+2-4*second[i])/std::sqrt(10.);
+    };
+    SymbolsIQ cells(first.size()/2);
+    for (size_t i = 0; i < cells.size(); ++i)
+        cells[i] = {axis(2*i),axis(2*i+1)};
+    return cells;
+}
+
+SymbolsIQ control(Bits& bits, const Level& level, int width, int polynomial)
+{
+    const int crc = calculateCRC(bits,int(bits.size()),width,polynomial);
+    for (int i = width-1; i >= 0; --i) bits.push_back((crc >> i) & 1);
+    bits.resize(level.masks.size()-6);
+    disperse(bits);
+    return constellation(encode(level,bits.data()));
+}
+}
+
+SymbolsIQ encodeFAC(Bits bits)
+{
+    if (bits.size() != 108) throw std::invalid_argument("Invalid Mode E FAC length");
+    return control(bits,Level(488,0,r14,r14,21,true),8,0x1d);
+}
+
+SymbolsIQ encodeSDC(Bits bits, bool robust)
+{
+    if (bits.size() != (robust ? 444 : 908)) throw std::invalid_argument("Invalid Mode E SDC length");
+    return control(bits,Level(1872,0,r12,robust ? r14 : r12,21),16,0x1021);
+}
+
+int muxBytes(bool qam16, int p)
+{
+    if (p < 0 || p > 3) throw std::invalid_argument("Mode E protection must be 0 to 3");
+    auto capacity = [](Rate r) { return (2*MuxCells-12)/r.y*r.x; };
+    return (qam16 ? capacity(qam[p])+capacity(second[p]) : capacity(qpsk[p]))/8;
+}
+
+SymbolsIQ encodeMSC(Bits bits, bool qam16, int p)
+{
+    if (int(bits.size()) != 8*muxBytes(qam16,p))
+        throw std::invalid_argument("Invalid Mode E multiplex size");
+    const int size = 2*MuxCells;
+    Level first(size,0,r12,qam16 ? qam[p] : qpsk[p],qam16 ? 13 : 21);
+    const auto split = first.masks.size()-6;
+    if (!qam16) {
+        bits.resize(split);
+        disperse(bits);
+        return constellation(encode(first,bits.data()));
+    }
+    Level last(size,0,r12,second[p],21);
+    bits.resize(split+last.masks.size()-6);
+    disperse(bits);
+    return constellation(encode(first,bits.data()),encode(last,bits.data()+split));
 }
 }
