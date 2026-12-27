@@ -28,6 +28,17 @@ It receives AAC and HE-AAC with FAAD2 if `libfaad_drm` is
 installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
 builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
 
+## xHE-AAC settings
+
+Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
+the live loudness target. Dream passes this target to the encoder and signals
+the same level to receivers in the DRM static configuration. In the service
+section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
+Missing or invalid values use -23 LUFS.
+
+The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
+left after signalling and framing. If stereo cannot fit, Dream retries in mono.
+
 ## Console transmitter
 
 Service keys: `codec` (AAC, xHE-AAC), `audiomode` (mono | stereo | pstereo),
