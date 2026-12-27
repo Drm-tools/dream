@@ -1,0 +1,135 @@
+// Independent channel vectors for ETSI ES 201 980 V4.3.1, clauses 6 and 7.
+// No audio files, radios or other DRM implementations are needed.
+#include "modee/Channel.h"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+
+using namespace modee;
+
+static void check(bool result, const char* message)
+{
+    if (!result) throw std::runtime_error(message);
+}
+
+static Bits randomize(Bits data)
+{
+    // x^9 + x^5 + 1, implemented as a sliding sequence of previous bits.
+    Bits state(9,1);
+    for (auto& bit : data) {
+        size_t n = state.size();
+        state.push_back(state[n-9] ^ state[n-5]);
+        bit ^= state.back();
+    }
+    return data;
+}
+
+static void appendCRC(Bits& bits, int width, int polynomial)
+{
+    Bits input = bits;
+    input.insert(width == 8 ? input.end() : input.begin(),4,0);
+    int top = 1 << (width-1);
+    unsigned crc = 2*top-1;
+    for (auto b : input)
+        crc = (crc << 1) ^ ((bool(crc & top) != bool(b)) ? polynomial : 0);
+    for (; top; top /= 2) bits.push_back(!(crc & top));
+}
+
+// Use delays from figure 25 directly, with the six transmitted output
+// sequences specified in table 27. The strings are generator indices.
+static Bits encode(Bits data, std::vector<std::string> puncture, int t, bool fac = false, int remainder = 0)
+{
+    static const std::string taps[] = {"02356","01236","0146"};
+    const size_t length = data.size();
+    data.resize(length+6);
+    Bits coded;
+    for (int i = 0; i < int(data.size()); ++i) {
+        auto outputs = puncture[i%puncture.size()];
+        if (!fac && i >= int(length)) outputs = (i == int(length) && remainder) ? "012" : "01";
+        for (char j : outputs) {
+            uint8_t x = 0;
+            for (char tap : taps[(j-'0')%3]) {
+                int k = i-(tap-'0');
+                if (k >= 0) x ^= data[k];
+            }
+            coded.push_back(x);
+        }
+    }
+    int s = 1;
+    while (s < int(coded.size())) s *= 2;
+    Bits transmitted;
+    for (int index = 0; transmitted.size() < coded.size(); index = (t*index+s/4-1)%s)
+        if (index < int(coded.size())) transmitted.push_back(coded[index]);
+    return transmitted;
+}
+
+static Cells modulate(const Bits& a, const Bits& b = {})
+{
+    check(a.size()%2 == 0 && (b.empty() || a.size() == b.size()),"level length");
+    auto axis = [&](size_t i) {
+        constexpr float levels[] = {3,-1,1,-3};
+        if (b.empty()) return (a[i] ? -1.f : 1.f)/std::sqrt(2.f);
+        return levels[2*a[i]+b[i]]/std::sqrt(10.f);
+    };
+    Cells cells;
+    for (size_t i = 0; i < a.size(); i += 2)
+        cells.push_back({{axis(i),axis(i+1)},1.f});
+    return cells;
+}
+
+static Bits pattern(size_t count)
+{
+    Bits data;
+    unsigned x = 7358;
+    while (data.size() < count) {
+        x = x*1664525u+1013904223u;
+        data.push_back(x>>31);
+    }
+    return data;
+}
+
+int main()
+{
+    auto order = permutation(MuxCells,5);
+    check(order[0] == 0 && order[1] == 2047 && order[2] == 4090,"cell order");
+    std::sort(order.begin(),order.end());
+    for (int i = 0; i < MuxCells; ++i) check(order[i] == i,"cell permutation");
+
+    Bits fac = pattern(108), raw = fac;
+    appendCRC(raw,8,0x1d);
+    auto cells = modulate(encode(randomize(raw),{"0123"},21,true));
+    cells[53].value *= -1.f;
+    check(decodeFAC(cells) == fac,"FAC bit correction");
+    raw.back() ^= 1;
+    check(decodeFAC(modulate(encode(randomize(raw),{"0123"},21,true))).empty(),"bad FAC CRC");
+    for (bool robust : {false,true}) {
+        Bits sdc = pattern(robust ? 444 : 908);
+        raw = sdc;
+        appendCRC(raw,16,0x1021);
+        raw.resize(robust ? 465 : 930);
+        auto transmit = [&] { return modulate(encode(randomize(raw),{robust ? "0123" : "01"},21)); };
+        check(decodeSDC(transmit(),robust) == sdc,"SDC coding");
+        raw[104] ^= 1;
+        check(decodeSDC(transmit(),robust).empty(),"bad SDC CRC");
+    }
+
+    // Annex J.5 capacities. Zero coded bits give the PRBS at the output.
+    constexpr int sizes[][4] = {{3727,4969,5962,7454},{9938,12243,14907,18635}};
+    for (int q : {0,1}) for (int p = 0; p < 4; ++p) {
+        Bits zero(2*MuxCells);
+        auto grid = modulate(zero,q ? zero : Bits{});
+        check(decodeMSC(grid,q,0,p,0) == randomize(Bits(sizes[q][p])),"MSC capacity");
+        check(decodeMSC(grid,q,0,p,9999).empty(),"oversized part A");
+    }
+    auto data = pattern(14907);
+    auto bits = randomize(data);
+    auto split = bits.begin()+4969;
+    // 14908 modulo 3 is 1. Add b2 to the first tail symbol of both levels.
+    auto first = encode(Bits(bits.begin(),split),{"012"},13,false,1);
+    auto last = encode(Bits(split,bits.end()),{"01","0"},21,false,1);
+    check(decodeMSC(modulate(first,last),true,0,2,0) == data,"16-QAM level recovery");
+    std::cout << "Mode E channel tests passed\n";
+}
