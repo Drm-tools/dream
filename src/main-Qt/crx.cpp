@@ -32,8 +32,11 @@ CRx::run()
     {
         // set the frequency from the command line or ini file
         int iFreqkHz = rx.GetParameters()->GetFrequency();
-        if (iFreqkHz != -1)
-            rx.SetFrequency(iFreqkHz);
+        //Only initially tune iff input is a tuner.
+	    if (rx.InputIsTuner()) {
+            if (iFreqkHz != -1)
+                rx.SetFrequency(iFreqkHz);
+		}
 
 #ifdef USE_CONSOLEIO
         if (rx.GetSettings() != nullptr)
@@ -55,6 +58,15 @@ CRx::run()
             case RM_AM: emit amModeStarted(); break;
             case RM_FM: emit fmModeStarted(); break;
             case RM_NONE:;
+            }
+
+            // Sync logging to an external rig only when it returned a valid
+            // frequency. A sound card can also be used without a CAT rig.
+            if (!rx.InputIsTuner()) {
+                int tunedKhz = -1;
+                rx.GetTunedFrequency(tunedKhz, rx.GetReceiverMode() == RM_DRM);
+                if (tunedKhz > 0)
+                    rx.FreqChanged(tunedKhz);
             }
 
             /* Set run flag so that the thread can work */
