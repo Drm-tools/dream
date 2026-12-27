@@ -72,6 +72,25 @@ def check_files(work, iq, audio):
         raise RuntimeError("Invalid input should fail before opening the output")
 
 
+def check_slide(work, iq, audio, pcm):
+    # A real, multi-packet PNG. Its last packet also exercises padding.
+    slide = pathlib.Path(__file__).resolve().parents[1] / "src/GUI-QT/res/CSAudSNRHist.png"
+    run(work, "-t", "-I", "-", "--iq-out", iq, "--mode-e-slide", slide,
+        "--mode-e-robust-sdc", "--mode-e-protection", "0", pcm=pcm * 2)
+    log = run(work, "-f", iq, "-w", audio)
+    if f"Mode E MOT slideshow: {slide.stat().st_size} bytes" not in log or "errors=0" not in log:
+        raise RuntimeError(log)
+    check_audio(audio)
+    if (iq.parent / slide.name).exists():
+        raise RuntimeError("Unexpected extraction of a broadcast filename")
+    iq.unlink()
+    audio.unlink()
+    run(work, "-t", "-I", "-", "--iq-out", iq, "--mode-e-slide", "missing.png",
+        pcm=pcm, expect_success=False)
+    if iq.exists():
+        raise RuntimeError("Invalid slide should fail before opening the output")
+
+
 def main():
     pcm = array.array("h", (round(7500 * math.sin(math.tau * f * n / RATE))
                             for n in range(RATE * 2) for f in TONES))
@@ -84,6 +103,7 @@ def main():
         run(work, "-t", "--mode-e-qam", "8", "--iq-out", iq, expect_success=False)
         if "--sndfile" in sys.argv:
             check_files(work, iq, audio)
+        check_slide(work, iq, audio, pcm.tobytes())
         for qam in (4, 16):
             for level in range(4):
                 robust = ["--mode-e-robust-sdc"] if level == 0 else []

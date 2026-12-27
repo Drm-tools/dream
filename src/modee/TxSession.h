@@ -12,7 +12,7 @@ namespace modee {
 struct TxOptions {
     explicit TxOptions(const CSettings&);
     Programme service;
-    std::string file, input, iqFile;
+    std::string file, input, iqFile, slide;
 #ifdef HAVE_SDR_TX
     SoapyTxConfig radio;
 #endif

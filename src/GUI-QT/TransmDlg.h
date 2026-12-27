@@ -83,6 +83,7 @@ protected:
     QComboBox* modeEInput;
     QWidget* fileOutput;
     QLineEdit* iqPath;
+    QLineEdit* modeESlide;
     QMenu* soundMenu;
     QLabel *profile, *capacity;
     CTx&                tx; /* Working thread object */
