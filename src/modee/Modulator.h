@@ -11,6 +11,10 @@ struct Programme {
     bool qam16 = false;
     int protection = 2;
     bool robustSDC = false;
+    // One MOT packet per 100 ms logical frame, including header and CRC.
+    static constexpr int SlideBytes = 64;
+    bool slideshow = false;
+    int audioBytes() const { return muxBytes(qam16,protection) - (slideshow ? SlideBytes : 0); }
     std::vector<uint8_t> type9;
 };
 

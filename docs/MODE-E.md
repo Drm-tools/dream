@@ -32,6 +32,19 @@ decode or `-O -` for raw stereo PCM. The `-w` option directs decoded audio
 to a stereo WAV file instead of the sound device. Gaps in reception are
 skipped in the file.
 
+## Data applications
+
+Dream shows the application beside the service label. Click the numbered
+service button to open its viewer, or use **View → Multimedia Dialog**
+(Alt+U). Selecting a separate data service leaves the audio playing.
+**Settings → Multimedia Settings** controls the shared data directory.
+
+The receiver passes DAB packet applications to Dream's existing MOT
+Slideshow, Journaline, Programme Guide and Broadcast Website handlers.
+The website viewer requires Qt WebEngine. The decoder follows one data
+stream at a time and uses the packet IDs within it. In console mode,
+completed slides are reported by size on stderr.
+
 ## Use an SDR
 
 Build with `ENABLE_SOAPYSDR=ON`. Select the radio by name in the input
@@ -98,6 +111,12 @@ the final block with silence and add three superframes to drain the encoder
 and interleaver. An explicit stop skips this drain.
 
 This implementation carries one stereo audio service with short ID 0.
+To send a picture alongside the audio, use **Service 1 → MOT slideshow**
+or add `--mode-e-slide station.png` to the transmitter command. Choose
+a PNG or JPEG up to 1 MiB. Dream repeats the image in stream 1 at
+5.12 kbit/s including framing. Small images arrive faster. Clear the
+field to return the full capacity to audio.
+
 The default label is `Dream DRM+` and the test service ID is `0xD00001`.
 Use `--mode-e-label` (up to 16 characters) and `--mode-e-id` (decimal)
 to change them. The SDC uses rate 1/2 by default. Select
@@ -149,9 +168,10 @@ The complex input bypasses the narrowband IF conversion used for modes A–D.
   cells. The Mode E decoder handles the six-output mother code.
 * Clauses 5 and 6 define the FAC and SDC fields and mapping of two
   100 ms logical frames to one 200 ms audio superframe. The receiver
-  uses Dream's audio parsers and codecs. It reads SDC types 0, 1 and 9.
-  The transmitter generates these same entities. Data applications, text
-  display and alternative-frequency switching are outside this path.
+  uses Dream's audio parsers and codecs. Both directions use SDC types
+  0, 1, 5 and 9. Clause 6.6 packet data uses the same encoder and decoder
+  as modes A–D. Synchronous data, packet FEC recovery, text display and
+  alternative-frequency switching remain outside this path.
 * The transmitter assembles four multiplex frames, applies the six-frame
   interleaver and maps two dummy cells at the end of each superframe.
   Time, gain and AFS references follow tables 57–61. A 12-sample cyclic
@@ -168,7 +188,7 @@ ctest --test-dir build -R '^modee' --output-on-failure
 With vendored FDK and Python 3 available, CTest also runs a local
 PCM → I/Q → PCM loopback across both constellations, all four equal
 protection levels and both SDC rates. It checks the recovered tones in
-the left and right channels. No test in this set enables RF.
+the left and right channels and a multi-packet MOT slide. No test in this set enables RF.
 
 For an optional end-to-end check with the local Edinburgh trial archive,
 build with `ENABLE_SNDFILE=ON` and `ENABLE_VENDORED_FDK=ON`. The script

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "TxSession.h"
+#include "../datadecoding/DataEncoder.h"
 #include "../DataIO.h"
 #include "../sourcedecoders/AudioSuperframeWriter.h"
 #include "../sourcedecoders/AudioCodec.h"
@@ -17,6 +18,7 @@
 #endif
 #endif
 #include <filesystem>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -28,7 +30,7 @@
 namespace modee {
 TxOptions::TxOptions(const CSettings& s)
     : file(s.Get("command","fileio")), input(s.Get("Transmitter","snddevin")),
-      iqFile(s.Get("command","iq-out"))
+      iqFile(s.Get("command","iq-out")), slide(s.Get("command","mode-e-slide"))
 {
     service.label = s.Get("command","mode-e-label",service.label);
     service.serviceId = s.Get("command","mode-e-id",service.serviceId);
@@ -50,6 +52,7 @@ struct Codecs {
 };
 
 class ProgrammeEncoder {
+    std::unique_ptr<CDataEncoder> data;
     Codecs codecs;
     CAudioCodec* codec = nullptr;
     int bytes = 0, count = 0, payload = 0;
@@ -87,9 +90,29 @@ class ProgrammeEncoder {
 
 public:
     ~ProgrammeEncoder() { if (codec) codec->EncClose(); }
-    void open(Programme& p)
+    void open(TxOptions& options)
     {
-        bytes = muxBytes(p.qam16,p.protection);
+        Programme& p = options.service;
+        p.slideshow = !options.slide.empty();
+        if (p.slideshow) {
+            const std::filesystem::path path(options.slide);
+            unsigned char header[8];
+            if (!std::filesystem::is_regular_file(path) ||
+                !std::ifstream(path,std::ios::binary).read(reinterpret_cast<char*>(header),sizeof(header)))
+                throw std::runtime_error("Cannot read MOT slide");
+            const bool png = std::memcmp(header,"\x89PNG\r\n\x1a\n",8) == 0;
+            if (!png && !(header[0] == 0xff && header[1] == 0xd8 && header[2] == 0xff))
+                throw std::runtime_error("Use a PNG or JPEG image for the MOT slide");
+            if (std::filesystem::file_size(path) > 1024*1024)
+                throw std::runtime_error("Choose an MOT slide of at most 1 MiB");
+            data = std::make_unique<CDataEncoder>();
+            data->GetSliShowEnc()->SetPathRemoval(true);
+            data->GetSliShowEnc()->AddFileName(options.slide,png ? "png" : "jpg");
+            CParameter params;
+            params.Service[0].DataParam.iPacketLen = Programme::SlideBytes-3;
+            data->Init(params);
+        }
+        bytes = p.audioBytes();
         // Use the 24 kHz core with SBR for the lower bit rates and a
         // 48 kHz AAC core for the wider 16-QAM profiles.
         CAudioParam params;
@@ -119,6 +142,13 @@ public:
             auto mid = bits.begin()+8*bytes;
             frames[2*i].assign(bits.begin(),mid);
             frames[2*i+1].assign(mid,bits.end());
+        }
+        if (data) {
+            CVector<_BINARY> packet;
+            for (auto& frame : frames) {
+                data->GeneratePacket(packet);
+                frame.insert(frame.end(),packet.begin(),packet.end());
+            }
         }
         return frames;
     }
@@ -351,12 +381,15 @@ void transmit(TxOptions options, TxControl& control)
     if (!rf) {
         if (std::filesystem::path(options.iqFile).extension() != ".iq192")
             throw std::runtime_error("Use the .iq192 extension for Mode E output");
+        if (!options.slide.empty() && std::filesystem::exists(options.iqFile) &&
+            std::filesystem::equivalent(options.slide,options.iqFile))
+            throw std::runtime_error("Choose an I/Q output different from the MOT slide");
         if (!options.file.empty() && std::filesystem::exists(options.iqFile) &&
             std::filesystem::equivalent(options.file,options.iqFile))
             throw std::runtime_error("Audio input and I/Q output must differ");
     }
     ProgrammeEncoder encoder;
-    encoder.open(options.service);
+    encoder.open(options);
     Modulator modulator(options.service);
     Source source(options);
     Output output;

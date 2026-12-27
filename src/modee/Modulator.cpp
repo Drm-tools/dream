@@ -51,9 +51,19 @@ SymbolsIQ sdc(const Programme& p)
         append(bits,type,4);
         append(bits,initial,4);
     };
-    entity(0,3,p.protection);
+    entity(0,p.slideshow ? 6 : 3,p.protection);
     append(bits,0,12);
-    append(bits,muxBytes(p.qam16,p.protection),12);
+    append(bits,p.audioBytes(),12);
+    if (p.slideshow) {
+        append(bits,0,12);
+        append(bits,Programme::SlideBytes,12);
+        entity(5,4,1); // audio service 0, stream 1 (§6.4.3.6)
+        append(bits,3,2); // packet mode, data units
+        append(bits,0,2); // packet ID
+        append(bits,1,4); // no enhancement, DAB application
+        append(bits,Programme::SlideBytes-3,8);
+        append(bits,2,16); // reserved bits and MOT Slideshow application ID
+    }
     entity(9,p.type9.size(),0);
     for (auto byte : p.type9) append(bits,byte,8);
     entity(1,p.label.size(),0);

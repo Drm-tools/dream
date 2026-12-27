@@ -264,6 +264,7 @@ CSettings::ParseArguments(int argc, char **argv)
             }
         }
         Put("command", "iq-out", string());
+        Put("command", "mode-e-slide", string());
         Put("command", "mode-e-label", string("Dream DRM+"));
         Put("command", "mode-e-id", 0xD00001);
         Put("command", "mode-e-qam", 4);
@@ -287,7 +288,7 @@ CSettings::ParseArguments(int argc, char **argv)
                 Put("command", "mode-e-robust-sdc", true);
                 continue;
             }
-            if (arg == "--iq-out" || arg == "--mode-e-label") {
+            if (arg == "--iq-out" || arg == "--mode-e-slide" || arg == "--mode-e-label") {
                 GetStringArgument(argc, argv, i, arg, arg, strArgument);
                 Put("command", arg.substr(2), strArgument);
                 continue;
@@ -785,6 +786,7 @@ CSettings::UsageArguments()
         "  --mode-e-qam <4|16>          MSC constellation (default 4)\n"
         "  --mode-e-protection <0..3>   MSC equal protection level (default 2)\n"
         "  --mode-e-robust-sdc          use rate 1/4 for service description (default 1/2)\n"
+        "  --mode-e-slide <image>       repeat a PNG or JPEG as MOT slideshow (5.12 kbit/s)\n"
         "  --mode-e-label <s>           programme label (up to 16 characters)\n"
         "  --mode-e-id <n>              24-bit service ID (decimal)\n"
 		"  --mode-e-service <0..3>      select audio by short ID (default first audio service)\n"

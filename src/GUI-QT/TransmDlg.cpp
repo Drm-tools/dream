@@ -744,7 +744,7 @@ void TransmDialog::initModeE()
     TextLabelServiceID->setText(tr("Service ID (hex)"));
     auto bandwidth = new QLabel(tr("100 kHz   ·   192 kS/s I/Q   ·   Zero IF"));
     GroupBoxBandwidth->layout()->addWidget(bandwidth);
-    auto audio = new QGroupBox(tr("Audio"));
+    auto audio = new QGroupBox(tr("Audio and data"));
     horizontalLayout_5->addWidget(audio,1);
     auto form = new QFormLayout(audio);
     modeEInput = new QComboBox;
@@ -761,6 +761,20 @@ void TransmDialog::initModeE()
         if (!path.isEmpty()) selectAudioFile(path);
     });
 #endif
+    modeESlide = new QLineEdit(QString::fromStdString(options.slide));
+    modeESlide->setPlaceholderText(tr("Optional PNG or JPEG"));
+    modeESlide->setClearButtonEnabled(true);
+    auto slideRow = new QHBoxLayout;
+    slideRow->addWidget(modeESlide,1);
+    auto chooseSlide = new QPushButton(tr("Choose image…"));
+    slideRow->addWidget(chooseSlide);
+    form->addRow(tr("MOT slideshow"),slideRow);
+    connect(chooseSlide,&QPushButton::clicked,this,[this] {
+        const auto path = QFileDialog::getOpenFileName(this,tr("MOT slideshow"),QString(),
+                                                       tr("Images (*.png *.jpg *.jpeg *.PNG *.JPG *.JPEG)"));
+        if (!path.isEmpty()) modeESlide->setText(path);
+    });
+    connect(modeESlide,&QLineEdit::textChanged,this,&TransmDialog::updateModeEProfile);
     profile = new QLabel;
     form->addRow(tr("Stereo codec"),profile);
     capacity = new QLabel;
@@ -871,7 +885,9 @@ void TransmDialog::updateModeEProfile()
     const bool qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
     profile->setText(qam16 ? tr("AAC · 48 kHz") : tr("HE-AAC · 24 kHz core + SBR"));
     const int bytes = modee::muxBytes(qam16,ComboBoxMSCProtLev->currentIndex());
-    capacity->setText(tr("%1 kbit/s").arg(bytes*0.08,0,'f',2));
+    const int slide = modeESlide->text().isEmpty() ? 0 : modee::Programme::SlideBytes;
+    capacity->setText(slide ? tr("%1 audio + %2 MOT (kbit/s)").arg((bytes-slide)*0.08,0,'f',2)
+                               .arg(slide*0.08,0,'f',2) : tr("%1 kbit/s").arg(bytes*0.08,0,'f',2));
 }
 
 void TransmDialog::updateOutput()
@@ -929,6 +945,7 @@ bool TransmDialog::prepareModeE()
     const auto source = modeEInput->currentData().toString().toStdString();
     options.file = file ? source : "";
     options.input = file ? "" : source;
+    options.slide = modeESlide->text().toStdString();
     options.iqFile.clear();
 #ifdef HAVE_SDR_TX
     if (!tx.sdrConfig().device.empty()) return true;
