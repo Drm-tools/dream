@@ -425,6 +425,11 @@ soapysdr {
     DEFINES += USE_SOAPYSDR
 	HEADERS += src/sound/drm_soapySDR.h
 	SOURCES += src/sound/drm_soapySDR.cpp
+    HEADERS += src/sound/SoapyRxControls.h
+    contains(QT,gui) {
+        SOURCES += src/GUI-QT/SoapyRxPanel.cpp
+        HEADERS += src/GUI-QT/SoapyRxPanel.h
+    }
     LIBS += -lSoapySDR
     message("with SoapySDR")
     !no-sdr-tx {
