@@ -28,6 +28,14 @@ It receives AAC and HE-AAC with FAAD2 if `libfaad_drm` is
 installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
 builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
 
+## Console transmitter
+
+Service keys: `codec` (AAC, xHE-AAC), `audiomode` (mono | stereo | pstereo),
+`sbr` (0|1), `audiosamplerate` (12000|24000|48000 where allowed). Input and
+output may be "-" (stdin/stdout, stereo) or "-mono". The transmitter stops
+at end of input. For IQ output use an IF of 5000 Hz or more (default 6000);
+at 0 Hz the signal does not decode.
+
 ## xHE-AAC settings
 
 Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
@@ -38,14 +46,6 @@ Missing or invalid values use -23 LUFS.
 
 The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
 left after signalling and framing. If stereo cannot fit, Dream retries in mono.
-
-## Console transmitter
-
-Service keys: `codec` (AAC, xHE-AAC), `audiomode` (mono | stereo | pstereo),
-`sbr` (0|1), `audiosamplerate` (12000|24000|48000 where allowed). Input and
-output may be "-" (stdin/stdout, stereo) or "-mono". The transmitter stops
-at end of input. For IQ output use an IF of 5000 Hz or more (default 6000);
-at 0 Hz the signal does not decode.
 
 ## Tested
 
