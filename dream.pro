@@ -110,7 +110,6 @@ contains(QT,gui) {
         src/GUI-QT/AACCodecParams.cpp \
         src/GUI-QT/MDITxDlg.cpp \
         src/GUI-QT/TransmDlg.cpp \
-        src/GUI-QT/ModeETxWindow.cpp \
         src/GUI-QT/ModeEWindow.cpp \
         src/GUI-QT/main.cpp
 }

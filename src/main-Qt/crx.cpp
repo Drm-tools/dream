@@ -1,5 +1,6 @@
 #include "crx.h"
 #include "qeventloop.h"
+#include <QThread>
 #ifdef USE_CONSOLEIO
 # include "../linux/ConsoleIO.h"
 #endif
@@ -33,7 +34,7 @@ CRx::run()
         // set the frequency from the command line or ini file
         int iFreqkHz = rx.GetParameters()->GetFrequency();
         //Only initially tune iff input is a tuner.
-	    if (rx.InputIsTuner()) {
+	    if (!wideband && rx.InputIsTuner()) {
             if (iFreqkHz != -1)
                 rx.SetFrequency(iFreqkHz);
 		}
@@ -49,6 +50,18 @@ CRx::run()
 
         do
         {
+            // The input, audio output and codec list have one owner. Release
+            // the narrowband stream before accepting a wideband start.
+            if (wideband) {
+                rx.CloseSoundInterfaces();
+                emit modeEReady();
+                while (wideband && !quitting) {
+                    eventLoop.processEvents();
+                    QThread::msleep(20);
+                }
+                if (quitting) break;
+                rx.SetReceiverMode(RM_DRM);
+            }
             rx.InitReceiverMode();
             rx.SetInStartMode();
 
@@ -87,11 +100,11 @@ CRx::run()
                 eRunState = CConsoleIO::Update();
 #endif
             }
-            while (eRunState == RUNNING);
+            while (eRunState == RUNNING && !wideband && !quitting);
 
             /* Restore some parameter previously set by SetInput() */
         }
-        while (eRunState == RESTART);
+        while ((eRunState == RESTART || wideband) && !quitting);
 
         rx.CloseSoundInterfaces();
 
@@ -185,8 +198,30 @@ void CRx::Restart()
     Start();
 }
 
+void CRx::setModeE(bool enabled)
+{
+    if (!enabled) modeEControl.stop = true;
+    wideband = enabled;
+}
+
+void CRx::runModeE(modee::Options options)
+{
+    // Called via a queued invocation on the same worker as DRM, AM and FM.
+    if (!wideband || quitting) return;
+    options.playback = rx.GetWriteData();
+    try {
+        const int result = modee::run(options, modeEControl);
+        emit modeEFinished(modeEControl.stop ? tr("Stopped") :
+            result ? tr("No Mode E signal found") : tr("End of recording"));
+    } catch (const std::exception& e) {
+        emit modeEFinished(QString::fromLocal8Bit(e.what()));
+    }
+}
+
 void CRx::Stop()
 {
+    quitting = true;
+    modeEControl.stop = true;
     eRunState = STOP_REQUESTED;
 }
 

@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "../DataIO.h"
 #include "../MSC/aacsuperframe.h"
 #include "../MSC/xheaacsuperframe.h"
 #include "../sourcedecoders/AudioCodec.h"
@@ -7,6 +8,10 @@
 #include "../util/Settings.h"
 #ifdef USE_SOAPYSDR
 #include "../sound/drm_soapySDR.h"
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 #endif
 #ifdef HAVE_LIBSNDFILE
 #include <sndfile.h>
@@ -29,7 +34,8 @@ class Audio {
     Progress& progress;
     const Options& options;
     std::unique_ptr<CSoundFactoryOut> outputs;
-    CSoundOutInterface* sound = nullptr;
+    CWriteData localPlayback;
+    CWriteData* playback = nullptr;
     CWaveFile wave;
     CAudioCodec* codec = nullptr;
     std::unique_ptr<AudioSuperFrame> parser;
@@ -55,7 +61,8 @@ class Audio {
             if (rate != waveRate) throw std::runtime_error("Sample rate changed during WAV recording");
             for (int i = 0; i < pcm.Size(); i += 2) wave.AddStereoSample(pcm[i],pcm[i+1]);
         } else if (options.output != "null") {
-            if (!sound) {
+            if (!playback) playback = options.playback;
+            if (!playback) {
                 outputs = std::make_unique<CSoundFactoryOut>();
                 std::string name = options.output;
                 if (name.empty()) {
@@ -63,14 +70,14 @@ class Audio {
                     outputs->Enumerate(names,descriptions,name);
                 }
                 outputs->SetItem(name);
-                sound = outputs->GetItem();
-                if (!sound) throw std::runtime_error("No sound output available");
+                localPlayback.SetSoundInterface(outputs->GetItem());
+                playback = &localPlayback;
             }
             if (bufferSize != pcm.Size() || progress.rate != rate) {
                 bufferSize = pcm.Size();
-                sound->Init(rate,bufferSize,true);
+                playback->OpenPlayback(rate,bufferSize);
             }
-            sound->Write(pcm);
+            playback->WriteAudio(pcm,pcm.Size());
         }
         progress.rate = rate;
         ++progress.audio;
@@ -104,6 +111,7 @@ class Audio {
             reset();
             return false;
         }
+        progress.audioParams = params;
         config = service.audioParams;
         serviceId = service.id;
         return true;
@@ -114,7 +122,7 @@ public:
     ~Audio()
     {
         reset();
-        if (sound) sound->Close();
+        if (playback) playback->Stop();
         CAudioCodec::UnrefCodecList();
     }
     void reset()
@@ -126,6 +134,7 @@ public:
         if (codec) codec->DecClose();
         codec = nullptr;
         selected = progress.selected = -1;
+        progress.audioOK = false;
     }
 
     void receive(int frame, const Bits& data, const Multiplex& mux, int choice)
@@ -167,7 +176,9 @@ public:
         block.ResetBitAccess();
         high.clear();
         low.clear();
+        progress.audioOK = false;
         if (!parser->parse(block)) { ++progress.errors; return; }
+        const auto previousErrors = progress.errors;
         for (unsigned i = 0; i < parser->getNumFrames(); ++i) {
             std::vector<uint8_t> bytes;
             uint8_t crc = 0;
@@ -179,6 +190,7 @@ public:
                 ++progress.errors;
             else play(left,right);
         }
+        progress.audioOK = parser->getNumFrames() && progress.errors == previousErrors;
     }
 };
 
@@ -234,15 +246,73 @@ void live(const Options& options, Receiver& rx, Control& control)
     }
     radio.SetItem(options.radio);
     radio.SetFrequency(options.frequencyKHz,false);
-    radio.Init(SampleRate,2*Block,true);
+    // Acquisition and FEC run in bursts. Keep draining the SDR while
+    // decoding a frame, and discard stale samples if the consumer stalls.
     CParameter params;
+    struct Packet {
+        std::array<short,2*Block> samples;
+        bool gap;
+    };
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::deque<Packet> queue;
+    std::exception_ptr failure;
+    std::atomic<bool> done{false};
     CVector<short> raw(2*Block);
-    std::array<IQ,Block> iq;
-    while (!control.stop) {
-        if (radio.Read(raw,params)) throw std::runtime_error("SoapySDR read failed at 192 kS/s");
-        for (int i = 0; i < Block; ++i) iq[i] = {double(raw[2*i]),double(raw[2*i+1])};
-        rx.feed(iq.data(),Block);
+    radio.Init(SampleRate,2*Block,true);
+    std::thread reader([&] {
+        try {
+            unsigned errors = 0;
+            while (!done && !control.stop) {
+                if (radio.Read(raw,params)) {
+                    if (++errors == 1) std::cerr << "Mode E: SDR stream interrupted" << std::endl;
+                    if (errors >= 8) throw std::runtime_error("SoapySDR read failed at 192 kS/s");
+                    continue;
+                }
+                std::lock_guard<std::mutex> lock(mutex);
+                if (queue.size() >= SampleRate/Block) {
+                    queue.clear();
+                    errors = 1;
+                    std::cerr << "Mode E: capture queue overrun" << std::endl;
+                }
+                queue.emplace_back();
+                auto& packet = queue.back();
+                std::copy_n(raw.begin(),2*Block,packet.samples.begin());
+                packet.gap = errors != 0;
+                errors = 0;
+                ready.notify_one();
+            }
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(mutex);
+            failure = std::current_exception();
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            done = true;
+        }
+        ready.notify_one();
+    });
+    try {
+        std::array<IQ,Block> iq;
+        while (!control.stop) {
+            std::unique_lock<std::mutex> lock(mutex);
+            ready.wait(lock,[&] { return done || !queue.empty(); });
+            if (failure) std::rethrow_exception(failure);
+            if (done) break;
+            auto packet = queue.front();
+            queue.pop_front();
+            lock.unlock();
+            if (packet.gap) rx.discontinuity();
+            for (int i = 0; i < Block; ++i)
+                iq[i] = {packet.samples[2*i]/32768.,packet.samples[2*i+1]/32768.};
+            rx.feed(iq.data(),Block);
+        }
+    } catch (...) {
+        done = true;
+        reader.join();
+        throw;
     }
+    reader.join();
 #else
     throw std::runtime_error("Use -f <IQ file> or enable SoapySDR reception");
 #endif

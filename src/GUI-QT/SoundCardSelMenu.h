@@ -53,6 +53,15 @@ public:
         CFileMenu* pFileMenu,
         QWidget* parent = 0);
 
+    // Mode E playback follows the decoded rate. Reuse the same device
+    // and channel actions without offering a conflicting rate selector.
+    QMenu* playbackMenu(QWidget* parent) {
+        auto menu = new QMenu(tr("Audio Output"),parent);
+        menu->addMenu(menuOutputDev);
+        menu->addMenu(menuOutputChannel);
+        return menu;
+    }
+
 protected:
     CTRx&               trx;
     QMenu*				menuSigInput;
@@ -105,6 +114,11 @@ class CFileMenu : public QMenu
 
 public:
     CFileMenu(CTRx& ntrx, QMainWindow* parent, QMenu* menuInsertBefore);
+    void showInputActions(bool visible) {
+        if (!trx.IsReceiver()) return;
+        actionOpenFile->setVisible(visible);
+        actionCloseFile->setVisible(visible);
+    }
 
 protected:
     CTRx&               trx;

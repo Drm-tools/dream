@@ -5,7 +5,8 @@
 #include "ctx.h"
 #include "../DrmTransmitter.h"
 
-CTx::CTx(CDRMTransmitter& nTx, CTRx *parent): CTRx(parent), tx(nTx), eRunState(STOPPED), bWaitForStart(false), bQuit(false)
+CTx::CTx(CDRMTransmitter& nTx, CTRx *parent): CTRx(parent), tx(nTx), eRunState(STOPPED), bWaitForStart(false), bQuit(false),
+    wideband(*nTx.GetSettings())
 {
 
 }
@@ -42,6 +43,12 @@ CTx::run()
             {
                 /* Initialization of the modules */
                 tx.SetLastError("");
+                if (modeE) {
+                    if (eRunState == STOP_REQUESTED || bQuit) break;
+                    eRunState = RUNNING;
+                    modee::transmit(wideband, modeEControl);
+                    break;
+                }
                 tx.Init();
                 /* Set run flag */
                 if (eRunState == STOP_REQUESTED || bQuit)
@@ -79,7 +86,7 @@ CTx::run()
             qWarning("Transmitter stopped: %s", error.what());
             tx.SetLastError(error.what());
         }
-        tx.Close();
+        if (!modeE) tx.Close();
         eRunState = STOPPED;
     } while (bWaitForStart && !bQuit);
     qDebug("Transmitter working thread complete");
@@ -140,13 +147,22 @@ void CTx::EnumerateOutputs(vector<string>& names, vector<string>& descriptions, 
 
 void CTx::Restart()
 {
+    if (modeE) {
+#ifdef HAVE_SDR_TX
+        wideband.radio = sdrConfig();
+#endif
+        modeEControl.left = modeEControl.right = -100;
+        modeEControl.underruns = 0;
+        modeEControl.stop = false;
+    }
     eRunState = RESTART;
 }
 
 void CTx::Stop()
 {
-    if (eRunState != STOPPED)
-        eRunState = STOP_REQUESTED;
+    modeEControl.stop = true;
+    auto state = eRunState.load();
+    while (state != STOPPED && !eRunState.compare_exchange_weak(state, STOP_REQUESTED)) {}
 }
 
 CSettings* CTx::GetSettings()
@@ -191,11 +207,13 @@ _REAL CTx::GetCarrierOffset()
 
 int CTx::GetLevelMeterLeft()
 {
+    if (modeE) return modeEControl.left;
     return tx.GetReadData()->GetLevelMeterLeft();
 }
 
 int CTx::GetLevelMeterRight()
 {
+    if (modeE) return modeEControl.right;
     return tx.GetReadData()->GetLevelMeterRight();
 }
 
@@ -297,6 +315,7 @@ SoapyTxConfig& CTx::sdrConfig()
 
 unsigned CTx::sdrUnderruns() const
 {
+    if (modeE) return modeEControl.underruns;
     return tx.GetTransData()->SDRUnderruns();
 }
 #endif

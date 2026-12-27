@@ -124,16 +124,11 @@ void SoapyTxButton::configure()
 {
     if (tx.isRunning())
         return;
-    configureOutput(this, tx.sdrConfig(), slider, &tx);
-    refresh();
-}
-
-void SoapyTxButton::configureOutput(QWidget* parent, SoapyTxConfig& cfg, QSlider* slider, CTx* narrowband)
-{
-    QDialog dialog(parent);
+    auto& cfg = tx.sdrConfig();
+    QDialog dialog(this);
     dialog.setWindowTitle(tr("SoapySDR transmitter"));
     auto form = new QFormLayout(&dialog);
-    auto enabled = new QCheckBox(narrowband ? tr("Use SDR output instead of the sound card")
+    auto enabled = new QCheckBox(!tx.isModeE() ? tr("Use SDR output instead of the sound card")
                                             : tr("Use SDR output instead of the I/Q file"));
     enabled->setChecked(!cfg.device.empty());
     form->addRow(enabled);
@@ -199,7 +194,7 @@ void SoapyTxButton::configureOutput(QWidget* parent, SoapyTxConfig& cfg, QSlider
     auto clock = field(tr("Clock source"), cfg.clock, tr("Device default"));
     auto settings = field(tr("Device settings"), cfg.settings, tr("key=value,key=value"));
     auto info = new QLabel(tr("Start transmits RF. Dream compensates for the %1 Hz IF.\n"
-                              "SDR output is off when Dream next opens.").arg(narrowband ? narrowband->GetCarrierOffset() : 0));
+                              "SDR output is off when Dream next opens.").arg(tx.isModeE() ? 0 : tx.GetCarrierOffset()));
     info->setWordWrap(true);
     form->addRow(info);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -322,7 +317,7 @@ void SoapyTxButton::configureOutput(QWidget* parent, SoapyTxConfig& cfg, QSlider
         }
         dialog.accept();
     });
-    if (dialog.exec() != QDialog::Accepted || (narrowband && narrowband->isRunning()))
+    if (dialog.exec() != QDialog::Accepted || tx.isRunning())
         return;
     if (!enabled->isChecked() || cfg.device != device->currentText().trimmed().toStdString()
             || cfg.channel != channel->text().trimmed().toStdString())
@@ -340,4 +335,5 @@ void SoapyTxButton::configureOutput(QWidget* parent, SoapyTxConfig& cfg, QSlider
     cfg.antenna = antenna->text().trimmed().toStdString();
     cfg.clock = clock->text().trimmed().toStdString();
     cfg.settings = settings->text().trimmed().toStdString();
+    refresh();
 }

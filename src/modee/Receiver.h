@@ -25,6 +25,7 @@ struct Status {
     int frame = -1; // 0..3, or -1 on loss of FAC
     bool inverted = false, sdc = false;
     double offsetHz = 0;
+    double levelDb = -100;
 };
 
 // One status report per RF frame. Multiplex callbacks start after
@@ -35,6 +36,7 @@ public:
     using Payload = std::function<void(int, const Bits&, const Multiplex&)>;
     Receiver(Report report, Payload payload);
     ~Receiver();
+    void discontinuity();
     void feed(const IQ* samples, size_t count);
 private:
     struct Impl;

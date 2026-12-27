@@ -73,8 +73,21 @@ protected:
 	void EnableAllControlsForSet();
 	void TabWidgetEnableTabs(QTabWidget* tabWidget, bool enable);
 
+    void initModeE();
+    bool prepareModeE();
+    void prepareNarrowband();
+    void updateModeEProfile();
+    void selectAudioFile(const QString& path);
+    void chooseIQFile();
+    void updateOutput();
+    QComboBox* modeEInput;
+    QGroupBox* modeEOutput;
+    QLineEdit* iqPath;
+    QMenu* soundMenu;
+    QLabel *profile, *capacity;
     CTx&                tx; /* Working thread object */
 #ifdef HAVE_SDR_TX
+    QLabel* outputLabel;
     SoapyTxButton* sdrButton = nullptr;
 #endif
 	CAboutDlg			AboutDlg;

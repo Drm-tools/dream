@@ -1,14 +1,16 @@
 # DRM+ (robustness mode E) receiver and transmitter
 
-Use **View → DRM+ (Mode E) receiver** in the Qt receiver, or run
-`dream --mode-e`. The menu opens a separate Dream process. Release the
-SDR in any other receiver before selecting it here.
+Open Dream and choose **DRM+ (E)** at the top of the receiver. The
+`dream --mode-e` shortcut preselects it. Selecting **DRM (A–D)** after
+stopping returns to narrowband reception in the same window. The receiver
+releases its previous stream before opening the next one.
 
 ## Listen to a recording
 
 Choose a file with **Browse** and press **Start**. The first audio service
-is selected automatically. Choose a different short ID in **Service** to
-switch programmes. The receiver needs several hundred milliseconds of
+is selected automatically. Use the numbered service buttons to switch
+programmes. Choose the playback device and channels under **Audio Output**
+before starting. The receiver needs several hundred milliseconds of
 signal to fill the interleaver and assemble its first audio superframe.
 
 Input must be complex baseband at 192,000 samples per second, centred on
@@ -32,7 +34,7 @@ skipped in the file.
 ## Use an SDR
 
 Build with `ENABLE_SOAPYSDR=ON`. Select **SoapySDR receiver**, click
-**Find receivers**, select a device and enter the centre frequency in kHz.
+**Find**, select a device and enter the centre frequency in kHz.
 The device must support complex reception at 192 kS/s. Check the device
 index each time the hardware configuration changes.
 
@@ -58,11 +60,13 @@ the radio's default gain settings.
 
 ## Generate a DRM+ signal
 
-Run `dream -t --mode-e` or select **Settings → DRM+ (Mode E) transmitter**
-in the transmitter window. Choose an audio input, set the service label and
-ID, then choose the MSC constellation and equal protection level. **Write
-I/Q file** saves complex baseband without opening an SDR. The receiver can
-read the resulting file directly.
+Run `dream -t` and choose **E (DRM+)** under **Robustness Mode**.
+The shortcut `dream -t --mode-e` preselects E in the same window.
+Choose a 48 kHz input under **Service 1**, enter a service label and
+hexadecimal ID, then set the MSC constellation and protection level.
+The codec and capacity follow the selected profile. **Output → Save as**
+sets the destination for **Start · Write I/Q**. The resulting `.iq192`
+file can be opened in the receiver. File output leaves the SDR idle.
 
 For a console loopback with a 48 kHz WAV file, use these commands.
 
@@ -98,7 +102,7 @@ error before opening the output.
 ### SoapySDR output
 
 Build with `ENABLE_SDR_TX=ON`. In **SDR output**, enable the radio, choose
-the device and enter the DRM centre frequency in Hz. **Start RF transmission**
+the device and enter the DRM centre frequency in Hz. **Start RF**
 activates the radio. Keep the output connected to a suitable test setup.
 The spectrum view monitors digital samples before the radio hardware.
 The live gain slider changes digital I/Q level. The configured radio gain
@@ -114,6 +118,9 @@ as the computer permits.
 ## Implementation and tests
 
 The reference is [ETSI ES 201 980 V4.3.1](https://www.etsi.org/deliver/etsi_es/201900_201999/201980/04.03.01_60/es_201980v040301p.pdf).
+The Qt transmitter and receiver each use one worker for all DRM modes.
+Modes A–E share sound card capture, SDR clock adaptation, level meters,
+audio superframe packing, SoapySDR output and receiver audio routing.
 The complex input bypasses the narrowband IF conversion used for modes A–D.
 
 * Clause 8 defines the 432-sample transform, 48-sample guard, 40 symbols

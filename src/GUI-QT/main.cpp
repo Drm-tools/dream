@@ -101,6 +101,12 @@ void guirx(CSettings &Settings, QApplication &app) {
 #else
   FDRMDialog mainDlg(dynamic_cast<CRx*>(trx), Settings);
 #endif
+  // The wideband pane has taken the I/Q and WAV paths. Never open
+  // those files a second time through the narrowband sound interfaces.
+  if (Settings.Get("command","mode-e",false)) {
+    Settings.Put("command","fileio",string());
+    Settings.Put("command","writewav",string());
+  }
   // Destroy child windows (including WebEngine pages) before QApplication exits.
   trx->LoadSettings(); // load settings after GUI initialised so LoadSettings
                      // signals get captured
@@ -155,8 +161,6 @@ bool txgc(CSettings &Settings, QCoreApplication &app, bool gui = true)
   } else if (gui) {
     dynamic_cast<CTx*>(trx)->SetWaitForStart(true); // transmit only after the Start button
     TransmDialog *pMainDlg = new TransmDialog(*dynamic_cast<CTx*>(trx));
-    trx->LoadSettings(); // load settings after GUI initialised so LoadSettings
-                       // signals get captured
     pMainDlg->show();
   } else {
     trx->LoadSettings();
@@ -195,8 +199,6 @@ void platform_init(QCoreApplication &app) {
 #endif
 }
 
-int modeETxWindow(const CSettings&, QApplication&);
-int modeEWindow(const CSettings&, QApplication&);
 
 int main(int argc, char **argv) {
 
@@ -223,8 +225,6 @@ int main(int argc, char **argv) {
 #endif
       QApplication app(argc, argv);
       platform_init(app);
-      if (Settings.Get("command", "mode-e", false))
-        return mode == "transmit" ? modeETxWindow(Settings, app) : modeEWindow(Settings, app);
 
       if (translator.load("dreamtr"))
         app.installTranslator(&translator);

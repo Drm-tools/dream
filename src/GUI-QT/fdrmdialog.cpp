@@ -36,8 +36,6 @@
 #include <QHideEvent>
 #include <QEvent>
 #include <QShowEvent>
-#include <QProcess>
-#include <QCoreApplication>
 #include <QCloseEvent>
 #include <QObject>
 #include "SlideShowViewer.h"
@@ -87,10 +85,6 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 
     /* Creation of file and sound card menu */
     pFileMenu = new CFileMenu(rx, this, menu_View);
-    auto modeE = menu_View->addAction(tr("DRM+ (Mode E) receiver…"));
-    connect(modeE, &QAction::triggered, this, [] {
-        QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--mode-e"});
-    });
     pSoundCardMenu = new CSoundCardSelMenu(rx, pFileMenu, this);
     menu_Settings->addMenu(pSoundCardMenu);
     connect(&rx, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
@@ -286,6 +280,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 	setBars(0);
 
 	/* Activate real-time timers */
+    initModeE();
     Timer.start(GUI_CONTROL_UPDATE_TIME);
 }
 
@@ -329,6 +324,7 @@ void FDRMDialog::OnSysTrayActivated(QSystemTrayIcon::ActivationReason reason)
 
 void FDRMDialog::OnSysTrayTimer()
 {
+    if (rx.isModeE()) return;
     QString Title, Message;
     if (rx.GetAcquisitionState() == AS_WITH_SIGNAL)
     {
@@ -486,6 +482,7 @@ void FDRMDialog::OnScheduleTimer()
 
 void FDRMDialog::OnTimer()
 {
+    if (rx.isModeE()) return;
     UpdateDRM_GUI(); // TODO move this to signal driven
 
     // do this here so GUI has initialised before we might pop up a message box
@@ -914,6 +911,7 @@ void FDRMDialog::ClearDisplay()
 
 void FDRMDialog::OnSoundFileChanged(QString s)
 {
+    if (rx.isModeE()) return;
     UpdateWindowTitle(s);
     ClearDisplay();
 }
@@ -990,6 +988,7 @@ void FDRMDialog::eventHide(QHideEvent*)
 
 void FDRMDialog::OnNewAcquisition()
 {
+    if (rx.isModeE()) return;
     rx.Restart();
 }
 
@@ -1001,6 +1000,10 @@ void FDRMDialog::OnSwitchMode(int newMode)
 
 void FDRMDialog::OnSelectAudioService(int shortId)
 {
+    if (rx.isModeE()) {
+        rx.modeEControl.service = shortId;
+        return;
+    }
     CParameter& Parameters = *rx.GetParameters();
 
     Parameters.Lock();
@@ -1012,6 +1015,7 @@ void FDRMDialog::OnSelectAudioService(int shortId)
 
 void FDRMDialog::OnSelectDataService(int shortId)
 {
+    if (rx.isModeE()) return;
     CParameter& Parameters = *rx.GetParameters();
     QWidget* pDlg = nullptr;
 

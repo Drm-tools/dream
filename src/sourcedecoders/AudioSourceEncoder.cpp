@@ -28,6 +28,7 @@
 
 #include "AudioSourceEncoder.h"
 #include <iostream>
+#include "AudioSuperframeWriter.h"
 
 
 /* Implementation *************************************************************/
@@ -190,58 +191,10 @@ cerr<<"Audio param changed"<<endl;
         /* Reset bit extraction access */
         (*pvecOutputData).ResetBitAccess();
 
-        /* Audio super-frame-header */
-        int iAudioFrameLength = 0;
-        for (int j = 0; j < iNumBorders; j++)
-        {
-            /* Accumulate audio frame length */
-            iAudioFrameLength += veciFrameLength[j];
-
-            /* Frame border in bytes (12 bits) */
-            if (bDrmSf) {
-                (*pvecOutputData).Enqueue(iAudioFrameLength, 12);
-            }
-        }
-
-        /* Byte-alignment (4 bits) in case of odd number of borders */
-        if ((iNumBorders & 1) && bDrmSf)
-            (*pvecOutputData).Enqueue(0, 4);
-
-        /* Higher protected part */
-        int iCurNumBytes = 0;
-        for (int j = 0; j < iNumAudioFrames; j++)
-        {
-            /* Data */
-            for (int i = 0; i < iNumHigherProtectedBytes; i++)
-            {
-                /* Check if enough data is available, set data to 0 if not */
-                if (i < veciFrameLength[j])
-                    (*pvecOutputData).Enqueue(audio_frame[j][i], 8);
-                else
-                    (*pvecOutputData).Enqueue(0, 8);
-
-                iCurNumBytes++;
-            }
-
-            /* CRCs */
-            if (bDrmSf)
-                (*pvecOutputData).Enqueue(aac_crc_bits[j], 8);
-        }
-
-        /* Lower protected part */
-        for (int j = 0; j < iNumAudioFrames; j++)
-        {
-
-            for (int i = iNumHigherProtectedBytes; i < veciFrameLength[j]; i++)
-            {
-                /* If encoder produced too many bits, we have to drop them */
-                if (iCurNumBytes < iAudioPayloadLen)
-                    (*pvecOutputData).Enqueue(audio_frame[j][i], 8);
-else cerr<<" Dropping byte because iCurNumBytes "<<iCurNumBytes<<">= iAudioPayloadLen "<<iAudioPayloadLen<<endl;
-
-                iCurNumBytes++;
-            }
-        }
+        const int iCurNumBytes = drm_audio::writeSuperframe(
+            iNumAudioFrames, iNumBorders, iNumHigherProtectedBytes, iAudioPayloadLen,
+            bDrmSf, veciFrameLength, aac_crc_bits, audio_frame,
+            [pvecOutputData](unsigned value, int width) { pvecOutputData->Enqueue(value, width); });
         if (!bDrmSf)
           iOutputBlockSize = iCurNumBytes * 8;
 
@@ -317,7 +270,7 @@ int CAudioSourceEncoderImplementation::InitAac(CAudioParam& audio, int superFram
     lEncSamprate = audio.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
     iNumAudioFrames = lEncSamprate == 12000 ? 5 : 10;
     iNumBorders = iNumAudioFrames - 1;
-    const int headerBytes = (iNumBorders * 12 + 7) / 8;
+    const int headerBytes = drm_audio::headerBytes(iNumBorders);
     // One core CRC per frame is stored separately from the audio payload.
     iAudioPayloadLen = superFrameBits / SIZEOF__BYTE - headerBytes - iNumAudioFrames;
 
@@ -331,9 +284,7 @@ int CAudioSourceEncoderImplementation::InitAac(CAudioParam& audio, int superFram
     lNumSampEncIn /= unsigned(iNumChannels);
 
     // SBR doubles the input sample count and rate, preserving frame duration.
-    const int frameMs = 400 / iNumAudioFrames;
-    const int payloadBytes = iAudioPayloadLen / iNumAudioFrames;
-    codec->EncSetBitrate(payloadBytes * SIZEOF__BYTE * 1000 / frameMs);
+    codec->EncSetBitrate(drm_audio::bitrate(iAudioPayloadLen, iNumAudioFrames, 400));
     return headerBytes;
 }
 

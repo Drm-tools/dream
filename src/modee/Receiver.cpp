@@ -259,6 +259,9 @@ struct Receiver::Impl {
                 if (facCell(s,k)) fac.push_back(grid[s][k+Edge]);
         Bits bits = decodeFAC(fac);
         Status status;
+        double peak = 1e-10;
+        for (int i = 0; i < Frame; ++i) peak = std::max(peak,std::norm(input[i]));
+        status.levelDb = 10*std::log10(peak);
         status.inverted = sense < 0;
         status.offsetHz = SampleRate*(radians/Tau+double(bin)/N);
         if (bits.empty() || field(bits,3,5) != 16 || (field(bits,8,2) != 0 && field(bits,8,2) != 3)) {
@@ -306,6 +309,13 @@ struct Receiver::Impl {
 
 Receiver::Receiver(Report r, Payload p) : impl(new Impl(std::move(r),std::move(p))) {}
 Receiver::~Receiver() = default;
+
+void Receiver::discontinuity()
+{
+    impl->input.clear();
+    impl->reset();
+    impl->report({},impl->mux);
+}
 
 void Receiver::feed(const IQ* samples, size_t count)
 {
