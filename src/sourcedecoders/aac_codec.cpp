@@ -266,6 +266,8 @@ AacCodec::Decode(const vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVect
        faad2 reports a successful decode with samples == 0 for the first SBR
        frame of a stream, and reading AUD_DEC_TRANSFROM_LENGTH samples out of
        its buffer anyway walks off the end of it. */
+    if (DecFrameInfo.samples == 0)
+        return CAudioCodec::DECODER_DELAY;
     const int iChannels = DecFrameInfo.channels > 0 ? int(DecFrameInfo.channels) : 1;
     int iLenDecOutPerChan = int(DecFrameInfo.samples) / iChannels;
     const int iCapacity = left.Size() < right.Size() ? left.Size() : right.Size();
