@@ -52,11 +52,13 @@ CRx::run()
             case RM_NONE:;
             }
 
-            //if input is not a tuner, change ini freq value to whatever it's currently tuned to.
-			if (!rx.InputIsTuner()) {
-                rx.GetTunedFrequency(iFreqkHz, (rx.GetReceiverMode()==RM_DRM));
-                //need to update parameters since SetFrequency() won't do it for us.
-                rx.FreqChanged(iFreqkHz);
+            // Sync logging to an external rig only when it returned a valid
+            // frequency. A sound card can also be used without a CAT rig.
+            if (!rx.InputIsTuner()) {
+                int tunedKhz = -1;
+                rx.GetTunedFrequency(tunedKhz, rx.GetReceiverMode() == RM_DRM);
+                if (tunedKhz > 0)
+                    rx.FreqChanged(tunedKhz);
             }
 
             /* Set run flag so that the thread can work */
