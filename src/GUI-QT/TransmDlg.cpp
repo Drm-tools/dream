@@ -29,6 +29,8 @@
 #include "TransmDlg.h"
 #include "SoundCardSelMenu.h"
 #include <QCloseEvent>
+#include <QProcess>
+#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QSpinBox>
@@ -426,6 +428,10 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
 
 	/* Set Menu ***************************************************************/
+    auto modeE = menu_Settings->addAction(tr("DRM+ (Mode E) transmitter…"));
+    connect(modeE, &QAction::triggered, this, [] {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {"-t", "--mode-e"});
+    });
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
     menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));

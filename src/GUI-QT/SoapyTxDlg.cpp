@@ -124,11 +124,17 @@ void SoapyTxButton::configure()
 {
     if (tx.isRunning())
         return;
-    auto& cfg = tx.sdrConfig();
-    QDialog dialog(this);
+    configureOutput(this, tx.sdrConfig(), slider, &tx);
+    refresh();
+}
+
+void SoapyTxButton::configureOutput(QWidget* parent, SoapyTxConfig& cfg, QSlider* slider, CTx* narrowband)
+{
+    QDialog dialog(parent);
     dialog.setWindowTitle(tr("SoapySDR transmitter"));
     auto form = new QFormLayout(&dialog);
-    auto enabled = new QCheckBox(tr("Use SDR output instead of the sound card"));
+    auto enabled = new QCheckBox(narrowband ? tr("Use SDR output instead of the sound card")
+                                            : tr("Use SDR output instead of the I/Q file"));
     enabled->setChecked(!cfg.device.empty());
     form->addRow(enabled);
 
@@ -193,7 +199,7 @@ void SoapyTxButton::configure()
     auto clock = field(tr("Clock source"), cfg.clock, tr("Device default"));
     auto settings = field(tr("Device settings"), cfg.settings, tr("key=value,key=value"));
     auto info = new QLabel(tr("Start transmits RF. Dream compensates for the %1 Hz IF.\n"
-                              "SDR output is off when Dream next opens.").arg(tx.GetCarrierOffset()));
+                              "SDR output is off when Dream next opens.").arg(narrowband ? narrowband->GetCarrierOffset() : 0));
     info->setWordWrap(true);
     form->addRow(info);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -316,7 +322,7 @@ void SoapyTxButton::configure()
         }
         dialog.accept();
     });
-    if (dialog.exec() != QDialog::Accepted || tx.isRunning())
+    if (dialog.exec() != QDialog::Accepted || (narrowband && narrowband->isRunning()))
         return;
     if (!enabled->isChecked() || cfg.device != device->currentText().trimmed().toStdString()
             || cfg.channel != channel->text().trimmed().toStdString())
@@ -334,5 +340,4 @@ void SoapyTxButton::configure()
     cfg.antenna = antenna->text().trimmed().toStdString();
     cfg.clock = clock->text().trimmed().toStdString();
     cfg.settings = settings->text().trimmed().toStdString();
-    refresh();
 }

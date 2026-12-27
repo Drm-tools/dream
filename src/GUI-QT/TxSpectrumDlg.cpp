@@ -16,7 +16,13 @@
 #include <cmath>
 
 TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
-    : QDialog(parent), tx(tx)
+    : TxSpectrumDlg(tx.sdrConfig(), [&tx] { return tx.isRunning(); }, parent)
+{
+    span->setCurrentIndex(1);
+}
+
+TxSpectrumDlg::TxSpectrumDlg(SoapyTxConfig& cfg, std::function<bool()> active, QWidget* parent)
+    : QDialog(parent), config(cfg), running(std::move(active))
 {
     setWindowTitle(tr("Dream — TX spectrum"));
     resize(800, 480);
@@ -30,7 +36,7 @@ TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
     for (int kHz : {25, 50, 100, 500})
         span->addItem(tr("%1 kHz").arg(kHz), kHz);
     span->addItem(tr("Full rate"), 0);
-    span->setCurrentIndex(1);
+    span->setCurrentIndex(3);
     tools->addWidget(span);
     hold = new QCheckBox(tr("Peak hold"));
     hold->setToolTip(tr("Keep the highest level observed in each FFT bin (orange)."));
@@ -82,7 +88,7 @@ TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
 void TxSpectrumDlg::showEvent(QShowEvent* event)
 {
     QDialog::showEvent(event);
-    tx.sdrConfig().levels->spectrum.request();
+    config.levels->spectrum.request();
     timer->start(200);
     refresh();
 }
@@ -95,7 +101,6 @@ void TxSpectrumDlg::hideEvent(QHideEvent* event)
 
 void TxSpectrumDlg::refresh()
 {
-    auto& config = tx.sdrConfig();
     auto& tap = config.levels->spectrum;
     const unsigned current = tap.session.load();
     const bool enabled = !config.device.empty();
@@ -107,7 +112,7 @@ void TxSpectrumDlg::refresh()
         redraw();
     }
     warning->setVisible(enabled && tap.fullScale.load());
-    if (!enabled || !tx.isRunning()) {
+    if (!enabled || !running()) {
         status->setText(!enabled ? tr("Select SDR output to monitor I/Q")
                         : spectrum.dbfs.empty() ? tr("Waiting for TX") : tr("Stopped · last spectrum"));
         return;

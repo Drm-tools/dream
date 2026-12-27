@@ -27,6 +27,9 @@
 \******************************************************************************/
 
 #include "DrmTransmitter.h"
+#ifdef HAVE_SDR_TX
+#include "sound/SoapyTxSettings.h"
+#endif
 #include <sstream>
 #include <iomanip>
 #include <cstdlib>
@@ -447,18 +450,7 @@ void CDRMTransmitter::LoadSettings() {
   string value, service;
 
 #ifdef HAVE_SDR_TX
-  auto& config = TransmitData.sdrConfig;
-  config.device = s.Get("command", "sdr-tx");
-  config.frequency = s.Get("command", "sdr-frequency");
-  config.rate = s.Get("command", "sdr-rate");
-  config.channel = s.Get("command", "sdr-channel", std::string("0"));
-  config.gain = s.Get("command", "sdr-gain");
-  config.gains = s.Get("command", "sdr-gains");
-  config.levels->gainDb = s.Get("command", "sdr-sample-gain", _REAL(0));
-  config.bandwidth = s.Get("command", "sdr-bandwidth");
-  config.antenna = s.Get("command", "sdr-antenna");
-  config.clock = s.Get("command", "sdr-clock");
-  config.settings = s.Get("command", "sdr-settings");
+  loadSoapyTxCommand(TransmitData.sdrConfig,s);
 #endif
 
   /* Sound card audio sample rate */

@@ -128,12 +128,14 @@ bool AacCodec::EncOpen(const CAudioParam& ap, unsigned long& samples, unsigned l
     const bool sbr = ap.eSBRFlag == CAudioParam::SB_USED;
     if (ap.eAudioCoding != CAudioParam::AC_AAC || (ps && !sbr) ||
         (!ps && ap.eAudioMode != CAudioParam::AM_MONO && ap.eAudioMode != CAudioParam::AM_STEREO) ||
-        (ap.eAudioSamplRate != CAudioParam::AS_12KHZ && ap.eAudioSamplRate != CAudioParam::AS_24KHZ))
+        (ap.eAudioSamplRate != CAudioParam::AS_12KHZ && ap.eAudioSamplRate != CAudioParam::AS_24KHZ &&
+         (ap.eAudioSamplRate != CAudioParam::AS_48KHZ || sbr)))
         return false;
     faac_params_init(&params, sizeof(params));
     params.stream_format = FAAC_STREAM_DRM;
     params.object_type = ps ? FAAC_OBJ_HE_AAC_V2 : sbr ? FAAC_OBJ_HE_AAC_V1 : FAAC_OBJ_LC;
-    const unsigned coreRate = ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    const unsigned coreRate = ap.eAudioSamplRate == CAudioParam::AS_48KHZ ? 48000 :
+                              ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
     params.sample_rate = sbr ? 2 * coreRate : coreRate;
     params.channels = ap.eAudioMode == CAudioParam::AM_MONO ? 1 : 2;
     params.input_format = FAAC_INPUT_16BIT;

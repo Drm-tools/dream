@@ -257,8 +257,18 @@ CSettings::ParseArguments(int argc, char **argv)
     for (int i = 1; i < argc; ++i)
         if (string(argv[i]) == "--mode-e") modeE = true;
     if (modeE && !bIsReceiver) {
-        cerr << "--mode-e is receive only" << endl;
-        exit(1);
+        for (int i = 1; i < argc; ++i) {
+            if (string(argv[i]) == "--mdiin") {
+                cerr << "Mode E accepts audio input only" << endl;
+                exit(1);
+            }
+        }
+        Put("command", "iq-out", string());
+        Put("command", "mode-e-label", string("Dream DRM+"));
+        Put("command", "mode-e-id", 0xD00001);
+        Put("command", "mode-e-qam", 4);
+        Put("command", "mode-e-protection", 2);
+        Put("command", "mode-e-robust-sdc", false);
     }
     Put("command", "mode-e", modeE);
     Put("command", "mode-e-service", -1);
@@ -271,8 +281,32 @@ CSettings::ParseArguments(int argc, char **argv)
 	for (int i = 1; i < argc; i++)
 	{
 		if (string(argv[i]) == "--mode-e") continue;
+        if (modeE && !bIsReceiver) {
+            const string arg(argv[i]);
+            if (arg == "--mode-e-robust-sdc") {
+                Put("command", "mode-e-robust-sdc", true);
+                continue;
+            }
+            if (arg == "--iq-out" || arg == "--mode-e-label") {
+                GetStringArgument(argc, argv, i, arg, arg, strArgument);
+                Put("command", arg.substr(2), strArgument);
+                continue;
+            }
+            if (arg == "--mode-e-qam" || arg == "--mode-e-protection" || arg == "--mode-e-id") {
+                const int maximum = arg == "--mode-e-id" ? 0xffffff : arg == "--mode-e-qam" ? 16 : 3;
+                GetNumericArgument(argc, argv, i, arg, arg, 0, maximum, rArgument);
+                if (!std::isfinite(rArgument) || rArgument != int(rArgument) ||
+                    (arg == "--mode-e-qam" && rArgument != 4 && rArgument != 16) ||
+                    (arg == "--mode-e-id" && !rArgument)) {
+                    cerr << "Invalid value for " << arg << endl;
+                    exit(1);
+                }
+                Put("command", arg.substr(2), int(rArgument));
+                continue;
+            }
+        }
         if (GetNumericArgument(argc, argv, i, "--mode-e-service", "--mode-e-service", 0, 3, rArgument)) {
-            if (!modeE || !std::isfinite(rArgument) || rArgument != int(rArgument)) {
+            if (!modeE || !bIsReceiver || !std::isfinite(rArgument) || rArgument != int(rArgument)) {
                 cerr << "--mode-e-service requires --mode-e and an integer short ID from 0 to 3" << endl;
                 exit(1);
             }
@@ -746,6 +780,13 @@ CSettings::UsageArguments()
 		"  -m <b>, --muteaudio <b>      mute audio output (0: off; 1: on)\n"
 		"  -b <b>, --reverb <b>         audio reverberation on drop-out (0: off; 1: on)\n"
 		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
+        "  -t --mode-e                  transmit DRM+ from 48 kHz audio (-f file, -I device or -I -)\n"
+        "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"
+        "  --mode-e-qam <4|16>          MSC constellation (default 4)\n"
+        "  --mode-e-protection <0..3>   MSC equal protection level (default 2)\n"
+        "  --mode-e-robust-sdc          use rate 1/4 for service description (default 1/2)\n"
+        "  --mode-e-label <s>           programme label (up to 16 characters)\n"
+        "  --mode-e-id <n>              24-bit service ID (decimal)\n"
 		"  --mode-e-service <0..3>      select audio by short ID (default first audio service)\n"
 		"  -f <s>, --fileio <s>         disable sound card, use file <s> instead\n"
 		"  -w <s>, --writewav <s>       write output to wave file\n"
