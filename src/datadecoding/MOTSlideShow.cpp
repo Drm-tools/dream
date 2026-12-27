@@ -66,11 +66,7 @@ CMOTSlideShowEncoder::TransformFilename(string strFileName)
     if (bRemovePath)
     {
         /* Keep only the filename */
-#ifdef _WIN32
-        const size_t pos = strFileName.rfind('\\');
-#else
-        const size_t pos = strFileName.rfind('/');
-#endif
+        const size_t pos = strFileName.find_last_of("/\\");
         if (pos != string::npos)
             strFileName.erase(0, pos + 1);
     }
