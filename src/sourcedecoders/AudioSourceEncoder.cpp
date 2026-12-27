@@ -399,7 +399,8 @@ CAudioSourceEncoderImplementation::InitInternalTx(CParameter & Parameters,
             if (Parameters.Service[iCurSelServ].AudioParam.eAudioMode == CAudioParam::AM_P_STEREO)
                 Parameters.Service[iCurSelServ].AudioParam.eSBRFlag = CAudioParam::SB_USED;
 
-            /* Open encoder instance */
+            /* Keep the SDC in sync with the AAC profile the encoder can produce. */
+            codec->EncUpdate(Parameters.Service[iCurSelServ].AudioParam);
             codec->EncOpen(Parameters.Service[iCurSelServ].AudioParam, lNumSampEncIn, lMaxBytesEncOut);
             lNumSampEncIn /= unsigned(iNumChannels);
 
@@ -634,7 +635,8 @@ CAudioSourceEncoderImplementation::InitInternalRx(CParameter& Parameters,
 
         const int iActEncOutBytes = (int) (iAudioPayloadLen / iNumAudioFrames);
 
-        /* Open encoder instance */
+        /* Keep the SDC in sync with the AAC profile the encoder can produce. */
+        codec->EncUpdate(Parameters.Service[iCurSelServ].AudioParam);
         codec->EncOpen(Parameters.Service[iCurSelServ].AudioParam, lNumSampEncIn, lMaxBytesEncOut);
 
         lNumSampEncIn /= iNumChannels;

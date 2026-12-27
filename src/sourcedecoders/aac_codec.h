@@ -30,6 +30,13 @@
 #define AAC_CODEC_H_
 
 #include "AudioCodec.h"
+#ifdef USE_FAAC3
+# include <faac.h>
+# include <faad3.h>
+# if !defined(FAAC_HAS_DRM) || !defined(FAAD_HAS_DRM)
+#  error "ENABLE_FAAC3 requires DRM-enabled FAAC and FAAD3 headers"
+# endif
+#else
 #ifdef USE_FAAD2_LIBRARY
 # include <neaacdec.h>
 #else
@@ -39,6 +46,7 @@
 # include <faac.h>
 #else
 # include "faac_dll.h"
+#endif
 #endif
 
 class AacCodec : public CAudioCodec
@@ -62,10 +70,18 @@ public:
 	virtual void EncSetBitrate(int iBitRate);
 	virtual void EncUpdate(CAudioParam& AudioParam);
 protected:
+    std::string fileName(const CParameter& Parameters) const override;
+#ifdef USE_FAAC3
+    faad_decoder* decoder = nullptr;
+    faac_encoder* encoder = nullptr;
+    faac_params params{};
+    std::vector<int16_t> pcm;
+    std::vector<uint8_t> packet;
+#else
 	NeAACDecHandle hFaadDecoder;
 	faacEncHandle hFaacEncoder;
-    std::string fileName(const CParameter& Parameters) const;
     int iEncChannels = 1;
+#endif
 };
 
 #endif // AAC_CODEC_H_

@@ -18,15 +18,40 @@ The fork (github.com/Drm-tools/fdk-aac_drm, `main`) adds the DRM AAC / HE-AAC
 encoder (AOT 143/144/145, 960-sample transform, HCR) and lower xHE-AAC bit
 rates (mono 4 kbit/s, stereo 10 kbit/s); see its `README.DRM.md`. `FdkAacEncCodec`
 asks the linked library at run time whether it has the DRM object types, so with a
-stock fdk-aac there is simply no AAC encoder. The source archives that GitHub makes
+stock fdk-aac Dream can use the FAAC encoder described below. The source archives that GitHub makes
 do not contain the submodule.
 
 Licence: the Fraunhofer fdk-aac licence is not GPL compatible, so fdk-aac is
 optional. Use `-DENABLE_FDK_AAC=ON` to link a system fdk-aac instead.
-With both options off, Dream has no xHE-AAC and cannot transmit AAC.
+With both FDK options off, Dream has no xHE-AAC. By default it tries the legacy AAC libraries.
 It receives AAC and HE-AAC with FAAD2 if `libfaad_drm` is
 installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
 builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
+
+### Native FAAC and FAAD3
+
+Build the DRM-enabled FreewareAdvancedAudio/faac sources with the default
+960-sample transform, SBR and PS features. The headers must define
+`FAAC_HAS_DRM` and `FAAD_HAS_DRM`. From the Dream source directory, with
+the FAAC source tree in `../faac`, run
+
+    meson setup build/faac ../faac --prefix="$PWD/build/codecs" -Dfrontend=false
+    meson install -C build/faac
+    cmake -S . -B build/native -DUSE_QT=OFF -DENABLE_FAAC3=ON -DCMAKE_PREFIX_PATH="$PWD/build/codecs"
+    cmake --build build/native
+
+For qmake, expose the installed `faac` and `faad3` pkg-config files and add
+`CONFIG+=faac3`. The native option replaces the legacy AAC library loader.
+If FDK is enabled too, Dream still selects it first for the formats it supports.
+
+FAAC transmits core AAC at 12 or 24 kHz with 960 samples per channel. Dream
+clears the SBR flag and uses regular stereo for a parametric stereo request
+when FAAC is selected. FAAD3 also receives HE-AAC and HE-AAC v2.
+Use the DRM FDK build to transmit HE-AAC, HE-AAC v2 or xHE-AAC.
+
+To check both directions against the DRM FDK fork, build
+`DreamTests/DrmAacTests.pro` with `CONFIG+=faac3` and run `tst_drmaac`.
+Add `CONFIG+=system-fdk` if the DRM fork is installed via pkg-config.
 
 ## Console transmitter
 
