@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "Modulator.h"
+#include "AudioOptions.h"
 #include <atomic>
 #include <functional>
 #ifdef HAVE_SDR_TX
@@ -9,12 +10,6 @@
 
 class CSettings;
 namespace modee {
-enum class Profile { Auto, AAC48, AAC24, HE, HEv2, XHE };
-struct AudioOptions {
-    Profile codec = Profile::Auto;
-    int channels = 2;
-    int kbps = 0; // zero selects automatic rate
-};
 struct AudioPlan {
     Profile codec;
     int bytes; // signalled stream size per 100 ms

@@ -778,14 +778,19 @@ void TransmDialog::initModeE()
     auto codecRow = new QHBoxLayout;
     modeECodec = new QComboBox;
     modeECodec->setAccessibleName(tr("Audio codec"));
-    modeECodec->addItem(tr("Automatic"),int(modee::Profile::Auto));
-    modeECodec->addItem(tr("AAC · 48 kHz"),int(modee::Profile::AAC48));
-    modeECodec->addItem(tr("AAC · 24 kHz"),int(modee::Profile::AAC24));
-    modeECodec->addItem(tr("HE-AAC · SBR"),int(modee::Profile::HE));
-    modeECodec->addItem(tr("HE-AAC v2 · PS"),int(modee::Profile::HEv2));
-    if (tx.CanEncode(CAudioParam::AC_xHE_AAC) || options.audio.codec == modee::Profile::XHE)
+    const auto supported = AACCodecParams::capabilities();
+    aacStereo = supported.stereo;
+    if (tx.CanEncode(CAudioParam::AC_AAC)) {
+        if (supported.sbr) modeECodec->addItem(tr("Automatic"),int(modee::Profile::Auto));
+        modeECodec->addItem(tr("AAC · 48 kHz"),int(modee::Profile::AAC48));
+        modeECodec->addItem(tr("AAC · 24 kHz"),int(modee::Profile::AAC24));
+        if (supported.sbr) modeECodec->addItem(tr("HE-AAC · SBR"),int(modee::Profile::HE));
+        if (supported.ps) modeECodec->addItem(tr("HE-AAC v2 · PS"),int(modee::Profile::HEv2));
+    }
+    if (tx.CanEncode(CAudioParam::AC_xHE_AAC))
         modeECodec->addItem(tr("xHE-AAC"),int(modee::Profile::XHE));
-    modeECodec->setCurrentIndex(modeECodec->findData(int(options.audio.codec)));
+    const int selected = modeECodec->findData(int(options.audio.codec));
+    if (selected >= 0) modeECodec->setCurrentIndex(selected);
     modeEChannels = new QComboBox;
     modeEChannels->setAccessibleName(tr("Audio channels"));
     modeEChannels->addItems({tr("Mono"),tr("Stereo")});
@@ -857,7 +862,9 @@ void TransmDialog::initModeE()
         TextLabelServiceLanguage->setVisible(!enabled);
         ComboBoxLanguage->setVisible(!enabled);
         audio->setVisible(enabled);
-        ShowButtonCodec(!enabled,4);
+        ButtonCodec->setVisible(enabled || iButtonCodecState == 0);
+        ButtonCodec->setEnabled(!enabled || modeECodec->count());
+        if (pAACCodecDlg) pAACCodecDlg->hide();
         if (enabled) {
             if (pOpusCodecDlg) pOpusCodecDlg->hide();
             if (!modeEInput->count()) {
@@ -914,7 +921,7 @@ void TransmDialog::selectAudioFile(const QString& path)
 modee::AudioOptions TransmDialog::modeEAudio() const
 {
     return {modee::Profile(modeECodec->currentData().toInt()),
-            modeEChannels->currentIndex()+1,modeEBitrate->value()};
+            modeEChannels->currentIndex()+1,modeEBitrate->value(),tx.modeEOptions().audio.loudness};
 }
 
 void TransmDialog::updateModeEProfile()
@@ -924,13 +931,24 @@ void TransmDialog::updateModeEProfile()
     service.qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
     service.protection = ComboBoxMSCProtLev->currentIndex();
     service.slideshow = !modeESlide->text().isEmpty();
-    const bool ps = modeEAudio().codec == modee::Profile::HEv2;
-    if (ps) {
-        QSignalBlocker block(modeEChannels);
-        modeEChannels->setCurrentIndex(1);
+    if (!modeECodec->count()) {
+        profile->setText(tr("No DRM audio encoder available"));
+        return;
     }
-    modeEChannels->setEnabled(!ps);
-    const auto plan = modee::planAudio(service,modeEAudio());
+    const auto codec = modeEAudio().codec;
+    const bool ps = codec == modee::Profile::HEv2;
+    const bool monoOnly = !aacStereo && codec != modee::Profile::XHE;
+    if (ps || monoOnly) {
+        QSignalBlocker block(modeEChannels);
+        modeEChannels->setCurrentIndex(ps ? 1 : 0);
+    }
+    modeEChannels->setEnabled(!ps && !monoOnly);
+    const auto audio = modeEAudio();
+    const auto plan = modee::planAudio(service,audio);
+    if (pAACCodecDlg) {
+        if (plan.codec == modee::Profile::XHE) pAACCodecDlg->hide();
+        else pAACCodecDlg->Refresh(audio.parameters(service.qam16),true);
+    }
     // From an odd value inherited from AAC, the next click must reach an even rate.
     const bool paired = plan.codec == modee::Profile::XHE && modeEBitrate->value()%2 == 0;
     modeEBitrate->setSingleStep(paired ? 2 : 1);
@@ -997,6 +1015,10 @@ bool TransmDialog::prepareModeE()
     service.qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
     service.protection = ComboBoxMSCProtLev->currentIndex();
     service.robustSDC = ComboBoxSDCConstellation->currentIndex() == 1;
+    if (!modeECodec->count()) {
+        QMessageBox::warning(this,tr("Audio codec"),tr("No DRM audio encoder available"));
+        return false;
+    }
     if (modeEInput->currentIndex() < 0) {
         QMessageBox::warning(this,tr("Audio input"),tr("Select a live input or an audio file."));
         return false;
@@ -1368,22 +1390,43 @@ void TransmDialog::OnButtonClearAllFileNames()
 
 void TransmDialog::OnButtonCodec()
 {
-	/* Create Codec Dialog if nullptr */
-    if(RadioButtonAAC->isChecked()) {
-        if (!pAACCodecDlg)
-        {
-            const int iShortID = 0; // TODO
-            CParameter& Parameters = *tx.GetParameters();
-            pAACCodecDlg = new AACCodecParams(Settings, Parameters, iShortID, this);
+    const bool wideband = tx.isModeE();
+    const bool xhe = wideband ? modeEAudio().codec == modee::Profile::XHE : RadioButtonXHEAAC->isChecked();
+    if (!xhe && (wideband || RadioButtonAAC->isChecked())) {
+        if (!pAACCodecDlg) {
+            pAACCodecDlg = new AACCodecParams(Settings, this);
+            connect(pAACCodecDlg, &AACCodecParams::parametersChanged, this, [this](const CAudioParam& ap) {
+                if (tx.isModeE()) {
+                    auto audio = modeEAudio();
+                    audio.setAAC(ap, ComboBoxMSCConstellation->currentIndex() == 1);
+                    const QSignalBlocker codecBlock(modeECodec), channelBlock(modeEChannels);
+                    modeECodec->setCurrentIndex(modeECodec->findData(int(audio.codec)));
+                    modeEChannels->setCurrentIndex(audio.channels-1);
+                    updateModeEProfile();
+                } else {
+                    auto& params = *tx.GetParameters();
+                    params.Lock();
+                    auto& audio = params.Service[0].AudioParam;
+                    audio.eAudioMode = ap.eAudioMode;
+                    audio.eAudioSamplRate = ap.eAudioSamplRate;
+                    audio.eSBRFlag = ap.eSBRFlag;
+                    audio.bParamChanged = true;
+                    params.Unlock();
+                }
+            });
         }
-        /* Toggle the visibility */
-        if (pAACCodecDlg)
-        {
-            pAACCodecDlg->Refresh();
-            pAACCodecDlg->Toggle();
+        if (wideband) {
+            updateModeEProfile();
+        } else {
+            auto& params = *tx.GetParameters();
+            params.Lock();
+            const auto audio = params.Service[0].AudioParam;
+            params.Unlock();
+            pAACCodecDlg->Refresh(audio, false);
         }
+        pAACCodecDlg->Toggle();
     }
-    else if (RadioButtonXHEAAC->isChecked()) {
+    else if (xhe) {
         CParameter& parameters = *tx.GetParameters();
         parameters.Lock();
         const int target = parameters.Service[0].AudioParam.iXheLoudness;
@@ -1394,7 +1437,7 @@ void TransmDialog::OnButtonCodec()
         auto* form = new QFormLayout(&dialog);
         auto* channels = new QComboBox(&dialog);
         channels->addItems({tr("Mono"), tr("Stereo")});
-        channels->setCurrentIndex(CheckBoxXHEStereo->isChecked() ? 1 : 0);
+        channels->setCurrentIndex(wideband ? modeEChannels->currentIndex() : int(CheckBoxXHEStereo->isChecked()));
         form->addRow(tr("&Channels"), channels);
         auto* loudness = new QSpinBox(&dialog);
         loudness->setRange(CAudioParam::XHE_MIN_LUFS, CAudioParam::XHE_MAX_LUFS);
@@ -1403,10 +1446,14 @@ void TransmDialog::OnButtonCodec()
         loudness->setToolTip(tr("Target for the live loudness leveler. Dream also signals this value to receivers."));
         form->addRow(tr("&Loudness target"), loudness);
         form->addRow(tr("Sample rate"), new QLabel(tr("48 kHz"), &dialog));
-        form->addRow(tr("Bit rate"), new QLabel(tr("Automatic (DRM capacity)"), &dialog));
-        auto* help = new QLabel(tr("Dream uses mono if stereo does not fit the available bit rate."), &dialog);
-        help->setWordWrap(true);
-        form->addRow(help);
+        if (wideband) {
+            form->addRow(tr("Bit rate"), new QLabel(modeEBitrate->text(), &dialog));
+        } else {
+            form->addRow(tr("Bit rate"), new QLabel(tr("Automatic (DRM capacity)"), &dialog));
+            auto* help = new QLabel(tr("Dream uses mono if stereo does not fit the available bit rate."), &dialog);
+            help->setWordWrap(true);
+            form->addRow(help);
+        }
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -1415,7 +1462,9 @@ void TransmDialog::OnButtonCodec()
             parameters.Lock();
             parameters.Service[0].AudioParam.iXheLoudness = loudness->value();
             parameters.Unlock();
-            CheckBoxXHEStereo->setChecked(channels->currentIndex() == 1);
+            tx.modeEOptions().audio.loudness = loudness->value();
+            if (wideband) modeEChannels->setCurrentIndex(channels->currentIndex());
+            else CheckBoxXHEStereo->setChecked(channels->currentIndex() == 1);
         }
     }
     else if (RadioButtonOPUS->isChecked()) {
@@ -1845,9 +1894,8 @@ void TransmDialog::OnRadioCodec(int iID)
 
 	Parameters.Unlock();
 
-	/* Refresh() locks the parameters itself: only call it after the unlock */
-	if (eNewAudioCoding == CAudioParam::AC_AAC && pAACCodecDlg)
-		pAACCodecDlg->Refresh();
+    if (pAACCodecDlg) pAACCodecDlg->hide();
+    if (pOpusCodecDlg) pOpusCodecDlg->hide();
 }
 
 void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
@@ -1868,9 +1916,11 @@ void TransmDialog::DisableAllControlsForSet()
     destination->setEnabled(false);
 #endif
     soundMenu->setEnabled(false);
-    // xHE-AAC channel and loudness signalling are fixed at encoder startup.
-    if (RadioButtonXHEAAC->isChecked())
+    // Mode E and xHE-AAC signalling are fixed at encoder startup.
+    if (tx.isModeE() || RadioButtonXHEAAC->isChecked()) {
         ButtonCodec->setEnabled(false);
+        if (pAACCodecDlg) pAACCodecDlg->hide();
+    }
 	TabWidgetEnableTabs(TabWidgetParam, false);
 	TabWidgetEnableTabs(TabWidgetServices, false);
 
@@ -1883,8 +1933,7 @@ void TransmDialog::EnableAllControlsForSet()
 #ifdef HAVE_SDR_TX
     destination->setEnabled(true);
 #endif
-    if (RadioButtonXHEAAC->isChecked())
-        ButtonCodec->setEnabled(true);
+    ButtonCodec->setEnabled(!tx.isModeE() || modeECodec->count());
 	TabWidgetEnableTabs(TabWidgetParam, true);
 	TabWidgetEnableTabs(TabWidgetServices, true);
 

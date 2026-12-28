@@ -44,6 +44,9 @@ TxOptions::TxOptions(const CSettings& s)
     else if (name == "xhe-aac") audio.codec = Profile::XHE;
     audio.channels = s.Get("command","mode-e-channels",2);
     audio.kbps = s.Get("command","mode-e-bitrate",0);
+    const int loudness = s.Get("Transmitter Service 1","xheloudness",int(CAudioParam::XHE_DEFAULT_LUFS));
+    if (loudness >= CAudioParam::XHE_MIN_LUFS && loudness <= CAudioParam::XHE_MAX_LUFS)
+        audio.loudness = loudness;
     service.label = s.Get("command","mode-e-label",service.label);
     service.serviceId = s.Get("command","mode-e-id",service.serviceId);
     service.qam16 = s.Get("command","mode-e-qam",4) == 16;
@@ -59,7 +62,7 @@ TxOptions::TxOptions(const CSettings& s)
 AudioPlan planAudio(const Programme& p, const AudioOptions& audio)
 {
     AudioPlan plan{};
-    plan.codec = audio.codec == Profile::Auto ? (p.qam16 ? Profile::AAC48 : Profile::HE) : audio.codec;
+    plan.codec = audio.resolved(p.qam16);
     const bool xhe = plan.codec == Profile::XHE;
     const int count = plan.codec == Profile::AAC48 ? 10 : 5;
     // Reserve room for the xHE header and up to 15 frame borders and CRCs.
@@ -207,15 +210,8 @@ public:
         bytes = p.audioBytes = plan.bytes;
         channels = options.audio.channels;
         const bool xhe = plan.codec == Profile::XHE;
-        const bool ps = plan.codec == Profile::HEv2;
-        const bool sbr = ps || plan.codec == Profile::HE;
         downsample = plan.codec == Profile::AAC24;
-        CAudioParam params;
-        params.eAudioCoding = xhe ? CAudioParam::AC_xHE_AAC : CAudioParam::AC_AAC;
-        params.eAudioMode = ps ? CAudioParam::AM_P_STEREO :
-            channels == 1 ? CAudioParam::AM_MONO : CAudioParam::AM_STEREO;
-        params.eAudioSamplRate = sbr || downsample ? CAudioParam::AS_24KHZ : CAudioParam::AS_48KHZ;
-        params.eSBRFlag = sbr ? CAudioParam::SB_USED : CAudioParam::SB_NOT_USED;
+        auto params = options.audio.parameters(p.qam16);
         codec = CAudioCodec::GetEncoder(params.eAudioCoding,true);
         if (!codec) throw std::runtime_error(xhe ? "No xHE-AAC encoder in this build" :
                                                   "No DRM AAC encoder in this build");
