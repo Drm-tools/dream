@@ -7,16 +7,20 @@ Dream does not need Ginga headers, a Lua runtime or an embedded browser to build
 
 ## Receive
 
-1. Install a Ginga player with NCLua support. Check that running
-   `ginga /absolute/path/to/main.ncl` works with a known local application.
+1. Install [GingaF](https://github.com/ginga-org-br/gingaf/releases) or
+   TeleMidia Ginga with NCLua support. Dream looks for `gingaf` first on
+   PATH, then `ginga`. Check the player with a trusted local application,
+   for example `gingaf /absolute/path/to/main.ncl`.
 2. Tune the service and select **Ginga (NCL)**. For a programme with an
    associated data component, use the multimedia button.
 3. Wait for the entry document and all the files in the current directory.
-   If Ginga is outside your PATH, use **Choose player…** to select its executable.
-4. Only select **Open in Ginga** if you trust the broadcaster. A broadcast
-   can contain executable scripts and external references. The player runs
-   with your permissions. A separate process and temporary files do not
-   provide a sandbox.
+   Use **Choose player…** to override the detected player or select one
+   outside PATH. On Windows, extract the complete GingaF archive and
+   select `gingaf.exe` in the extracted folder.
+4. Select **Open in GingaF** or **Open in Ginga** only if you trust the
+   broadcaster. A broadcast can contain executable scripts and external
+   references. The player runs with your permissions. A separate process
+   and temporary files do not provide a sandbox.
 5. **Stop** or close the viewer to end playback. A new carousel never starts
    a player automatically. Reopen the application to use updated files.
 

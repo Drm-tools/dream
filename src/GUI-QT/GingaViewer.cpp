@@ -6,12 +6,25 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QLabel>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
 namespace {
+QString defaultPlayer()
+{
+    const QString gingaf = QStandardPaths::findExecutable("gingaf");
+    return gingaf.isEmpty() ? QStandardPaths::findExecutable("ginga") : gingaf;
+}
+
+QString playerName(const QString& path)
+{
+    return QFileInfo(path).completeBaseName().compare("gingaf", Qt::CaseInsensitive) == 0
+        ? QStringLiteral("GingaF") : QStringLiteral("Ginga");
+}
+
 // Only materialize an explicitly requested snapshot in a fresh private directory.
 // Do not rewrite names, since NCL references and relative Lua paths must agree.
 QString stageApplication(const GingaApplication& app, const QDir& root)
@@ -38,7 +51,7 @@ QString stageApplication(const GingaApplication& app, const QDir& root)
 }
 
 GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
-    : QDialog(parent), rx(receiver), player(QStandardPaths::findExecutable("ginga"))
+    : QDialog(parent), rx(receiver), player(defaultPlayer())
 {
     setWindowTitle(tr("Ginga (NCL)"));
     auto* layout = new QVBoxLayout(this);
@@ -49,21 +62,22 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     status->setTextFormat(Qt::PlainText);
     layout->addWidget(status);
     auto* buttons = new QHBoxLayout;
-    open = new QPushButton(tr("Open in Ginga"), this);
+    open = new QPushButton(tr("Open in %1").arg(playerName(player)), this);
     open->setAutoDefault(false);
     stopButton = new QPushButton(tr("Stop"), this);
-    auto* choose = new QPushButton(tr("Choose player…"), this);
+    choose = new QPushButton(tr("Choose player…"), this);
     buttons->addWidget(choose);
     buttons->addStretch();
     buttons->addWidget(stopButton);
     buttons->addWidget(open);
     layout->addLayout(buttons);
     if (player.isEmpty())
-        status->setText(tr("Ginga was not found. Choose the Ginga executable."));
+        status->setText(tr("Choose a GingaF or Ginga executable."));
     connect(choose, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getOpenFileName(this, tr("Choose Ginga executable"), player);
+        const auto path = QFileDialog::getOpenFileName(this, tr("Choose GingaF or Ginga executable"), player);
         if (!path.isEmpty()) {
             player = path;
+            open->setText(tr("Open in %1").arg(playerName(player)));
             status->setText(path);
             refresh();
         }
@@ -73,7 +87,7 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     connect(&timer, &QTimer::timeout, this, &GingaViewer::refresh);
     process.setProcessChannelMode(QProcess::ForwardedChannels);
     connect(&process, &QProcess::started, this, [this] {
-        status->setText(tr("Ginga is running."));
+        status->setText(tr("%1 is running.").arg(playerName(player)));
     });
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         status->setText(process.errorString());
@@ -83,8 +97,9 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
             this, [this](int code, QProcess::ExitStatus exit) {
         workspace.reset();
-        status->setText(exit == QProcess::NormalExit && !code ? tr("Ginga closed.")
-                                                             : tr("Ginga exited with an error."));
+        const auto message = exit == QProcess::NormalExit && !code
+            ? tr("%1 closed.") : tr("%1 exited with an error.");
+        status->setText(message.arg(playerName(player)));
     });
 }
 
@@ -115,7 +130,7 @@ void GingaViewer::stop()
             process.kill();
             process.waitForFinished(500);
         }
-        status->setText(tr("Ginga stopped."));
+        status->setText(tr("%1 stopped.").arg(playerName(player)));
     }
 }
 
@@ -144,6 +159,7 @@ void GingaViewer::refresh()
                                 : tr("Waiting for the Ginga directory…"));
     const bool idle = process.state() == QProcess::NotRunning;
     open->setEnabled(idle && !player.isEmpty() && app.ready());
+    choose->setEnabled(idle);
     stopButton->setEnabled(!idle);
 }
 
