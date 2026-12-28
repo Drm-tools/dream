@@ -655,6 +655,8 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     case 1: /* 1 */
         DataParam.ePacketModInd = CDataParam::PM_PACKET_MODE;
 
+        if (iLengthOfBody < 2)
+            return true;
         /* Descriptor */
         /* Data unit indicator */
         switch ((*pbiData).Separate(1))
@@ -671,18 +673,19 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
         /* Packet Id */
         DataParam.iPacketID = (*pbiData).Separate(2);
 
-        /* Application domain */
-        switch ((*pbiData).Separate(4))
+        /* Enhancement flag and three-bit application domain (6.4.3.6). */
+        (*pbiData).Separate(1);
+        switch ((*pbiData).Separate(3))
         {
-        case 0: /* 0000 */
+        case 0:
             DataParam.eAppDomain = CDataParam::AD_DRM_SPEC_APP;
             break;
 
-        case 1: /* 0001 */
+        case 1:
             DataParam.eAppDomain = CDataParam::AD_DAB_SPEC_APP;
             break;
 
-        default: /* 2 - 15 reserved */
+        default:
             DataParam.eAppDomain = CDataParam::AD_OTHER_SPEC_APP;
             break;
         }
@@ -700,6 +703,8 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     }
     else if (DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
     {
+        if (iLengthOfBody < 4)
+            return true;
         /* rfu */
         (*pbiData).Separate(5);
 
@@ -711,8 +716,16 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     }
     else
     {
-        /* AppIdent */
-        DataParam.iUserAppIdent = (*pbiData).Separate(iLengthOfBody * 8 - 16);
+        // The legacy Ginga descriptor has exactly two application bytes.
+        // Do not mistake a truncated or longer field for this profile.
+        const int bits = (iLengthOfBody - 2) * 8;
+        if (bits == 16)
+            DataParam.iUserAppIdent = (*pbiData).Separate(bits);
+        else
+        {
+            DataParam.iUserAppIdent = 0;
+            (*pbiData).Separate(bits);
+        }
     }
 
     /* Set new parameters in global struct */
