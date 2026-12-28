@@ -11,7 +11,7 @@ file(DOWNLOAD
 file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${libs}")
 message("extracted sources to ${libs}")
 find_path(qwt_includes qwt_dial.h PATHS libs)
-file(GLOB qwt_headers "${qwt_includes}/*.h")
+file(GLOB qwt_headers "${libs}/qwt-6.3.0/src/*.h")
 message("qwt headers ${qwt_headers}")
 file(MAKE_DIRECTORY "${libs}/qwt")
 file(COPY ${qwt_headers} DESTINATION "${libs}/qwt")
