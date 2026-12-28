@@ -87,7 +87,7 @@ jobs:
       run: cmake -P cmake/FetchQwt.cmake
 
     - name: tmp
-      run: find .
+      run: find libs/qwt
 
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
