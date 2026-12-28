@@ -1319,6 +1319,22 @@ void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
         pTuner->GetTunedFrequency(freq, useOffset);
 }
 
+bool CDRMReceiver::InputIsTuner()
+{
+	return dynamic_cast<CTuner*>(soundinfactory.GetItem()) != nullptr;
+}
+
+void CDRMReceiver::FreqChanged(int iNewFreqkHz)
+{
+    Parameters.Lock();
+    Parameters.SetFrequency(iNewFreqkHz);
+    /* clear out AMSS data and re-initialise AMSS acquisition */
+    if (Parameters.eReceiverMode == RM_AM)
+        Parameters.ResetServicesStreams();
+    Parameters.Unlock();
+    WriteIQFile.NewFrequency(Parameters);
+}
+
 void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
     // A tuner may reject the request. Only publish a successful change.
