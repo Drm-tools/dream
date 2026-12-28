@@ -26,6 +26,7 @@ struct Options {
     SoapyRxControls* sdrControls = nullptr;
     CParameter* parameters = nullptr;
     CDataDecoder* decoder = nullptr;
+    bool evaluate = false;
     CWriteData* playback = nullptr; // GUI owns the selected audio device
 };
 struct Control {

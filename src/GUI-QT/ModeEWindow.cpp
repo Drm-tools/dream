@@ -13,6 +13,7 @@ void FDRMDialog::initReceiverInput()
 {
     const bool initial = Settings.Get("command","mode-e",false);
     modee::Options options(Settings);
+    options.evaluate = true;
     if (!initial) {
         options.file.clear();
         options.wav.clear();
@@ -130,6 +131,8 @@ void FDRMDialog::initReceiverInput()
         start->setText(active ? tr("Stop") : tr("Start"));
     };
     auto clear = [this] {
+        rx.modeEProgress = {};
+        rx.modeEMSC = NOT_PRESENT;
         ClearDisplay();
         setBars(0);
         for (auto led : {CLED_FAC,CLED_SDC,CLED_MSC}) SetStatus(led,NOT_PRESENT);
@@ -142,7 +145,7 @@ void FDRMDialog::initReceiverInput()
         playback->menuAction()->setVisible(!wide || (options.wav.empty() && options.output != "null"));
         // Preserve the shared settings, guide and multimedia viewers. Only
         // controls that require the narrowband receiver are unavailable.
-        for (auto action : {actionAM,actionFM,actionDRM,action_Evaluation_Dialog,
+        for (auto action : {actionAM,actionFM,actionDRM,
                             action_Stations_Dialog,action_Live_Schedule_Dialog})
             action->setEnabled(!wide);
         pSoundCardMenu->setModeE(wide);
@@ -151,6 +154,7 @@ void FDRMDialog::initReceiverInput()
         iLastMultimediaServiceSelected = -1;
         action_Multimedia_Dialog->setEnabled(false);
         clear();
+        pSysEvalDlg->setModeE(wide);
         mode->setEnabled(false);
         source->setEnabled(false);
         inputs->setEnabled(false);
@@ -218,7 +222,9 @@ void FDRMDialog::initReceiverInput()
         status->setText(result);
         running(false);
         // Keep the last recording's multimedia available after EOF.
-        if (rx.modeEControl.stop) {
+        if (rx.modeEControl.stop || source->currentIndex() > 0) {
+            rx.modeEProgress = {};
+            rx.modeEMSC = NOT_PRESENT;
             for (auto button : pButtonGroup->buttons()) button->setEnabled(false);
             iMultimediaServiceBit = 0;
             action_Multimedia_Dialog->setEnabled(false);
@@ -276,6 +282,8 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         msc = params.DataComponentStatus[p.dataService].GetStatus();
         params.Unlock();
     }
+    rx.modeEProgress = p;
+    rx.modeEMSC = msc;
     SetStatus(CLED_MSC,msc);
     ProgrInputLevel->setValue(p.status.levelDb);
     if (!locked || (p.selected < 0 && p.dataService < 0)) ClearDisplay();

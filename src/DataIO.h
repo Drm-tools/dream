@@ -144,6 +144,7 @@ public:
         SetInitFlag();
     }
 
+    void AddAudioForSpectrum(const CVector<_SAMPLE>& samples, int rate, bool reset);
     void GetAudioSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale);
 
     void SetOutChanSel(const EOutChanSel eNS) {
@@ -176,6 +177,7 @@ protected:
     EOutChanSel eOutChanSel;
     _REAL rMixNormConst;
 
+    void InitAudioSpectrum(int rate);
     CShiftRegister<_SAMPLE> vecsOutputData;
     CFftPlans FftPlan;
     CComplexVector veccFFTInput;

@@ -66,6 +66,30 @@ The example tunes to 100 MHz. Use the actual frequency of your local
 DRM+ broadcast. The console uses the lowest reported rate that can supply
 192 kS/s and the radio's default gain settings.
 
+## System Evaluation
+
+Open **View → Evaluation Dialog** (Alt+E) in either receiver mode. Dream
+remembers a separate chart selection for DRM30 and DRM+. The DRM+ input
+spectrum, averaged PSD and waterfall use signed frequency offsets from
+the tuning centre, spanning −96 to +96 kHz. They work before lock.
+Audio uses the same spectrum analyser as DRM30.
+
+After FAC lock, the dialog shows the frequency offset, modulation, service
+count and equalized constellations. SDC appears once per four frames. Its
+last constellation is retained until the next block or loss of lock.
+Protection levels require a valid SDC. The MSC service light follows
+the selected audio decoder or data application.
+
+The SNR estimate compares repeated samples of the cyclic prefix. Multipath
+and timing errors can lower it. MSC MER compares equalized cells with the
+nearest 4-QAM or 16-QAM points. Weighted MER uses the channel weights
+from the equalizer. The SNR spectrum plots that weighted estimate per
+carrier. These are receiver estimates, not calibrated RF measurements.
+
+Unsupported charts and controls are disabled in Mode E. Stopping clears
+the measurements. At the end of a recording the last frame remains
+available for inspection.
+
 ## Reading the counters
 
 * **FAC** counts fast access blocks that passed CRC and mode validation.

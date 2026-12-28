@@ -27,6 +27,9 @@ public:
     bool narrowbandIdle() const { return path != InputPath::Running; }
     void pauseInput() { path = InputPath::Paused; }
     modee::Control modeEControl;
+    // Only updated and read on the Qt GUI thread, including detached plots.
+    modee::Progress modeEProgress;
+    ETypeRxStatus modeEMSC = NOT_PRESENT;
 #ifdef USE_SOAPYSDR
     CSoapySDRIn* GetSdrInput();
     SoapyRxControls modeESdr;

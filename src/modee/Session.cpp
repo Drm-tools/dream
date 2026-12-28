@@ -151,7 +151,7 @@ class Audio {
     CAudioCodec* codec = nullptr;
     std::unique_ptr<AudioSuperFrame> parser;
     Bits config, high, low;
-    int rate = 0, bufferSize = 0, waveRate = 0, partA = 0, partB = 0;
+    int rate = 0, playbackRate = 0, bufferSize = 0, waveRate = 0, partA = 0, partB = 0;
     int selected = -1, serviceId = -1;
     CAudioParam params;
 
@@ -184,12 +184,15 @@ class Audio {
                 localPlayback.SetSoundInterface(outputs->GetItem());
                 playback = &localPlayback;
             }
-            if (bufferSize != pcm.Size() || progress.rate != rate) {
+            if (bufferSize != pcm.Size() || playbackRate != rate) {
                 bufferSize = pcm.Size();
                 playback->OpenPlayback(rate,bufferSize);
+                playbackRate = rate;
             }
             playback->WriteAudio(pcm,pcm.Size());
         }
+        if (options.evaluate && options.playback)
+            options.playback->AddAudioForSpectrum(pcm,rate,progress.rate == 0);
         progress.rate = rate;
         ++progress.audio;
     }
@@ -249,6 +252,7 @@ public:
         if (codec) codec->DecClose();
         codec = nullptr;
         selected = progress.selected = -1;
+        if (options.evaluate) progress.rate = 0;
         progress.audioOK = false;
     }
 
@@ -455,7 +459,7 @@ int run(const Options& options, Control& control)
         },[&](int f, const Bits& bits, const Multiplex& mux) {
             applications.receive(bits,mux);
             audio.receive(f,bits,mux,control.service.load());
-        });
+        },options.evaluate);
         if (options.file.empty()) live(options,rx,control);
         else replay(options.file,rx,control);
         std::cerr << "Mode E FAC=" << p.fac << " SDC=" << p.sdc << " MSC=" << p.msc

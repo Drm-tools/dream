@@ -242,10 +242,18 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
     vecsOutputData.AddEnd((*pvecInputData), iInputBlockSize);
 }
 
-void CWriteData::InitInternal(CParameter& Parameters)
+void CWriteData::AddAudioForSpectrum(const CVector<_SAMPLE>& samples, int rate, bool reset)
 {
-    /* Get audio sample rate */
-    iAudSampleRate = Parameters.GetAudSampleRate();
+    Lock();
+    if (reset || rate != iAudSampleRate) InitAudioSpectrum(rate);
+    if (samples.Size() <= vecsOutputData.Size())
+        vecsOutputData.AddEnd(samples, samples.Size());
+    Unlock();
+}
+
+void CWriteData::InitAudioSpectrum(int rate)
+{
+    iAudSampleRate = rate;
 
     /* Set maximum audio frequency */
     iMaxAudioFrequency = MAX_SPEC_AUDIO_FREQUENCY;
@@ -265,7 +273,12 @@ void CWriteData::InitInternal(CParameter& Parameters)
     FftPlan.Init(iNumSmpls4AudioSprectrum);
     veccFFTInput.Init(iNumSmpls4AudioSprectrum);
     veccFFTOutput.Init(iNumSmpls4AudioSprectrum);
-    vecrAudioWindowFunction.Init(iNumSmpls4AudioSprectrum);
+    vecrAudioWindowFunction = Hann(iNumSmpls4AudioSprectrum);
+}
+
+void CWriteData::InitInternal(CParameter& Parameters)
+{
+    InitAudioSpectrum(Parameters.GetAudSampleRate());
 
     /* An audio frame always corresponds to 400 ms.
        We use always stereo blocks */
@@ -279,10 +292,6 @@ void CWriteData::InitInternal(CParameter& Parameters)
     if(pSound!=nullptr) pSound->Init(iAudSampleRate, iAudFrameSize * 2 /* stereo */, bSoundBlocking); // might be a sound file
     /* Init intermediate buffer needed for different channel selections */
     vecsTmpAudData.Init(iAudFrameSize * 2 /* stereo */);
-
-    /* Inits for audio spectrum plot */
-    vecrAudioWindowFunction = Hann(iNumSmpls4AudioSprectrum);
-    vecsOutputData.Reset(0); /* Reset audio data storage vector */
 
     /* Define block-size for input (stereo input) */
     iInputBlockSize = iAudFrameSize * 2 /* stereo */;
@@ -311,8 +320,10 @@ void CWriteData::StopWriteWaveFile()
 void CWriteData::GetAudioSpec(CVector<_REAL>& vecrData,
                               CVector<_REAL>& vecrScale)
 {
+    Lock();
     if (iAudSampleRate == 0)
     {
+        Unlock();
         /* Init output vectors to zero data */
         vecrData.Init(0, (_REAL) 0.0);
         vecrScale.Init(0, (_REAL) 0.0);
@@ -328,9 +339,6 @@ void CWriteData::GetAudioSpec(CVector<_REAL>& vecrData,
     vecrScale.Init(iLenPowSpec, (_REAL) 0.0);
 
     int i;
-
-    /* Lock resources */
-    Lock();
 
     /* Init vector storing the average spectrum with zeros */
     CVector<_REAL> veccAvSpectrum(iLenPowSpec, (_REAL) 0.0);

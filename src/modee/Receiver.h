@@ -25,7 +25,9 @@ struct Multiplex {
     std::array<Service,4> services;
     std::array<Stream,4> streams;
 };
+struct Evaluation;
 struct Status {
+    std::shared_ptr<const Evaluation> evaluation;
     int frame = -1; // 0..3, or -1 on loss of FAC
     bool inverted = false, sdc = false;
     double offsetHz = 0;
@@ -38,7 +40,7 @@ class Receiver {
 public:
     using Report = std::function<void(const Status&, const Multiplex&)>;
     using Payload = std::function<void(int, const Bits&, const Multiplex&)>;
-    Receiver(Report report, Payload payload);
+    Receiver(Report report, Payload payload, bool evaluate = false);
     ~Receiver();
     void discontinuity();
     void feed(const IQ* samples, size_t count);

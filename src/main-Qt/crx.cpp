@@ -1,4 +1,5 @@
 #include "crx.h"
+#include "../modee/Evaluation.h"
 #include "qeventloop.h"
 #include <QThread>
 #ifdef USE_CONSOLEIO
@@ -261,8 +262,31 @@ CParameter*	CRx::GetParameters()
     return rx.GetParameters();
 }
 
+namespace {
+void modeESpectrum(const modee::Status& status, bool average, CVector<_REAL>& data, CVector<_REAL>& scale)
+{
+    const auto& e = status.evaluation;
+    const int size = e ? modee::N : 0;
+    data.Init(size);
+    scale.Init(size);
+    for (int i = 0; i < size; ++i) {
+        data[i] = average ? e->psd[i] : e->spectrum[i];
+        scale[i] = (i-size/2)*(modee::SampleRate/1000.)/size;
+    }
+}
+
+void constellation(const modee::Status& status, std::vector<std::complex<float>> modee::Evaluation::*field,
+                   CVector<_COMPLEX>& points)
+{
+    const auto* e = status.evaluation.get();
+    points.Init(e ? int((e->*field).size()) : 0);
+    if (e) std::copy((e->*field).begin(),(e->*field).end(),points.begin());
+}
+}
+
 void    CRx::GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
+    if (isModeE()) return modeESpectrum(modeEProgress.status,true,vecrData,vecrScale);
     rx.GetReceiveData()->GetInputPSD(vecrData, vecrScale);
 }
 
@@ -273,6 +297,7 @@ void    CRx::GetPowDenSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 
 void    CRx::GetInputSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
+    if (isModeE()) return modeESpectrum(modeEProgress.status,false,vecrData,vecrScale);
     rx.GetReceiveData()->GetInputSpec(vecrData, vecrScale);
 }
 
@@ -309,16 +334,19 @@ _REAL CRx::ConvertFrequency(_REAL rFrequency, bool bInvert) const
 
 void CRx::GetMSCMLCVectorSpace(CVector<_COMPLEX>& v)
 {
+    if (isModeE()) return constellation(modeEProgress.status,&modee::Evaluation::msc,v);
     rx.GetMSCMLC()->GetVectorSpace(v);
 }
 
 void CRx::GetSDCMLCVectorSpace(CVector<_COMPLEX>& v)
 {
+    if (isModeE()) return constellation(modeEProgress.status,&modee::Evaluation::sdc,v);
     rx.GetSDCMLC()->GetVectorSpace(v);
 }
 
 void CRx::GetFACMLCVectorSpace(CVector<_COMPLEX>& v)
 {
+    if (isModeE()) return constellation(modeEProgress.status,&modee::Evaluation::fac,v);
     rx.GetFACMLC()->GetVectorSpace(v);
 }
 

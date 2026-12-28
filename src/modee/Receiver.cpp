@@ -1,4 +1,5 @@
 #include "Receiver.h"
+#include "Evaluation.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <cmath>
@@ -88,8 +89,16 @@ struct Receiver::Impl {
     int chunks = 0;
     int reconfiguration = 0;
 
-    Impl(Report r, Payload p) : report(std::move(r)), payload(std::move(p))
+    const bool evaluate;
+    std::array<double,N> window{};
+    std::vector<std::complex<float>> lastSDC;
+    bool sdcOK = false, haveMux = false;
+
+    Impl(Report r, Payload p, bool enabled) :
+        report(std::move(r)), payload(std::move(p)), evaluate(enabled)
     {
+        if (evaluate)
+            for (int i = 0; i < N; ++i) window[i] = 0.5-0.5*std::cos(Tau*i/N);
         plan = fftw_plan_dft_1d(N,buffer,buffer,FFTW_FORWARD,FFTW_ESTIMATE);
         if (!plan) throw std::runtime_error("Mode E FFT initialization failed");
     }
@@ -103,6 +112,8 @@ struct Receiver::Impl {
         pending.clear();
         reconfiguration = 0;
         mux = {};
+        lastSDC.clear();
+        sdcOK = haveMux = false;
     }
 
     // Fold cyclic prefix correlations over a frame. During tracking, leave
@@ -256,13 +267,63 @@ struct Receiver::Impl {
         if (f == 3) pending.clear();
     }
 
+    // Measure the uncorrected complex input, including during acquisition.
+    // Reuse the demodulator FFT. The instantaneous trace is in dBFS per bin,
+    // the averaged periodogram in dBFS/Hz (periodic Hann, sum(w²) = 3N/8).
+    void inputSpectrum(Evaluation& e)
+    {
+        for (int s = 0; s < Symbols; ++s) {
+            for (int i = 0; i < N; ++i) {
+                const IQ x = input[s*Symbol+i]*window[i];
+                buffer[i][0] = x.real();
+                buffer[i][1] = x.imag();
+            }
+            fftw_execute(plan);
+            for (int i = 0; i < N; ++i) {
+                const auto& b = buffer[(i+N/2)%N];
+                const double power = b[0]*b[0]+b[1]*b[1];
+                e.psd[i] += power;
+                if (!s) e.spectrum[i] = 10*std::log10(std::max(1e-15,power/(N*N/4.)));
+            }
+        }
+        for (auto& p : e.psd)
+            p = 10*std::log10(std::max(1e-15,p/(Symbols*SampleRate*(3.*N/8))));
+    }
+
+    double prefixSNR(int t, double radians) const
+    {
+        // Compare the middle of the cyclic prefix with its repetition after
+        // correcting the carrier offset. Both samples contribute noise.
+        const IQ rotation = std::polar(1.,-radians*N);
+        double total = 0, noise = 0;
+        for (int s = 0; s < Symbols; ++s) {
+            for (int i = Guard/4; i < 3*Guard/4; ++i) {
+                const int j = t+s*Symbol+i;
+                const IQ x = input[j], y = input[j+N]*rotation;
+                total += std::norm(x)+std::norm(y);
+                noise += std::norm(x-y);
+            }
+        }
+        return total > noise ? 10*std::log10((total-noise)/std::max(noise,total*1e-12)) : NAN;
+    }
+
     int process()
     {
         double radians;
         int t = timing(radians);
+        Status status;
+        double peak = 1e-10;
+        for (int i = 0; i < Frame; ++i) peak = std::max(peak,std::norm(input[i]));
+        status.levelDb = 10*std::log10(peak);
+        std::shared_ptr<Evaluation> metrics;
+        if (evaluate) {
+            metrics = std::make_shared<Evaluation>();
+            inputSpectrum(*metrics);
+            status.evaluation = metrics;
+        }
         if (t < 0) {
             reset();
-            report({},mux);
+            report(status,mux);
             return Frame;
         }
         transform(t,radians);
@@ -277,10 +338,6 @@ struct Receiver::Impl {
             for (int k = -Edge; k <= Edge; ++k)
                 if (facCell(s,k)) fac.push_back(grid[s][k+Edge]);
         Bits bits = decodeFAC(fac);
-        Status status;
-        double peak = 1e-10;
-        for (int i = 0; i < Frame; ++i) peak = std::max(peak,std::norm(input[i]));
-        status.levelDb = 10*std::log10(peak);
         status.inverted = sense < 0;
         status.offsetHz = SampleRate*(radians/Tau+double(bin)/N);
         if (bits.empty() || field(bits,3,5) != 16 || (field(bits,8,2) != 0 && field(bits,8,2) != 3)) {
@@ -321,12 +378,27 @@ struct Receiver::Impl {
             }
             multiplex(f);
         }
+        if (metrics) {
+            metrics->snr = prefixSNR(t,radians);
+            metrics->services = field(bits,11,4);
+            metrics->robustSDC = bits[10];
+            metrics->measure(grid,f,qam16);
+            // SDC occurs only once per superframe. Retain the latest block
+            // between reports, but never across loss of lock or retuning.
+            if (f == 0) {
+                lastSDC = metrics->sdc;
+                sdcOK = status.sdc;
+                haveMux |= sdcOK;
+            } else metrics->sdc = lastSDC;
+            metrics->sdcOK = sdcOK;
+            metrics->haveMux = haveMux;
+        }
         report(status,mux);
         return Frame+t-Margin;
     }
 };
 
-Receiver::Receiver(Report r, Payload p) : impl(new Impl(std::move(r),std::move(p))) {}
+Receiver::Receiver(Report r, Payload p, bool evaluate) : impl(new Impl(std::move(r),std::move(p),evaluate)) {}
 Receiver::~Receiver() = default;
 
 void Receiver::discontinuity()
