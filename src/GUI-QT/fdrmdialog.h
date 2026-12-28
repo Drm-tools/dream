@@ -83,6 +83,9 @@ public:
     virtual ~FDRMDialog();
 
 protected:
+    void initReceiverInput();
+    bool receiving = false;
+    void displayModeE(const modee::Progress&);
     CRx&                rx;
     bool                done;
     QTimer				Timer;
@@ -134,7 +137,7 @@ protected:
     QString	GetCodecString(const CService&);
     QString	GetTypeString(const CService&);
     QString serviceSelector(CParameter&, int);
-    void showTextMessage(const QString&);
+    void showTextMessage(const CAudioParam&);
     void showServiceInfo(const CService&);
     void startLogging();
     void stopLogging();

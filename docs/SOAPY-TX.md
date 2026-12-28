@@ -39,10 +39,10 @@ are appropriate for your setup.
 
 1. Open the transmitter with `dream -t`, or the MDI window with
    `dream --mdiin ADDRESS`.
-2. In the transmitter, open **Settings → SDR output…** or click **SDR output…**
-   on the **Output** tab. **Audio Input** selects the sound source for the
-   programme. In the MDI window, use the **SDR output…** button.
-   Select **Use SDR output instead of the sound card**.
+2. In the transmitter, choose **SDR only (no recording)** in **Output**.
+   **Audio input** selects the sound source for the programme.
+   In the MDI window, click **SDR output…** and select
+   **Use SDR output instead of the sound card**.
    Click **Find devices** or enter the SoapySDR device arguments. Use a serial
    number when several devices share a driver.
 3. Enter the DRM reference frequency in Hz. Leave **Sample rate** blank to
@@ -54,12 +54,13 @@ are appropriate for your setup.
    starts at −6 dB. The control is disabled for fixed gain. Named stage overrides
    are optional and take precedence over the overall gain. Click **OK**.
 5. Check the frequency on the SDR button. The **I/Q** slider next to it
-   starts at +0.0 dB. Click **Start**. You can move this slider during TX.
-   Stop before editing the device settings. Uncheck the SDR option to restore
-   sound output.
+   starts at +0.0 dB. Click **Transmit RF** (**Start** in the MDI window).
+   You can move this slider during TX. Stop before changing the destination
+   or editing device settings.
 
 The SDR selection lasts for this session. Opening the application again
-defaults to sound output unless the command line explicitly requests SDR TX.
+defaults to sound output for DRM30 or I/Q file output for DRM+ unless the
+command line explicitly requests SDR TX.
 
 ### USRP B100 on USB 2.0
 
@@ -173,8 +174,11 @@ The hardware filter is separate from the DRM spectrum occupancy.
 
 The modulator keeps its normal signal rate. SDR TX uses positive complex I/Q
 and bypasses the sound-card Hilbert filter, channel format and amplification
-controls. A worker resamples both components together to the device's reported
-rate after any MDI clock correction. The radio paces writes. One additional
+controls. Modes A–E keep I/Q in floating point through any MDI clock
+correction and resampling to the device rate. For CS16 radios, conversion
+to 16-bit integers at the device rate prevents a raised noise floor across
+the original sample bandwidth. CF32 radios receive floating-point samples.
+The radio paces writes. One additional
 DRM frame can wait while the worker streams the current frame.
 
 The SDR button and console report underruns when the driver provides them.
@@ -199,6 +203,7 @@ g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
 ```
 
 The test exercises both stream formats, IF compensation, device controls,
-live gain changes, peak measurement, overload protection,
+a tone below half a 16-bit step at both 48 and 192 kS/s, live gain changes,
+peak measurement, overload protection,
 packet sizing, short writes, timeouts, underruns, continuity across frames,
 invalid settings and cleanup. It does not measure RF quality.

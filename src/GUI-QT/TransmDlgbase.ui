@@ -348,6 +348,16 @@ Institute for Communication Technology</string>
                </attribute>
               </widget>
              </item>
+             <item>
+              <widget class="QRadioButton" name="RadioButtonRME">
+               <property name="text">
+                <string>E (DRM+)</string>
+               </property>
+               <attribute name="buttonGroup">
+                <string notr="true">ButtonGroupRobustnessMode</string>
+               </attribute>
+              </widget>
+             </item>
             </layout>
            </widget>
           </item>
@@ -1655,6 +1665,7 @@ Institute for Communication Technology</string>
   <tabstop>RadioButtonRMB</tabstop>
   <tabstop>RadioButtonRMC</tabstop>
   <tabstop>RadioButtonRMD</tabstop>
+  <tabstop>RadioButtonRME</tabstop>
   <tabstop>RadioButtonBandwidth45</tabstop>
   <tabstop>RadioButtonBandwidth5</tabstop>
   <tabstop>RadioButtonBandwidth9</tabstop>

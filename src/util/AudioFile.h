@@ -62,6 +62,8 @@ public:
 		}
 	}
 
+    bool IsOpen() const { return pFile != nullptr; }
+
 	void AddStereoSample(const _SAMPLE sLeft, const _SAMPLE sRight)
 	{
 		if (pFile != nullptr)

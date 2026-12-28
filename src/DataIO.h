@@ -80,6 +80,9 @@ public:
     }
     void SetSoundInterface(CSoundInInterface* device) { pSound = device; }
     void Stop();
+    void OpenAudio(int rate, bool blocking);
+    bool ReadAudio(CParameter& parameters, CVector<_SAMPLE>& samples);
+    void UpdateMeters(const CVector<_SAMPLE>& samples);
 #ifdef HAVE_SDR_TX
     void SetAudioClock(std::shared_ptr<SoapyTxLevels> status) {
         capture.reset();
@@ -141,6 +144,7 @@ public:
         SetInitFlag();
     }
 
+    void AddAudioForSpectrum(const CVector<_SAMPLE>& samples, int rate, bool reset);
     void GetAudioSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale);
 
     void SetOutChanSel(const EOutChanSel eNS) {
@@ -150,6 +154,11 @@ public:
         return eOutChanSel;
     }
     void SetSoundInterface(CSoundOutInterface* device) { pSound = device; }
+    bool WriteAudio(const CVector<_SAMPLE>& samples, int size);
+    void OpenPlayback(int rate, int samples) {
+        if (!pSound) throw CGenErr("No sound output available");
+        pSound->Init(rate, samples, true);
+    }
     void Stop() { if (pSound != nullptr) pSound->Close(); }
     std::string GetSoundInterfaceVersion() {
         return pSound->GetVersion();
@@ -168,6 +177,7 @@ protected:
     EOutChanSel eOutChanSel;
     _REAL rMixNormConst;
 
+    void InitAudioSpectrum(int rate);
     CShiftRegister<_SAMPLE> vecsOutputData;
     CFftPlans FftPlan;
     CComplexVector veccFFTInput;

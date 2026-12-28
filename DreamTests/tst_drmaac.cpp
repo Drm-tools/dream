@@ -1,5 +1,7 @@
 #include <QtTest>
 #include <cmath>
+#include "../src/modee/AudioOptions.h"
+#include "../src/sourcedecoders/AudioSuperframeWriter.h"
 #include <memory>
 #include <vector>
 #include "../src/GlobalDefinitions.h"
@@ -15,6 +17,73 @@ class DrmAacTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void modeECodecParameters()
+    {
+        using namespace modee;
+        AudioOptions audio;
+        auto ap = audio.parameters(false);
+        QCOMPARE(ap.eAudioSamplRate, CAudioParam::AS_24KHZ);
+        QCOMPARE(ap.eSBRFlag, CAudioParam::SB_USED);
+        ap.eAudioMode = CAudioParam::AM_MONO;
+        audio.setAAC(ap, false);
+        QVERIFY(audio.codec == Profile::Auto);
+        QCOMPARE(audio.channels, 1);
+        ap = audio.parameters(true);
+        QCOMPARE(ap.eAudioSamplRate, CAudioParam::AS_48KHZ);
+        QCOMPARE(ap.eSBRFlag, CAudioParam::SB_NOT_USED);
+        QCOMPARE(ap.eAudioMode, CAudioParam::AM_MONO);
+
+        for (auto profile : {Profile::AAC24, Profile::AAC48, Profile::HE, Profile::HEv2}) {
+            AudioOptions preset{profile, 2, 24};
+            audio.setAAC(preset.parameters(true), true);
+            QVERIFY(audio.resolved(true) == profile);
+            QCOMPARE(audio.channels, 2);
+        }
+        ap = audio.parameters(true);
+        QCOMPARE(ap.eAudioMode, CAudioParam::AM_P_STEREO);
+        QCOMPARE(ap.eAudioSamplRate, CAudioParam::AS_24KHZ);
+        QCOMPARE(ap.eSBRFlag, CAudioParam::SB_USED);
+        audio.codec = Profile::XHE;
+        audio.loudness = -17;
+        ap = audio.parameters(false);
+        QCOMPARE(ap.eAudioCoding, CAudioParam::AC_xHE_AAC);
+        QCOMPARE(ap.iXheLoudness, -17);
+    }
+
+    void superframeLayout()
+    {
+        // Both 200 and 400 ms can carry five or ten AAC access units.
+        QCOMPARE(drm_audio::bitrate(1000,5,200),40000);
+        QCOMPARE(drm_audio::bitrate(1000,10,400),20000);
+        for (int count : {5,10}) {
+            QCOMPARE(drm_audio::headerBytes(count-1),count == 5 ? 6 : 14);
+            vector<int> lengths(count,2), crc(count);
+            vector<vector<int>> frames(count);
+            for (int i = 0; i < count; ++i) {
+                frames[i] = {i, i+10};
+                crc[i] = 100+i;
+            }
+            for (int high : {0,1}) {
+                vector<pair<int,int>> fields;
+                const int used = drm_audio::writeSuperframe(count,count-1,high,2*count,true,
+                    lengths,crc,frames,[&](int value,int width) { fields.emplace_back(value,width); });
+                QCOMPARE(used,2*count);
+                vector<pair<int,int>> expected;
+                for (int i = 1; i < count; ++i) expected.emplace_back(2*i,12);
+                if (count == 10) expected.emplace_back(0,4);
+                for (int i = 0; i < count; ++i) {
+                    if (high) expected.emplace_back(i,8);
+                    expected.emplace_back(100+i,8);
+                }
+                for (int i = 0; i < count; ++i) {
+                    if (!high) expected.emplace_back(i,8);
+                    expected.emplace_back(i+10,8);
+                }
+                QVERIFY(fields == expected);
+            }
+        }
+    }
+
     void roundTrip_data();
     void roundTrip();
     void corruptedCrc();
@@ -43,6 +112,13 @@ static CAudioParam makeParam(CAudioParam::EAudioMode mode, bool sbr, CAudioParam
     return ap;
 }
 
+static int coreRate(const CAudioParam& ap)
+{
+    if (ap.eAudioSamplRate == CAudioParam::AS_12KHZ) return 12000;
+    if (ap.eAudioSamplRate == CAudioParam::AS_48KHZ) return 48000;
+    return 24000;
+}
+
 static bool run(const CAudioParam& ap, int bitrate, int nFrames, Result& res)
 {
     FdkAacEncCodec enc;
@@ -52,8 +128,8 @@ static bool run(const CAudioParam& ap, int bitrate, int nFrames, Result& res)
     enc.EncSetBitrate(bitrate);
     const int ch = (ap.eAudioMode == CAudioParam::AM_MONO) ? 1 : 2;
     const unsigned long perChannel = perFrame / unsigned(ch);
-    const int encRate = int((ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000) *
-                            ((ap.eSBRFlag == CAudioParam::SB_USED || ap.eAudioMode == CAudioParam::AM_P_STEREO) ? 2 : 1));
+    const bool sbr = ap.eSBRFlag == CAudioParam::SB_USED || ap.eAudioMode == CAudioParam::AM_P_STEREO;
+    const int encRate = coreRate(ap) * (sbr ? 2 : 1);
 
     FdkAacCodec dec;
     int outRate = 0;
@@ -112,6 +188,8 @@ void DrmAacTest::roundTrip_data()
     QTest::addColumn<int>("rate");
     QTest::addColumn<int>("bitrate");
     QTest::addColumn<int>("outRate");
+    QTest::newRow("Mode E mono 48 kHz") << int(CAudioParam::AM_MONO) << false << int(CAudioParam::AS_48KHZ) << 48000 << 48000;
+    QTest::newRow("Mode E stereo 48 kHz") << int(CAudioParam::AM_STEREO) << false << int(CAudioParam::AS_48KHZ) << 144000 << 48000;
     QTest::newRow("AAC mono 24 kHz, 24 kbit/s") << int(CAudioParam::AM_MONO) << false << int(CAudioParam::AS_24KHZ) << 24000 << 24000;
     QTest::newRow("AAC mono 12 kHz, 8 kbit/s") << int(CAudioParam::AM_MONO) << false << int(CAudioParam::AS_12KHZ) << 8000 << 12000;
     QTest::newRow("AAC stereo 24 kHz, 48 kbit/s") << int(CAudioParam::AM_STEREO) << false << int(CAudioParam::AS_24KHZ) << 48000 << 24000;
@@ -248,7 +326,7 @@ void DrmAacTest::nativeEncoder()
     QCOMPARE(ap.eAudioSamplRate, psFallback ? CAudioParam::AS_24KHZ : CAudioParam::EAudSamRat(rate));
     const int channels = mode == CAudioParam::AM_MONO ? 1 : 2;
     const int perChannel = useSbr ? 1920 : 960;
-    const int core = ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    const int core = coreRate(ap);
     unsigned long samples, capacity;
     QVERIFY(enc.EncOpen(ap, samples, capacity));
     QCOMPARE(samples, static_cast<unsigned long>(perChannel * channels));
@@ -280,10 +358,9 @@ void DrmAacTest::nativeEncoder()
             for (int c = 0; c < channels; ++c)
                 pcm[i * channels + c] = _SAMPLE(9000 * sin((i + f*perChannel) * 2 * M_PI * (c ? 790 : 440) / hz));
         int n = enc.Encode(pcm, samples, packet, capacity);
-        QVERIFY(n >= 0 && n <= bitrate * 960 / (8 * core) + 1);
-        if (!n) continue;
-        // The last frame includes all unused bytes. Exercise both overlapping
-        // and non-overlapping moves of the reversed extension.
+        QVERIFY(n > 1 && n <= bitrate * 960 / (8 * core) + 1);
+        // Exercise both overlapping and non-overlapping moves of the
+        // reversed extension when filling unused superframe bytes.
         const int target = n + (f % 3 == 0 ? 1 : f % 3 == 1 ? 73 : 0);
         n = enc.EncPadFrame(packet, n, target);
         QCOMPARE(n, target);
@@ -301,7 +378,8 @@ void DrmAacTest::nativeEncoder()
         ++frames;
         for (auto v : left) energy += v*v;
     }
-    QVERIFY(frames >= 28 && energy > 1e9);
+    QCOMPARE(frames, 32);
+    QVERIFY(energy > 1e9);
 }
 #endif
 

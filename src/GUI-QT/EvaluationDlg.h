@@ -52,11 +52,14 @@ class systemevalDlg : public CWindow, public Ui_SystemEvaluationWindow
 public:
     systemevalDlg(CRx&, CSettings&, QWidget* parent = 0);
 	virtual ~systemevalDlg();
+    void setModeE(bool enabled);
 
 	void SetStatus(CMultColorLED*, ETypeRxStatus);
 
 protected:
     CRx&            rx;
+    void updateModeE();
+    bool wide = false;
 
 	QTimer			Timer;
 	CDRMPlot*		MainPlot;

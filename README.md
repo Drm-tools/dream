@@ -13,8 +13,18 @@ Additional contributions by Stephane Fillod, Andrea Russo, Julian Cable, Mark J 
 Introduction
 ------------
 
+See the [Mode E guide](docs/MODE-E.md) for DRM+ reception and transmission.
+
 AAC / HE-AAC / xHE-AAC transmit: see [docs/TRANSMIT-AAC.md](docs/TRANSMIT-AAC.md).
-With a SoapySDR receiver selected, tune in kHz at the top of the DRM window.
+With a SoapySDR input running, the DRM30, DRM+, AM and FM windows show
+the tuned frequency in kHz and **SDR rate** in kS/s. The list comes from
+the driver. For a continuous range Dream offers common rates and the
+lowest usable rate. The selected rate is the hardware rate. With libsoxr,
+Dream converts higher rates to the receiver's signal rate (192 kS/s in
+DRM+). Without libsoxr, the device must support the signal rate directly.
+For DRM30, AM and FM, set the processing bandwidth separately under
+**Settings → Sound Card → Signal Input → Sample Rate**.
+
 Open **Gain** to adjust the stages reported by the radio. If the driver offers
 automatic gain, turn it off to use manual gain. These controls apply to the
 open stream. Changing input or sample rate can reset them to the radio defaults.

@@ -1,5 +1,6 @@
 TEMPLATE = app
 CONFIG += warn_on
+SOURCES += src/modee/MdiInput.cpp src/modee/Modulator.cpp src/modee/TxSession.cpp src/modee/Channel.cpp src/modee/Receiver.cpp src/modee/Session.cpp
 TARGET = dream
 OBJECTS_DIR = obj
 DEFINES += EXECUTABLE_NAME=$$TARGET
@@ -109,6 +110,7 @@ contains(QT,gui) {
         src/GUI-QT/AACCodecParams.cpp \
         src/GUI-QT/MDITxDlg.cpp \
         src/GUI-QT/TransmDlg.cpp \
+        src/GUI-QT/ModeEWindow.cpp \
         src/GUI-QT/main.cpp
 }
 message($$VERSION_MESSAGE $$DEBUG_MESSAGE $$UI_MESSAGE)
@@ -447,7 +449,7 @@ soapysdr {
             LIBS += -lsoxr
         }
         sdr-tx {
-            DEFINES += HAVE_SDR_TX
+            DEFINES += HAVE_SDR_TX HAVE_SOXR_RX
             HEADERS += src/sound/SoapyTx.h src/sound/TxAudioCapture.h
             SOURCES += src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp
             contains(QT,gui) {

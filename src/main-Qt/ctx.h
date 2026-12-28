@@ -2,6 +2,7 @@
 #define CTX_H
 
 #include "ctrx.h"
+#include "../modee/TxSession.h"
 #include <QObject>
 #include <atomic>
 
@@ -30,7 +31,11 @@ public:
     std::string MDIChannel();
     std::string GetLastError();
     /* ask the thread to end (also when it waits for a start) */
-    void Quit() { bQuit = true; }
+    void Quit() { bQuit = true; modeEControl.stop = true; }
+    bool mdiStarted() const { return modeEControl.mdiFrames != 0; }
+    bool isModeE() const { return modeE; }
+    void setModeE(bool enabled) { modeE = enabled; }
+    modee::TxOptions& modeEOptions() { return wideband; }
 
     virtual std::string GetInputDevice();
     virtual std::string GetOutputDevice();
@@ -76,6 +81,9 @@ private:
     std::atomic<ERunState> eRunState;
     std::atomic<bool> bWaitForStart;
     std::atomic<bool> bQuit;
+    bool modeE = false;
+    modee::TxOptions wideband;
+    modee::TxControl modeEControl;
 signals:
     void InputDeviceChanged(QString);
     void OutputDeviceChanged(QString);

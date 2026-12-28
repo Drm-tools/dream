@@ -178,13 +178,16 @@ AacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
     if (hFaadDecoder != nullptr)
     {
         int iDRMchanMode = DRMCH_MONO;
-        /* Only 12 kHz and 24 kHz is allowed */
+        /* DRM AAC core rates including Mode E (24 and 48 kHz). */
         switch (AudioParam.eAudioSamplRate)
         {
         case CAudioParam::AS_12KHZ:
             iAACSampleRate = 12000;
             break;
 
+        case CAudioParam::AS_48KHZ:
+            iAACSampleRate = 48000;
+            break;
         case CAudioParam::AS_24KHZ:
             iAACSampleRate = 24000;
             break;
@@ -263,6 +266,8 @@ AacCodec::Decode(const vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVect
        faad2 reports a successful decode with samples == 0 for the first SBR
        frame of a stream, and reading AUD_DEC_TRANSFROM_LENGTH samples out of
        its buffer anyway walks off the end of it. */
+    if (DecFrameInfo.samples == 0)
+        return CAudioCodec::DECODER_DELAY;
     const int iChannels = DecFrameInfo.channels > 0 ? int(DecFrameInfo.channels) : 1;
     int iLenDecOutPerChan = int(DecFrameInfo.samples) / iChannels;
     const int iCapacity = left.Size() < right.Size() ? left.Size() : right.Size();
@@ -347,7 +352,8 @@ AacCodec::CanEncode(CAudioParam::EAudCod eAudioCoding)
 bool
 AacCodec::EncOpen(const CAudioParam& AudioParam, unsigned long& lNumSampEncIn, unsigned long& lMaxBytesEncOut)
 {
-    unsigned long iSampleRate = (AudioParam.eAudioSamplRate==CAudioParam::AS_12KHZ)?12000:24000;
+    unsigned long iSampleRate = AudioParam.eAudioSamplRate == CAudioParam::AS_48KHZ ? 48000 :
+                                AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
     unsigned int iChannels=(AudioParam.eAudioMode==CAudioParam::AM_MONO)?1:2;
     iEncChannels = int(iChannels);
     hFaacEncoder = faacEncOpen(iSampleRate, iChannels, &lNumSampEncIn, &lMaxBytesEncOut);

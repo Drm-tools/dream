@@ -34,6 +34,7 @@
 #include <cmath>
 #include <algorithm>
 #include "../matlib/MatlibSigProToolbox.h"
+#include "../modee/Evaluation.h"
 
 /* Implementation *************************************************************/
 CDRMPlot::CDRMPlot(QWidget* parent, QwtPlot* SuppliedPlot) :
@@ -180,7 +181,37 @@ void CDRMPlot::UpdateAnalogBWMarker()
 	}
 }
 
-void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not running
+bool CDRMPlot::supportsModeE(ECharType type)
+{
+    switch (type) {
+    case INPUT_SIG_PSD:
+    case INPUTSPECTRUM_NO_AV:
+    case INP_SPEC_WATERF:
+    case AUDIO_SPECTRUM:
+    case SNR_SPECTRUM:
+    case FAC_CONSTELLATION:
+    case SDC_CONSTELLATION:
+    case MSC_CONSTELLATION:
+    case ALL_CONSTELLATION:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void CDRMPlot::SetupInputAxis()
+{
+    if (pDRMRec->isModeE()) {
+        const double half = modee::SampleRate / 2000.;
+        plot->setAxisScale(QwtPlot::xBottom, -half, half);
+        plot->setAxisTitle(QwtPlot::xBottom, tr("Frequency offset [kHz]"));
+    } else {
+        plot->setAxisScale(QwtPlot::xBottom, pDRMRec->ConvertFrequency(0)/1000.,
+                           pDRMRec->ConvertFrequency(iSigSampleRate/2.)/1000.);
+    }
+}
+
+void CDRMPlot::OnTimerChart()
 {
 	CParameter& Parameters = *pDRMRec->GetParameters();
 
@@ -195,15 +226,33 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 	_REAL		rFreqAcquVal;
 	_REAL		rCenterFreq, rBandwidth;
 
-	Parameters.Lock();
-	_REAL rDCFrequency = Parameters.GetDCFrequency();
-	ECodScheme eSDCCodingScheme = Parameters.eSDCCodingScheme;
-	ECodScheme eMSCCodingScheme = Parameters.eMSCCodingScheme;
-	bool bAudioDecoder = !Parameters.audiodecoder.empty();
-	iAudSampleRate = Parameters.GetAudSampleRate();
-	iSigSampleRate = Parameters.GetSigSampleRate();
-    int iChanMode = pDRMRec->GetInChanSel();
-	Parameters.Unlock();
+    _REAL rDCFrequency;
+    ECodScheme eSDCCodingScheme, eMSCCodingScheme;
+    bool bAudioDecoder;
+    int iChanMode;
+    const bool wide = pDRMRec->isModeE();
+    const auto& progress = pDRMRec->modeEProgress;
+    if (wide) {
+        iSigSampleRate = modee::SampleRate;
+        iAudSampleRate = progress.rate;
+        iChanMode = -2; // complex, centred baseband
+        bAudioDecoder = progress.selected >= 0 && progress.rate > 0;
+        rDCFrequency = progress.status.offsetHz;
+        eSDCCodingScheme = CS_1_SM;
+        eMSCCodingScheme = progress.mux.qam16 ? CS_2_SM : CS_1_SM;
+    } else {
+        Parameters.Lock();
+        rDCFrequency = Parameters.GetDCFrequency();
+        eSDCCodingScheme = Parameters.eSDCCodingScheme;
+        eMSCCodingScheme = Parameters.eMSCCodingScheme;
+        bAudioDecoder = !Parameters.audiodecoder.empty();
+        iAudSampleRate = Parameters.GetAudSampleRate();
+        iSigSampleRate = Parameters.GetSigSampleRate();
+        iChanMode = pDRMRec->GetInChanSel();
+        Parameters.Unlock();
+    }
+    // A detached chart may have been opened before the input changed.
+    const auto type = wide && !supportsModeE(CurCharType) ? INPUT_SIG_PSD : CurCharType;
 
 	/* Needed to detect sample rate change */
 	const int iXoredSampleRate = iAudSampleRate ^ iSigSampleRate;
@@ -212,17 +261,17 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 
 	/* First check if plot must be set up */
 	bool change = false;
-	if (InitCharType != CurCharType ||
+	if (InitCharType != type ||
 		iLastXoredSampleRate != iXoredSampleRate ||
 		iLastChanMode != iChanMode)
 	{
-		InitCharType = CurCharType;
+		InitCharType = type;
 		iLastXoredSampleRate = iXoredSampleRate;
 		iLastChanMode = iChanMode;
 		change = true;
 		PlotDefaults();
 	}
-	switch (CurCharType)
+	switch (type)
 	{
 	case AVERAGED_IR:
 		/* Get data from module */
@@ -264,19 +313,33 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 
     case SNR_SPECTRUM: // "SNR Spectrum"
 		/* Get data from module */
-		PlotManager.GetSNRProfile(vecrData, vecrScale);
+        if (wide) {
+            const auto& e = progress.status.evaluation;
+            if (e && progress.status.frame >= 0) {
+                vecrData.Init(modee::Carriers);
+                vecrScale.Init(modee::Carriers);
+                for (int i = 0; i < modee::Carriers; ++i) {
+                    vecrData[i] = std::isfinite(e->carrierMER[i]) ? e->carrierMER[i] : 0.;
+                    vecrScale[i] = i-modee::Edge;
+                }
+            }
+        } else PlotManager.GetSNRProfile(vecrData, vecrScale);
 
 		if (change) SetupSNRSpectrum();
 		/* Prepare graph and set data */
 		AutoScale3(vecrData, vecrScale);
+        if (wide) plot->setAxisScale(QwtPlot::xBottom,-modee::Edge,modee::Edge);
 		SetData(vecrData, vecrScale);
 		break;
 
-    case INPUTSPECTRUM_NO_AV: // "Input Spectrum" - broken
+    case INPUTSPECTRUM_NO_AV:
 		/* Get data from module */
         pDRMRec->GetInputSpec(vecrData, vecrScale);
 
-		if (change) SetupInpSpec();
+		if (change) {
+            SetupInpSpec();
+            if (wide) plot->setAxisTitle(QwtPlot::yLeft,tr("Input spectrum [dBFS]"));
+        }
 		/* Prepare graph and set data */
 		SetDCCarrier(rDCFrequency);
 		SetData(vecrData, vecrScale);
@@ -287,15 +350,22 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
         pDRMRec->GetInputSpec(vecrData, vecrScale);
 
 		if (change) SetupInpSpecWaterf();
-		/* Set data */
-		SetInpSpecWaterf(vecrData, vecrScale);
+        if (vecrData.Size()) SetInpSpecWaterf(vecrData, vecrScale);
+        else if (wide && !Canvas.isNull()) InitCharType = NONE_OLD;
 		break;
 
-    case INPUT_SIG_PSD: // "Input PSD" - broken
+    case INPUT_SIG_PSD:
 		/* Get data from module */
-		PlotManager.GetInputPSD(vecrData, vecrScale);
+        if (wide) pDRMRec->GetInputPSD(vecrData,vecrScale);
+        else PlotManager.GetInputPSD(vecrData, vecrScale);
 
-		if (change) SetupInpPSD();
+        if (change) {
+            SetupInpPSD();
+            if (wide) {
+                plot->setAxisTitle(QwtPlot::yLeft,tr("Input PSD [dBFS/Hz]"));
+                plot->setAxisScale(QwtPlot::yLeft,-150.,-30.);
+            }
+        }
 		/* Prepare graph and set data */
 		SetDCCarrier(rDCFrequency);
 		SetData(vecrData, vecrScale);
@@ -804,7 +874,7 @@ void CDRMPlot::SetupAudioSpec(bool bAudioDecoder)
 	/* Fixed scale */
 	plot->setAxisScale(QwtPlot::yLeft, (double) -100.0, (double) -20.0);
 	int iMaxAudioFrequency = MAX_SPEC_AUDIO_FREQUENCY;
-	if (iMaxAudioFrequency > iAudSampleRate/2)
+	if (iAudSampleRate > 0 && iMaxAudioFrequency > iAudSampleRate/2)
 		iMaxAudioFrequency = iAudSampleRate/2;
 	const double dBandwidth = double(iMaxAudioFrequency) / 1000;
 	plot->setAxisScale(QwtPlot::xBottom, (double) 0.0, dBandwidth);
@@ -1082,9 +1152,7 @@ void CDRMPlot::SetupInpSpec()
 	plot->setAxisTitle(QwtPlot::yLeft, tr("Input Spectrum [dB]"));
 
 	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
-    const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
+    SetupInputAxis();
 
 	plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_INP_SPEC_Y_AXIS_DB,
 		MAX_VAL_INP_SPEC_Y_AXIS_DB);
@@ -1107,7 +1175,7 @@ void CDRMPlot::SetDCCarrier(const _REAL rDCFreq)
 	/* Insert line for DC carrier */
 	double dX[2], dY[2];
 	dX[0] = dX[1] =
-        pDRMRec->ConvertFrequency(rDCFreq) / 1000;
+        (pDRMRec->isModeE() ? rDCFreq : pDRMRec->ConvertFrequency(rDCFreq)) / 1000;
 
 	/* Take the min-max values from scale to get vertical line */
 	dY[0] = MIN_VAL_INP_SPEC_Y_AXIS_DB;
@@ -1126,9 +1194,7 @@ void CDRMPlot::SetupInpPSD(bool bAnalog)
 	plot->setAxisTitle(QwtPlot::yLeft, tr("Input PSD [dB]"));
 
 	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
-    const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
+    SetupInputAxis();
 
     plot->setAxisScale(QwtPlot::yLeft, MIN_VAL_INP_SPEC_Y_AXIS_DB, MAX_VAL_INP_SPEC_Y_AXIS_DB);
 
@@ -1197,9 +1263,7 @@ void CDRMPlot::SetupInpSpecWaterf()
 	plot->setCanvasBackground(palette.color(QPalette::Window));
 
 	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
-    const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->setAxisScale(QwtPlot::xBottom, dXScaleMin, dXScaleMax);
+    SetupInputAxis();
 }
 
 void CDRMPlot::SetInpSpecWaterf(CVector<_REAL>& vecrData, CVector<_REAL>&)
@@ -1254,8 +1318,10 @@ void CDRMPlot::SetInpSpecWaterf(CVector<_REAL>& vecrData, CVector<_REAL>&)
 
 	/* Resample input data */
 	CVector<_REAL> *pvecrResampledData;
+    if (scaleWidth <= 0) return;
 	Resample.Resample(&vecrData, &pvecrResampledData, scaleWidth, true);
 
+    if (!pvecrResampledData->Size()) return;
 	/* The scaling factor */
 	const _REAL rScale = _REAL(pvecrResampledData->Size()) / scaleWidth;
 
@@ -1268,8 +1334,8 @@ void CDRMPlot::SetInpSpecWaterf(CVector<_REAL>& vecrData, CVector<_REAL>&)
 		const int iMaxSat = 255; /* Range of saturation is 0-255 */
 
 		/* Stretch width to entire canvas width */
-		const int iCurIdx =
-			(int) Round(_REAL(i) * rScale);
+        const int iCurIdx = std::min(pvecrResampledData->Size()-1,
+                                     int(Round(_REAL(i) * rScale)));
 
 		/* Translate dB-values in colors */
 		const int iCurCol =

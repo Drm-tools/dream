@@ -6,19 +6,33 @@
 #include "soundnull.h"
 #include "../tuner.h"
 #include <SoapySDR/Types.hpp>
+#include <memory>
 
 namespace SoapySDR {class Device; class Stream;};
 
 class CSoapySDRIn : public CSoundInInterface, public CTuner
 {
+    SoapyRxControls localControls;
+    struct Converter;
+    std::unique_ptr<Converter> converter;
+    int actualRate = 0, preferredRate = 0;
+    std::vector<int> rates;
+    bool firstTransfer = false;
+    int readTransfer(short* destination, size_t count);
+    void startStream(int rate);
+    void stopStream();
 public:
-
-    CSoapySDRIn();
+    explicit CSoapySDRIn(SoapyRxControls* shared = nullptr);
     virtual ~CSoapySDRIn();
 
     // CSoundInInterface methods
     virtual bool Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking);
-    virtual bool Read(CVector<short>& psData, CParameter &Parameters);
+    bool Read(CVector<short>& data, CParameter& params) override
+    {
+        bool discontinuity = false;
+        return readBlock(data, params, discontinuity);
+    }
+    bool readBlock(CVector<short>& data, CParameter& params, bool& discontinuity);
     virtual void Close();
     virtual std::string	GetVersion();
 
@@ -33,7 +47,7 @@ public:
     virtual void LoadSettings(CSettings&);
     virtual void SaveSettings(CSettings&);
 
-    SoapyRxControls controls;
+    SoapyRxControls& controls;
     template<class Tune> void ApplyControls(Tune tune)
     {
         std::lock_guard<std::recursive_mutex> lock(deviceMutex);

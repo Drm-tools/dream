@@ -128,12 +128,14 @@ bool AacCodec::EncOpen(const CAudioParam& ap, unsigned long& samples, unsigned l
     const bool sbr = ap.eSBRFlag == CAudioParam::SB_USED;
     if (ap.eAudioCoding != CAudioParam::AC_AAC || (ps && !sbr) ||
         (!ps && ap.eAudioMode != CAudioParam::AM_MONO && ap.eAudioMode != CAudioParam::AM_STEREO) ||
-        (ap.eAudioSamplRate != CAudioParam::AS_12KHZ && ap.eAudioSamplRate != CAudioParam::AS_24KHZ))
+        (ap.eAudioSamplRate != CAudioParam::AS_12KHZ && ap.eAudioSamplRate != CAudioParam::AS_24KHZ &&
+         (ap.eAudioSamplRate != CAudioParam::AS_48KHZ || sbr)))
         return false;
     faac_params_init(&params, sizeof(params));
     params.stream_format = FAAC_STREAM_DRM;
     params.object_type = ps ? FAAC_OBJ_HE_AAC_V2 : sbr ? FAAC_OBJ_HE_AAC_V1 : FAAC_OBJ_LC;
-    const unsigned coreRate = ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
+    const unsigned coreRate = ap.eAudioSamplRate == CAudioParam::AS_48KHZ ? 48000 :
+                              ap.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000;
     params.sample_rate = sbr ? 2 * coreRate : coreRate;
     params.channels = ap.eAudioMode == CAudioParam::AM_MONO ? 1 : 2;
     params.input_format = FAAC_INPUT_16BIT;
@@ -146,9 +148,35 @@ bool AacCodec::EncOpen(const CAudioParam& ap, unsigned long& samples, unsigned l
         EncClose();
         return false;
     }
+    // Measure input buffering with the sizing encoder. encoder_delay
+    // describes PCM alignment, not the number of empty encode calls.
+    // Even the shortest AAC superframe contains five frames, both
+    // at 12 kHz in Modes A-D and at 24 kHz in Mode E.
+    constexpr int limit = 5;
+    lookaheadFrames = bufferSilence(info, limit);
+    if (lookaheadFrames < 0 || lookaheadFrames == limit) {
+        EncClose();
+        return false;
+    }
     samples = info.frame_samples * params.channels;
     capacity = info.max_output_bytes;
     return true;
+}
+
+// Return the number of empty encode calls before the first packet or limit.
+int AacCodec::bufferSilence(const faac_encoder_info& info, int limit)
+{
+    const unsigned count = info.frame_samples * params.channels;
+    std::vector<int16_t> silence(count);
+    std::vector<uint8_t> scratch(info.max_output_bytes);
+    for (int i = 0; i < limit; ++i) {
+        uint32_t bytes = 0;
+        if (faac_encoder_encode(encoder, silence.data(), count, scratch.data(),
+                                info.max_output_bytes, &bytes) != FAAC_OK)
+            return -1;
+        if (bytes) return i;
+    }
+    return limit;
 }
 
 void AacCodec::EncSetBitrate(int rate)
@@ -160,8 +188,21 @@ void AacCodec::EncSetBitrate(int rate)
     const unsigned frameSamples = params.object_type == FAAC_OBJ_LC ? 960 : 1920;
     params.peak_bit_rate = uint32_t(rate) + params.sample_rate * 8 / frameSamples;
     params.bit_rate = uint32_t(rate);
-    if (faac_encoder_open(&params, &encoder) != FAAC_OK)
+    if (faac_encoder_open(&params, &encoder) != FAAC_OK) {
         std::cerr << "FAAC could not configure DRM AAC at " << rate << " bit/s" << std::endl;
+        return;
+    }
+    // Replay only the empty calls. The first packet can carry the SBR
+    // header and must be sent in the first superframe.
+    faac_encoder_info info{};
+    info.struct_size = sizeof(info);
+    if (faac_encoder_get_info(encoder, &info) != FAAC_OK ||
+        bufferSilence(info, lookaheadFrames) != lookaheadFrames) {
+        std::cerr << "FAAC could not prime the DRM AAC encoder" << std::endl;
+        EncClose();
+        return;
+    }
+    std::cerr << "FAAC DRM AAC at " << rate << " bit/s" << std::endl;
 }
 
 int AacCodec::Encode(CVector<_SAMPLE>& in, unsigned long samples,

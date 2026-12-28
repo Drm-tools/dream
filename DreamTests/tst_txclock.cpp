@@ -62,6 +62,30 @@ void resample(int n, double offset)
     assert(!resampler.Samples());
 }
 
+// MDI clock correction must retain fractional I/Q even when the frame
+// is reused as the destination and the ratio straddles a block boundary.
+void resampleIQ(double offset)
+{
+    CTxStereoResampler resampler;
+    CVector<float> frame(38400);
+    resampler.Init(frame.Size());
+    const float level = 0.25f / 32768;
+    int frames = 0;
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < frame.Size(); j += 2) {
+            frame[j] = level;
+            frame[j+1] = -level;
+        }
+        resampler.Push(frame, offset);
+        while (resampler.Pop(frame)) {
+            ++frames;
+            assert(std::abs(frame[2000] - level) < level * 0.01f);
+            assert(frame[2000] == -frame[2001]);
+        }
+    }
+    assert(frames >= 2);
+}
+
 // Supply precisely four frames at startup. Pause and resume the capture
 // independently of the consumer without relying on wall-clock timing.
 class Input : public CSoundInInterface
@@ -167,7 +191,8 @@ int main()
         simulate(ppm);
     for (double offset : {-0.002, 0., 0.002}) {
         resample(960, offset);   // live audio
-        resample(19200, offset); // MDI I/Q
+        resample(19200, offset); // MDI to sound card
+        resampleIQ(offset);      // MDI to SDR
     }
     capture();
     captureDrift(1);

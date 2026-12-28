@@ -2,6 +2,10 @@
 #define CRX_H
 
 #include "ctrx.h"
+#include "../modee/Session.h"
+#ifdef USE_SOAPYSDR
+#include "../sound/SoapyRxControls.h"
+#endif
 #include <QObject>
 #include "../Parameter.h"
 
@@ -17,8 +21,18 @@ public:
     explicit CRx(CDRMReceiver& nRx, CTRx *parent = nullptr);
     virtual ~CRx() override;
     void run() override;
+    void setModeE(bool enabled);
+    void runModeE(modee::Options options);
+    bool isModeE() const { return path == InputPath::ModeE; }
+    bool narrowbandIdle() const { return path != InputPath::Running; }
+    void pauseInput() { path = InputPath::Paused; }
+    modee::Control modeEControl;
+    // Only updated and read on the Qt GUI thread, including detached plots.
+    modee::Progress modeEProgress;
+    ETypeRxStatus modeEMSC = NOT_PRESENT;
 #ifdef USE_SOAPYSDR
     CSoapySDRIn* GetSdrInput();
+    SoapyRxControls modeESdr;
 #endif
 
     virtual void    GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale);
@@ -121,7 +135,10 @@ public slots:
 
 private:
     CDRMReceiver& rx;
-    ERunState eRunState;
+    std::atomic<ERunState> eRunState;
+    enum class InputPath { Running, Paused, ModeE };
+    std::atomic<InputPath> path{InputPath::Running};
+    std::atomic<bool> quitting{false};
 
 signals:
     void inputSampleRateChanged(int);
@@ -165,6 +182,8 @@ signals:
     void AcquisitionStateChanged(EAcqStat);
     void FrequencyChanged(int);
     void drmModeStarted();
+    void inputReady();
+    void modeEFinished(QString result);
     void amModeStarted();
     void fmModeStarted();
     void finished();

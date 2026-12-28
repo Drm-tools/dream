@@ -117,7 +117,7 @@ bool CSoundInAlsa::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
 
     if ( RecThread.isRunning() == false ) {
         RecThread.SoundBuf.lock();
-        RecThread.SoundBuf.Init( SOUNDBUFLEN );
+        RecThread.SoundBuf.restart(SOUNDBUFLEN);
         RecThread.SoundBuf.unlock();
         RecThread.start();
     }

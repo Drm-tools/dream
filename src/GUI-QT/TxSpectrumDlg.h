@@ -4,6 +4,7 @@
 #include <QDialog>
 #include "../sound/TxSpectrum.h"
 
+struct SoapyTxConfig;
 class CTx;
 class QCheckBox;
 class QComboBox;
@@ -24,6 +25,8 @@ private:
     void refresh();
     void redraw();
     CTx& tx;
+    SoapyTxConfig& config;
+    bool wideband;
     TxSpectrum spectrum;
     std::vector<double> held;
     unsigned session = 0;

@@ -1,4 +1,10 @@
 target_sources(dream PRIVATE
+    src/modee/MdiInput.cpp
+    src/modee/Modulator.cpp
+    src/modee/TxSession.cpp
+    src/modee/Channel.cpp
+    src/modee/Receiver.cpp
+    src/modee/Session.cpp
     src/AMDemodulation.cpp
     src/AMSSDemodulation.cpp
     src/DataIO.cpp
@@ -145,6 +151,7 @@ if(USE_QT)
         src/GUI-QT/fdrmdialog.cpp
         src/GUI-QT/fmdialog.cpp
         src/GUI-QT/jlbrowser.cpp
+        src/GUI-QT/ModeEWindow.cpp
         src/GUI-QT/main.cpp
         src/GUI-QT/Logging.cpp
         src/MDI/PacketSocketHTTP.cpp

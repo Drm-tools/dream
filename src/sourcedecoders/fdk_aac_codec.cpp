@@ -263,6 +263,9 @@ FdkAacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
         iDefaultSampleRate = 12000;
         break;
 
+    case CAudioParam::AS_48KHZ:
+        iDefaultSampleRate = 48000;
+        break;
     case CAudioParam::AS_24KHZ:
         iDefaultSampleRate = 24000;
         break;

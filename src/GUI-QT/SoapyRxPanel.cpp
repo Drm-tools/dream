@@ -3,6 +3,7 @@
 #include "../sound/drm_soapySDR.h"
 #include <QCheckBox>
 #include <QDoubleSpinBox>
+#include <QComboBox>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -30,11 +31,19 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
     frequency->setSpecialValueText(tr("Tune…"));
     frequency->setSuffix(tr(" kHz"));
     frequency->setKeyboardTracking(false);
-    frequency->setToolTip(tr("Enter the DRM frequency in kHz. Dream applies the configured tuner offset."));
+    frequency->setToolTip(tr("Enter the station frequency in kHz."));
     auto* label = new QLabel(tr("SDR &frequency"), this);
     label->setBuddy(frequency);
     row->addWidget(label);
     row->addWidget(frequency);
+    rate = new QComboBox(this);
+    auto* rateLabel = new QLabel(tr("SDR &rate"), this);
+    rateLabel->setBuddy(rate);
+    row->addWidget(rateLabel);
+    row->addWidget(rate);
+    connect(rate, &QComboBox::activated, this, [this](int index) {
+        if (input) input->setRate(generation, rate->itemData(index).toInt());
+    });
     row->addStretch();
     mer = new QLabel(this);
     row->addWidget(mer);
@@ -47,7 +56,7 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
     error->setTextFormat(Qt::PlainText);
     layout->addWidget(error);
     connect(frequency, &QSpinBox::valueChanged, this, [this](int khz) {
-        if (input) input->controls.tune(generation, khz);
+        if (input) input->tune(generation, khz);
     });
     connect(button, &QToolButton::toggled, this, [this](bool show) {
         if (details) details->setVisible(show);
@@ -60,8 +69,11 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
 
 void SoapyRxPanel::refresh()
 {
-    auto* device = receiver.GetSdrInput();
-    const auto state = device ? device->controls.snapshot() : SoapyRxControls::State();
+    if (!window()->isVisible()) return;
+    const bool wide = receiver.isModeE();
+    auto* radio = wide ? nullptr : receiver.GetSdrInput();
+    auto* device = wide ? &receiver.modeESdr : (radio ? &radio->controls : nullptr);
+    const auto state = device ? device->snapshot() : SoapyRxControls::State();
     if (!state.active) {
         input = nullptr;
         hide();
@@ -71,6 +83,16 @@ void SoapyRxPanel::refresh()
     if (changed) {
         input = device;
         generation = state.generation;
+        rate->clear();
+        auto addRate = [this](int hz) {
+            rate->addItem(tr("%1 kS/s").arg(hz / 1000.0, 0, 'g', 9), hz);
+        };
+        for (int hz : state.rates) addRate(hz);
+        if (rate->findData(state.sampleRate) < 0) addRate(state.sampleRate);
+        rate->setCurrentIndex(rate->findData(state.sampleRate));
+        rate->setEnabled(rate->count() > 1);
+        rate->setToolTip(tr("Hardware sample rate. Dream processes %1 kS/s. Changing the rate "
+                            "restarts the stream and may reset gain.").arg(state.outputRate / 1000.0));
         delete details;
         gains.clear();
         details = new QWidget(this);
@@ -81,7 +103,7 @@ void SoapyRxPanel::refresh()
         agc->setVisible(state.hasAgc);
         grid->addWidget(agc, 0, 0, 1, 4);
         connect(agc, &QCheckBox::toggled, this, [this](bool enabled) {
-            if (input) input->controls.setAgc(generation, enabled);
+            if (input) input->setAgc(generation, enabled);
         });
         int i = 0;
         for (const auto& gain : state.gains) {
@@ -96,7 +118,7 @@ void SoapyRxPanel::refresh()
             grid->addWidget(label, 1 + i / 2, 2 * (i % 2));
             grid->addWidget(spin, 1 + i / 2, 2 * (i % 2) + 1);
             connect(spin, &QDoubleSpinBox::valueChanged, this, [this, name](double value) {
-                if (input) input->controls.setGain(generation, name, value);
+                if (input) input->setGain(generation, name, value);
             });
             gains.push_back(spin);
             ++i;
@@ -106,7 +128,7 @@ void SoapyRxPanel::refresh()
     }
     auto& p = *receiver.GetParameters();
     p.Lock();
-    const int khz = p.GetFrequency() > 0 ? p.GetFrequency()
+    const int khz = wide ? state.initialKhz : p.GetFrequency() > 0 ? p.GetFrequency()
         : state.initialKhz - int(p.FrontEndParameters.rTunerFrequencyOffset);
     const double quality = p.rMER;
     p.Unlock();
@@ -114,6 +136,8 @@ void SoapyRxPanel::refresh()
         QSignalBlocker block(frequency);
         frequency->setValue(khz > 0 ? khz : 0);
     }
+    if (wide && khz > 0) emit modeEFrequency(khz);
+    mer->setVisible(!wide && receiver.GetReceiverMode() == RM_DRM);
     mer->setText(receiver.GetAcquisitionState() == AS_WITH_SIGNAL && quality >= 0
                  ? tr("MER %1 dB").arg(quality, 0, 'f', 1) : tr("MER —"));
     const QSignalBlocker block(agc);

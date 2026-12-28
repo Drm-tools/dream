@@ -280,6 +280,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 	setBars(0);
 
 	/* Activate real-time timers */
+    initReceiverInput();
     Timer.start(GUI_CONTROL_UPDATE_TIME);
 }
 
@@ -323,6 +324,7 @@ void FDRMDialog::OnSysTrayActivated(QSystemTrayIcon::ActivationReason reason)
 
 void FDRMDialog::OnSysTrayTimer()
 {
+    if (rx.narrowbandIdle()) return;
     QString Title, Message;
     if (rx.GetAcquisitionState() == AS_WITH_SIGNAL)
     {
@@ -480,6 +482,7 @@ void FDRMDialog::OnScheduleTimer()
 
 void FDRMDialog::OnTimer()
 {
+    if (rx.narrowbandIdle()) return;
     UpdateDRM_GUI(); // TODO move this to signal driven
 
     // do this here so GUI has initialised before we might pop up a message box
@@ -521,10 +524,14 @@ void FDRMDialog::OnTimer()
     }
 }
 
-void FDRMDialog::showTextMessage(const QString& textMessage)
+void FDRMDialog::showTextMessage(const CAudioParam& audio)
 {
-    /* Activate text window */
-    TextTextMessage->setEnabled(true);
+    TextTextMessage->setEnabled(audio.bTextflag);
+    if (!audio.bTextflag) {
+        TextTextMessage->clear();
+        return;
+    }
+    const QString textMessage = QString::fromUtf8(audio.strTextMessage.c_str());
 
     QString formattedMessage = "";
     for (int i = 0; i < (int)textMessage.length(); i++)
@@ -819,21 +826,7 @@ void FDRMDialog::UpdateDisplay()
 
         pButtonGroup->button(iCurSelAudioServ)->setChecked(true);
 
-        /* If we have text messages */
-        if (audioService.AudioParam.bTextflag)
-        {
-            // Text message of current selected audio service (UTF-8 decoding)
-            QString TextMessage(QString::fromUtf8(audioService.AudioParam.strTextMessage.c_str()));
-            showTextMessage(TextMessage);
-        }
-        else
-        {
-            /* Deactivate text window */
-            TextTextMessage->setEnabled(false);
-
-            /* Clear Text */
-            TextTextMessage->setText("");
-        }
+        showTextMessage(audioService.AudioParam);
 
         /* Check whether service parameters were not transmitted yet */
         if (audioService.IsActive())
@@ -908,6 +901,7 @@ void FDRMDialog::ClearDisplay()
 
 void FDRMDialog::OnSoundFileChanged(QString s)
 {
+    if (rx.isModeE()) return;
     UpdateWindowTitle(s);
     ClearDisplay();
 }
@@ -984,6 +978,7 @@ void FDRMDialog::eventHide(QHideEvent*)
 
 void FDRMDialog::OnNewAcquisition()
 {
+    if (rx.isModeE()) return;
     rx.Restart();
 }
 
@@ -995,6 +990,14 @@ void FDRMDialog::OnSwitchMode(int newMode)
 
 void FDRMDialog::OnSelectAudioService(int shortId)
 {
+    if (rx.isModeE()) {
+        auto& params = *rx.GetParameters();
+        params.Lock();
+        const bool audio = params.Service[shortId].AudioParam.iStreamID != STREAM_ID_NOT_USED;
+        params.Unlock();
+        if (audio) rx.modeEControl.service = shortId;
+        return;
+    }
     CParameter& Parameters = *rx.GetParameters();
 
     Parameters.Lock();
@@ -1063,7 +1066,8 @@ void FDRMDialog::OnViewMultimediaDlg()
 
         /* Check the validity of iLastMultimediaServiceSelected,
            if invalid set it to none */
-        if (((1<<iLastMultimediaServiceSelected) & iMultimediaServiceBit) == 0)
+        if (iLastMultimediaServiceSelected < 0 ||
+            ((1<<iLastMultimediaServiceSelected) & iMultimediaServiceBit) == 0)
             iLastMultimediaServiceSelected = -1;
 
         /* Simply set to the last selected multimedia if any */

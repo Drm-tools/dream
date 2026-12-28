@@ -51,7 +51,7 @@ public:
     CAudioCodec();
     virtual ~CAudioCodec();
 	/* Decoder */
-	enum EDecError { DECODER_ERROR_OK, DECODER_ERROR_CRC, DECODER_ERROR_CORRUPTED, DECODER_ERROR_UNKNOWN };
+	enum EDecError { DECODER_ERROR_OK, DECODER_ERROR_CRC, DECODER_ERROR_CORRUPTED, DECODER_ERROR_UNKNOWN, DECODER_DELAY };
 	virtual std::string DecGetVersion() = 0;
 	virtual bool CanDecode(CAudioParam::EAudCod eAudioCoding) = 0;
     virtual bool DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate) = 0;
@@ -69,6 +69,8 @@ public:
     virtual int EncPadFrame(CVector<uint8_t>&, int bytes, int /*target*/) { return bytes; }
 	virtual void EncClose() = 0;
 	virtual void EncSetBitrate(int iBitRate) = 0;
+    // Effective CBR after configuration, zero on failure, negative if unavailable.
+    virtual int EncGetBitrate() const { return -1; }
 	virtual void EncUpdate(CAudioParam& AudioParam) = 0;
     /* Streaming encoders (xHE-AAC): the encoder consumes PCM at its own pace and
        emits audio frames of variable length, which the caller packs into audio
@@ -77,7 +79,8 @@ public:
     /* Open the encoder so that one audio super frame of iSuperFrameBytes bytes is
        filled at the long term. Returns the static config for SDC data entity type 9. */
     virtual bool EncStartStreaming(const CAudioParam&, int /*iSuperFrameBytes*/,
-                                   std::vector<uint8_t>& /*staticConfig*/) { return false; }
+                                   std::vector<uint8_t>& /*staticConfig*/, int /*durationMs*/ = 400,
+                                   int /*targetBps*/ = 0) { return false; }
     /* PCM is interleaved, at the encoder sample rate (EncStreamingSampleRate()) */
     virtual int EncStreamingSampleRate() const { return 0; }
     virtual bool EncProcess(const _SAMPLE*, size_t /*iNumInterleaved*/,

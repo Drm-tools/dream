@@ -74,8 +74,9 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 
     bool GetMOTObject (CMOTObject & NewPic, const EAppType eAppTypeReq);
     bool GetMOTDirectory (CMOTDirectory & MOTDirectoryOut, const EAppType eAppTypeReq);
-	CMOTDABDec *getApplication(int iPacketID) { return (iPacketID>=0 && iPacketID<3)?&MOTObject[iPacketID]:nullptr; }
+	CMOTDABDec *getApplication(int iPacketID) { return (iPacketID>=0 && iPacketID<MAX_NUM_PACK_PER_STREAM)?&MOTObject[iPacketID]:nullptr; }
     void GetNews (const int iObjID, CNews & News);
+    static EAppType GetAppType(const CDataParam&);
     EAppType GetAppType ()
     {
 		return eAppType[iServPacketID];
@@ -120,7 +121,6 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     int iEPGService;
     int iEPGPacketID;
     void DecodeEPG(const CParameter& Parameters);
-	EAppType GetAppType(const CDataParam&);
 
 };
 

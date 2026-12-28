@@ -653,6 +653,10 @@ CMOTDABDec::DeliverIfReady(TTransportID TransportID)
 		blocker.wakeOne();
 		guard.unlock();
 #else
+        if (queueOnly) {
+            qiNewObjects.push(TransportID);
+            return;
+        }
 		ofstream file;
 		file.open(o.strName.c_str());
 		file.write((char*)&o.Body.vecData[0], o.Body.vecData.Size());
