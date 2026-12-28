@@ -78,15 +78,12 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     rx(*reinterpret_cast<CRx*>(pRx)),
     done(false),
     serviceLabels(4), pLogging(nullptr),
-    pSysTray(nullptr), eGUIMode(RM_NONE),
+    pSysTray(nullptr), pSoapyRxPanel(nullptr), eGUIMode(RM_NONE),
     iMultimediaServiceBit(0),
     iLastMultimediaServiceSelected(-1),
     pScheduler(nullptr), pScheduleTimer(nullptr)
 {
     setupUi(this);
-#ifdef USE_SOAPYSDR
-    verticalLayout->insertWidget(0, new SoapyRxPanel(rx, centralwidget));
-#endif
 
     /* Set help text for the controls */
     AddWhatsThisHelp();
@@ -320,6 +317,11 @@ void FDRMDialog::CreateTabs()
     QWidget* pReceiverPage = new QWidget;
     QVBoxLayout* pReceiver = new QVBoxLayout(pReceiverPage);
     pReceiver->addLayout(pTuning);
+#ifdef USE_SOAPYSDR
+    /* for all modes, it hides itself with another input */
+    pSoapyRxPanel = new SoapyRxPanel(rx);
+    pReceiver->addWidget(pSoapyRxPanel);
+#endif
     pReceiver->addWidget(pModeTabs, 1);
 
     pInputTab = new CInputTab(rx, Settings, pFileMenu);
@@ -441,8 +443,14 @@ void FDRMDialog::OnModeTab(int i)
 void FDRMDialog::OnFrequency(double rFrequency)
 {
     const int iFreqkHz = int(std::lround(eGUIMode == RM_FM ? 1000.0 * rFrequency : rFrequency));
-    if (iFreqkHz != rx.GetFrequency())
-        rx.SetFrequency(iFreqkHz);
+    if (iFreqkHz == rx.GetFrequency())
+        return;
+#ifdef USE_SOAPYSDR
+    /* the driver can refuse a frequency: the panel shows the reason */
+    if (pSoapyRxPanel->tune(iFreqkHz))
+        return;
+#endif
+    rx.SetFrequency(iFreqkHz);
 }
 
 void FDRMDialog::UpdateFrequency()
@@ -453,7 +461,11 @@ void FDRMDialog::UpdateFrequency()
     if (pFrequency->hasFocus() && pEdit != nullptr && pEdit->isModified())
         return;
     const QSignalBlocker blocker(pFrequency);
-    const double rFrequency = rx.GetFrequency();
+    double rFrequency = rx.GetFrequency();
+#ifdef USE_SOAPYSDR
+    if (rFrequency <= 0)
+        rFrequency = pSoapyRxPanel->initialFrequency();
+#endif
     pFrequency->setValue(eGUIMode == RM_FM ? rFrequency / 1000.0 : rFrequency);
 }
 

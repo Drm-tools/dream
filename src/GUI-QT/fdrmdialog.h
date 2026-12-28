@@ -71,6 +71,7 @@ class SlideShowViewer;
 class CScheduler;
 class CInputTab;
 class COutputTab;
+class SoapyRxPanel;
 class QDoubleSpinBox;
 class QTabWidget;
 
@@ -113,6 +114,7 @@ protected:
     QTabWidget*         pMainTabs;
     QTabWidget*         pModeTabs;
     QDoubleSpinBox*     pFrequency;
+    SoapyRxPanel*       pSoapyRxPanel; /* nullptr without SoapySDR support */
     ERecMode            eGUIMode; /* mode shown, follows the receiver */
     CAboutDlg		    AboutDlg;
     int			        iMultimediaServiceBit;

@@ -9,6 +9,8 @@
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QToolButton>
+#include <QVBoxLayout>
+#include <algorithm>
 
 // Allow driver readback after a step or Enter, even while the spin box
 // still has focus. Leave a partially typed value alone.
@@ -25,16 +27,7 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     auto* row = new QHBoxLayout;
     layout->addLayout(row);
-    frequency = new QSpinBox(this);
-    frequency->setRange(0, 100000000);
-    frequency->setSpecialValueText(tr("Tune…"));
-    frequency->setSuffix(tr(" kHz"));
-    frequency->setKeyboardTracking(false);
-    frequency->setToolTip(tr("Enter the DRM frequency in kHz. Dream applies the configured tuner offset."));
-    auto* label = new QLabel(tr("SDR &frequency"), this);
-    label->setBuddy(frequency);
-    row->addWidget(label);
-    row->addWidget(frequency);
+    row->addWidget(new QLabel(tr("SoapySDR"), this));
     row->addStretch();
     mer = new QLabel(this);
     row->addWidget(mer);
@@ -46,9 +39,6 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
     error->setWordWrap(true);
     error->setTextFormat(Qt::PlainText);
     layout->addWidget(error);
-    connect(frequency, &QSpinBox::valueChanged, this, [this](int khz) {
-        if (input) input->controls.tune(generation, khz);
-    });
     connect(button, &QToolButton::toggled, this, [this](bool show) {
         if (details) details->setVisible(show);
     });
@@ -56,6 +46,14 @@ SoapyRxPanel::SoapyRxPanel(CRx& rx, QWidget* parent)
     auto* timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &SoapyRxPanel::refresh);
     timer->start(300);
+}
+
+bool SoapyRxPanel::tune(int khz)
+{
+    if (!input)
+        return false;
+    input->controls.tune(generation, khz);
+    return true;
 }
 
 void SoapyRxPanel::refresh()
@@ -79,7 +77,9 @@ void SoapyRxPanel::refresh()
         grid->setContentsMargins(0, 0, 0, 0);
         agc = new QCheckBox(tr("Automatic gain (AGC)"), details);
         agc->setVisible(state.hasAgc);
-        grid->addWidget(agc, 0, 0, 1, 4);
+        /* beside the gains, three in a row: the window is high enough already */
+        grid->addWidget(agc, 0, 0);
+        grid->setColumnStretch(7, 1);
         connect(agc, &QCheckBox::toggled, this, [this](bool enabled) {
             if (input) input->controls.setAgc(generation, enabled);
         });
@@ -93,8 +93,8 @@ void SoapyRxPanel::refresh()
             spin->setKeyboardTracking(false);
             auto* label = new QLabel(name.empty() ? tr("Gain") : QString::fromStdString(name), details);
             label->setTextFormat(Qt::PlainText);
-            grid->addWidget(label, 1 + i / 2, 2 * (i % 2));
-            grid->addWidget(spin, 1 + i / 2, 2 * (i % 2) + 1);
+            grid->addWidget(label, i / 3, 1 + 2 * (i % 3), Qt::AlignRight);
+            grid->addWidget(spin, i / 3, 2 + 2 * (i % 3));
             connect(spin, &QDoubleSpinBox::valueChanged, this, [this, name](double value) {
                 if (input) input->controls.setGain(generation, name, value);
             });
@@ -106,14 +106,10 @@ void SoapyRxPanel::refresh()
     }
     auto& p = *receiver.GetParameters();
     p.Lock();
-    const int khz = p.GetFrequency() > 0 ? p.GetFrequency()
-        : state.initialKhz - int(p.FrontEndParameters.rTunerFrequencyOffset);
+    initialKhz = std::max(0, state.initialKhz - int(p.FrontEndParameters.rTunerFrequencyOffset));
     const double quality = p.rMER;
     p.Unlock();
-    if (changed || !editing(frequency)) {
-        QSignalBlocker block(frequency);
-        frequency->setValue(khz > 0 ? khz : 0);
-    }
+    mer->setVisible(receiver.GetReceiverMode() == RM_DRM);
     mer->setText(receiver.GetAcquisitionState() == AS_WITH_SIGNAL && quality >= 0
                  ? tr("MER %1 dB").arg(quality, 0, 'f', 1) : tr("MER —"));
     const QSignalBlocker block(agc);
