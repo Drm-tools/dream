@@ -8,3 +8,6 @@ file(DOWNLOAD
     "${archive}" TLS_VERIFY ON
     EXPECTED_HASH SHA256=dcb085896c28aaec5518cbc08c0ee2b4e60ada7ac929d82639f6189851a6129a)
 file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${libs}")
+file(GLOB qwt_headers CONFIGURE_DEPENDS "${libs}/src/*.h")
+file(MAKE_DIRECTORY "${libs}/qwt")
+file(COPY ${qwt_headers} DESTINATION "${libs}/qwt")
