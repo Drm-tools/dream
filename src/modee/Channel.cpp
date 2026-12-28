@@ -165,6 +165,17 @@ bool checkCRC(const Bits& bits, int count, int width, int poly)
 }
 }
 
+bool validFAC(const Bits& bits)
+{
+    return bits.size() == 116 && checkCRC(bits,108,8,0x1d);
+}
+
+bool validSDC(const Bits& bits, bool robust)
+{
+    const int count = robust ? 444 : 908;
+    return int(bits.size()) == count+16 && checkCRC(bits,count,16,0x1021);
+}
+
 Bits decodeFAC(const Cells& cells)
 {
     if (cells.size() != 244) return {};

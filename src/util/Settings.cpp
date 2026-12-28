@@ -257,12 +257,6 @@ CSettings::ParseArguments(int argc, char **argv)
     for (int i = 1; i < argc; ++i)
         if (string(argv[i]) == "--mode-e") modeE = true;
     if (modeE && !bIsReceiver) {
-        for (int i = 1; i < argc; ++i) {
-            if (string(argv[i]) == "--mdiin") {
-                cerr << "Mode E accepts audio input only" << endl;
-                exit(1);
-            }
-        }
         Put("command", "iq-out", string());
         Put("command", "mode-e-slide", string());
         Put("command", "mode-e-label", string("Dream DRM+"));
@@ -816,7 +810,7 @@ CSettings::UsageArguments()
 #endif
 		"  --enablepsd <b>              if 0 then only measure PSD when RSCI in use otherwise always measure it\n"
 		"  --mdiout <s>                 MDI out address format [IP#:]IP#:port (for Content Server)\n"
-		"  --mdiin  <s>                 MDI in address (for modulator) [[IP#:]IP:]port\n"
+		"  --mdiin  <s>                 MDI file or [[IP#:]IP:]port (add --mode-e for DRM+)\n"
 		"  --rsioutprofile <s>          MDI/RSCI output profile: A|B|C|D|Q|M\n"
 		"  --rsiout <s>                 MDI/RSCI output address format [IP#:]IP#:port (prefix address with 'p' to enable the simple PFT)\n"
 		"  --rsiin <s>                  MDI/RSCI input address format [[IP#:]IP#:]port\n"

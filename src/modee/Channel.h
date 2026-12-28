@@ -14,6 +14,8 @@ using Cells = std::vector<Cell>;
 constexpr int MuxCells = 7460;
 
 std::vector<int> permutation(int size, int multiplier);
+bool validFAC(const Bits& bits);
+bool validSDC(const Bits& bits, bool robust);
 Bits decodeFAC(const Cells& cells);
 Bits decodeSDC(const Cells& cells, bool robust);
 Bits decodeMSC(const Cells& cells, bool qam16, int protectionA, int protectionB, int bytesA);

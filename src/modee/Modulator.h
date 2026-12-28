@@ -19,12 +19,21 @@ struct Programme {
 };
 
 using LogicalFrames = std::array<Bits,4>;
+struct MdiSuperframe {
+    LogicalFrames msc, fac;
+    Bits sdc;
+    bool qam16 = false, robustSDC = false;
+    int protection = 0;
+};
+
 void append(Bits& bits, unsigned value, int width);
 
 // Each call consumes four 100 ms logical frames and returns 400 ms of
 // complex baseband. Interleaving and output filtering persist across calls.
 class Modulator {
 public:
+    Modulator(); // externally supplied signalling
+    SymbolsIQ modulate(const MdiSuperframe&);
     explicit Modulator(const Programme&);
     ~Modulator();
     SymbolsIQ modulate(const LogicalFrames&);

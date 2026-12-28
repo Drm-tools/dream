@@ -138,6 +138,34 @@ Both profiles take 48 kHz PCM. Build with `ENABLE_VENDORED_FDK=ON` for the
 tested DRM AAC encoder. A build without a compatible encoder reports an
 error before opening the output.
 
+### MDI input from a content server
+
+Use the [WSCS Mode E example](https://github.com/Drm-tools/wscs/blob/mode-e-mdi/examples/services-mode-e.xml)
+to generate a raw DCP AF file or send UDP to localhost. Run the transmitter
+with the same `--mode-e` switch used by the receiver.
+
+```sh
+dream -n -t --mode-e --mdiin dump.mdi --iq-out test.iq192
+dream -n --mode-e -f test.iq192 -w decoded.wav
+dream -n -t --mode-e --mdiin 9998 --iq-out live.iq192
+```
+
+Omit `-n` to open the Qt MDI dialog. Choose an I/Q filename or configure
+SoapySDR, then click **Start**. The content server supplies the FAC, SDC,
+service labels and encoded streams. No audio encoder or PCM input is used.
+
+The [TS 102 820 V4.1.1](https://www.etsi.org/deliver/etsi_ts/102800_102899/102820/04.01.01_60/ts_102820v040101p.pdf)
+input uses DMDI major version 1, robustness 4, EEP, 4-QAM or 16-QAM, and
+up to four streams. Supply the current type 0 in the first SDC of each
+superframe. Dream aligns to the SDC, checks CRCs and lengths and reorders
+packets by logical frame count within a bounded window. A gap outside the
+window, an invalid group or a one-second timeout after synchronization
+stops transmission. A UDP sender stopping normally also causes this timeout.
+End files on a four-packet boundary. Each group yields exactly 76,800
+complex samples. Include trailing programme time for interleaver drain.
+Live UDP to SDR uses the shared TX clock correction. This is asynchronous
+operation without TIST-scheduled SFN transmission.
+
 ### SoapySDR output
 
 Build with `ENABLE_SDR_TX=ON`. Choose **SDR only (no recording)**, select
