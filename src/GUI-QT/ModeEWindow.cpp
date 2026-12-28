@@ -293,11 +293,12 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
             CService description;
             description.eAudDataFlag = CService::SF_DATA;
             description.DataParam.iUserAppIdent = svc.packet.application;
+            description.DataParam.eAppDomain = svc.packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
             if (!text.isEmpty()) text += " · ";
             text += GetTypeString(description);
-            bool multimedia = svc.packet.application != DAB_AT_EPG;
+            bool multimedia = !svc.packet.domain || svc.packet.application != DAB_AT_EPG;
 #ifndef QT_WEBENGINEWIDGETS_LIB
-            if (svc.packet.application == DAB_AT_BROADCASTWEBSITE) {
+            if (svc.packet.domain && svc.packet.application == DAB_AT_BROADCASTWEBSITE) {
                 text += tr(" (requires Qt WebEngine)");
                 multimedia = false;
             }
@@ -316,6 +317,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         service.strLabel = svc.label;
         service.iServiceID = svc.id;
         service.DataParam.iUserAppIdent = svc.packet.application;
+        service.DataParam.eAppDomain = svc.packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
         showServiceInfo(service);
         pButtonGroup->button(p.dataService)->setChecked(true);
         const auto& stream = p.mux.streams[svc.packet.stream];

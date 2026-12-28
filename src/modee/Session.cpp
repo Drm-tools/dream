@@ -75,16 +75,19 @@ public:
             auto& dst = params.Service[i];
             const auto& packet = src.packet;
             CDataParam data;
-            if (packet.stream >= 0 && packet.stream < 4 && packet.stream != src.stream &&
-                (packet.application == DAB_AT_MOTSLIDESHOW || packet.application == DAB_AT_JOURNALINE ||
-                 packet.application == DAB_AT_BROADCASTWEBSITE || packet.application == DAB_AT_EPG)) {
+            if (packet.stream >= 0 && packet.stream < 4 && packet.stream != src.stream) {
+                data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
+                data.iUserAppIdent = packet.application;
+                const auto app = CDataDecoder::GetAppType(data);
+                const bool supported = packet.domain == 0 ? app != CDataDecoder::AT_NOT_SUP :
+                    (app == CDataDecoder::AT_MOTSLIDESHOW || app == CDataDecoder::AT_JOURNALINE ||
+                     app == CDataDecoder::AT_BROADCASTWEBSITE || app == CDataDecoder::AT_EPG);
                 const auto& stream = mux.streams[packet.stream];
                 const int size = stream.high + stream.low;
-                if (size && packet.length > 0 && size % (packet.length+3) == 0) {
+                if (supported && size && packet.length > 0 && size % (packet.length+3) == 0) {
                     data.iStreamID = packet.stream;
                     data.iPacketID = packet.id;
                     data.iPacketLen = packet.length;
-                    data.iUserAppIdent = packet.application;
                     mask |= 1U << i;
                     if (first < 0) first = i;
                 }

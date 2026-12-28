@@ -44,14 +44,19 @@ bool parseSDC(const Bits& bits, Multiplex& mux)
             label.clear();
             for (int i = body+4; i < limit; i += 8) label += char(field(bits,i,8));
         } else if (type == 5 && !bits[p+7]) {
-            // ES 201 980 §6.4.3.6. DAB packet applications use data units.
+            // ES 201 980 §6.4.3.6. Keep the application domain with the identifier.
             // The enhancement bit precedes the three-bit application domain.
             auto& packet = next.services[id].packet;
             packet = {};
-            if (length >= 4 && bits[body+4] && bits[body+5] && field(bits,body+9,3) == 1) {
+            if (length >= 4 && bits[body+4] && bits[body+5]) {
+                const int domain = field(bits,body+9,3);
                 const int bytes = field(bits,body+12,8);
-                if (bytes) packet = {field(bits,body+2,2),field(bits,body+6,2),
-                                     bytes,field(bits,body+25,11)};
+                // DAB uses five reserved bits and an 11-bit user application.
+                // Only expose DRM descriptors with a two-byte application field.
+                if (bytes && (domain == 1 || (domain == 0 && length == 4))) {
+                    const int app = domain ? field(bits,body+25,11) : field(bits,body+20,16);
+                    packet = {field(bits,body+2,2),field(bits,body+6,2),bytes,app,domain};
+                }
             }
         } else if (type == 9 && length >= 2 && !bits[p+7]) {
             auto& service = next.services[id];
