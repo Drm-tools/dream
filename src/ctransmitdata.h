@@ -113,6 +113,8 @@ public:
 protected:
 #ifdef HAVE_SDR_TX
     SoapyTx sdr;
+    CVector<float> sdrIQ;
+    void SendBlock(CVector<float>& iq);
 #endif
     FILE*			pFileTransmitter;
     CSoundOutInterface*	pSound;
@@ -139,7 +141,7 @@ protected:
     CVector<_REAL>	vecrReHist;
 
     void HilbertFilt(_COMPLEX& vecData);
-    void WriteOut();
+    template<typename T> void WriteOut(CVector<T>& frame);
     void SendBlock(CVector<short>& vecsOut);
 
     std::function<_REAL()> rateSource;
@@ -147,7 +149,6 @@ protected:
     bool bPaceFlush = false; /* the input which waited before the first block is thrown away */
     CParameter* pParameters = nullptr;
     CTxStereoResampler resampler;
-    CVector<short> vecsChunk;
     CVector<short> vecsPace;
 
     virtual void InitInternal(CParameter& TransmParam);

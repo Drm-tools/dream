@@ -156,11 +156,11 @@ int main()
     cfg.clock = "external";
     cfg.bandwidth = "300000";
     cfg.settings = "test=true";
-    std::vector<short> iq(2 * 19200);
+    std::vector<float> iq(2 * 19200);
     for (size_t i = 0; i < iq.size()/2; ++i) {
         const double phase = i * 6.283185307179586 * 6000 / 48000;
-        iq[2*i] = short(12000 * cos(phase));
-        iq[2*i+1] = short(12000 * sin(phase));
+        iq[2*i] = float(12000 * cos(phase) / 32768);
+        iq[2*i+1] = float(12000 * sin(phase) / 32768);
     }
     for (const auto& rate : {"1000000", "2000000", "4000000", "8000000"}) {
         result = Results();
@@ -207,6 +207,32 @@ int main()
             const double phase = i * 6.283185307179586 * 6000 / 1000000;
             assert(std::abs(result.samples[2*i] - 12000*cos(phase)/32768) < .001);
             assert(std::abs(result.samples[2*i+1] - 12000*sin(phase)/32768) < .001);
+        }
+
+        // A carrier exactly on the 16-bit grid plus a tone smaller than
+        // half a step. Rounding before interpolation erases the tone.
+        // Measure it coherently after conversion to each device format.
+        for (const int rate : {48000, 192000}) {
+            result = Results();
+            const double tau = 2 * std::acos(-1.);
+            const double tone = rate / 16;
+            const double level = 0.375 / 32768;
+            std::vector<float> signal(2 * (rate / 10));
+            for (size_t n = 0; n < signal.size()/2; ++n) {
+                const double phase = tau * n / 16;
+                signal[2*n]   = float(0.25 * std::cos(4*phase) + level * std::cos(phase));
+                signal[2*n+1] = float(0.25 * std::sin(4*phase) + level * std::sin(phase));
+            }
+            output.open(cfg, rate, 0);
+            output.write(signal.data(), signal.size()/2);
+            output.close(true);
+            assert(result.samples.size() == 200000);
+            double sum = 0;
+            for (int n = 20000; n < 80000; ++n) {
+                const double phase = tau * tone * n / result.rate;
+                sum += result.samples[2*n] * std::cos(phase) + result.samples[2*n+1] * std::sin(phase);
+            }
+            assert(std::abs(sum / 60000 - level) < 0.05 / 32768);
         }
 
         // Boost both components equally without touching hardware gain.

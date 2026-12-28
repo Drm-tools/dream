@@ -30,6 +30,7 @@
 #include "Parameter.h"
 #include "IQInputFilter.h"
 #include "sound/soundstdio.h"
+#include <algorithm>
 
 using namespace std;
 
@@ -50,15 +51,6 @@ void CTransmitData::ProcessDataInternal(CParameter& Parameters)
     /* Apply bandpass filter */
     BPFilter.Process(*pvecInputData);
 
-    EOutFormat format = eOutputFormat;
-    bool hilbert = bHighQualityIQ;
-#ifdef HAVE_SDR_TX
-    if (!sdrConfig.device.empty()) {
-        // Already complex OFDM. Reconstructing Q from real audio loses carriers.
-        format = OF_IQ_POS;
-        hilbert = false;
-    }
-#endif
     /* Convert vector type. Fill vector with symbols (collect them) */
     const int iNs2 = iInputBlockSize * 2;
     for (i = 0; i < iNs2; i += 2)
@@ -66,7 +58,16 @@ void CTransmitData::ProcessDataInternal(CParameter& Parameters)
         const int iCurIndex = iBlockCnt * iNs2 + i;
         _COMPLEX cInputData = (*pvecInputData)[i / 2];
 
-        if (hilbert && format != OF_REAL_VAL)
+#ifdef HAVE_SDR_TX
+        if (!sdrIQ.empty()) {
+            // Already complex OFDM. Bypass sound-card formatting and
+            // retain its precision through MDI clock correction.
+            sdrIQ[iCurIndex] = float(cInputData.real() * rNormFactor);
+            sdrIQ[iCurIndex + 1] = float(cInputData.imag() * rNormFactor);
+            continue;
+        }
+#endif
+        if (bHighQualityIQ && eOutputFormat != OF_REAL_VAL)
             HilbertFilt(cInputData);
 
         /* Imaginary, real */
@@ -81,7 +82,7 @@ void CTransmitData::ProcessDataInternal(CParameter& Parameters)
         const _SAMPLE sCurOutPhase = /* 2^15 / pi / 2 -> approx. 5000 */
             Real2Sample(Angle(cInputData) * 5000.0);
 
-        switch (format)
+        switch (eOutputFormat)
         {
         case OF_REAL_VAL:
             /* Use real valued signal as output for both sound card channels */
@@ -120,21 +121,21 @@ void CTransmitData::FlushData()
 {
     int i;
 
-    /* Zero the remain of the buffer, if incomplete */
-    if (iBlockCnt != iNumBlocks)
-    {
-        const int iSize = vecsDataOut.Size();
-        const int iStart = iSize * iBlockCnt / iNumBlocks;
-        for (i = iStart; i < iSize; i++)
-            vecsDataOut[i] = 0;
-    }
-
+    const int filled = iBigBlockSize * iBlockCnt / iNumBlocks;
     iBlockCnt = 0;
     iFramesWritten++;
 
+#ifdef HAVE_SDR_TX
+    if (!sdrIQ.empty()) {
+        std::fill(sdrIQ.begin() + filled, sdrIQ.end(), 0.0f);
+        WriteOut(sdrIQ);
+        return;
+    }
+#endif
+    std::fill(vecsDataOut.begin() + filled, vecsDataOut.end(), short(0));
     if (bUseSoundcard)
     {
-        WriteOut();
+        WriteOut(vecsDataOut);
     }
     else
     {
@@ -158,30 +159,34 @@ void CTransmitData::FlushData()
     }
 }
 
-void CTransmitData::WriteOut()
+template<typename T>
+void CTransmitData::WriteOut(CVector<T>& frame)
 {
     if (!rateSource)
     {
-        SendBlock(vecsDataOut);
+        SendBlock(frame);
         return;
     }
-    resampler.Push(vecsDataOut, rateSource());
-    while (resampler.Pop(vecsChunk))
-        SendBlock(vecsChunk);
+    // Push consumes the entire input, so the same buffer can hold each
+    // complete output frame, including an extra frame on clock drift.
+    resampler.Push(frame, rateSource());
+    while (resampler.Pop(frame))
+        SendBlock(frame);
 }
+
+#ifdef HAVE_SDR_TX
+void CTransmitData::SendBlock(CVector<float>& iq)
+{
+    try {
+        sdr.write(iq.data(), iq.size() / 2);
+    } catch (const std::exception& e) {
+        throw CGenErr(string("SoapySDR TX: ") + e.what());
+    }
+}
+#endif
 
 void CTransmitData::SendBlock(CVector<short>& vecsOut)
 {
-#ifdef HAVE_SDR_TX
-    if (!sdrConfig.device.empty()) {
-        try {
-            sdr.write(&vecsOut[0], vecsOut.Size() / 2);
-        } catch (const std::exception& e) {
-            throw CGenErr(string("SoapySDR TX: ") + e.what());
-        }
-        return;
-    }
-#endif
     /* Write data to sound card. Must be a blocking function */
 #ifdef QT_MULTIMEDIA_LIB
     bool bBad = true;
@@ -243,7 +248,13 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     /* Init I/Q history */
     vecrReHist.Init(NUM_TAPS_IQ_INPUT_FILT_HQ, 0.0);
 
+#ifdef HAVE_SDR_TX
+    const bool toSDR = bUseSoundcard && !sdrConfig.device.empty();
+    sdrIQ.Init(toSDR ? iBigBlockSize : 0);
+    vecsDataOut.Init(toSDR ? 0 : iBigBlockSize);
+#else
     vecsDataOut.Init(iBigBlockSize);
+#endif
 
     if (pFileTransmitter != nullptr)
     {
@@ -284,10 +295,8 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     vecsPace.Init(iBigBlockSize);
 
     /* MDI rate lock */
-    if (rateSource) {
-        vecsChunk.Init(iBigBlockSize);
+    if (rateSource)
         resampler.Init(iBigBlockSize);
-    }
 
     /* Init bandpass filter object */
     BPFilter.Init(iSampleRate, iSymbolBlockSize, rDefCarOffset, eSpecOcc, CDRMBandpassFilt::FT_TRANSMITTER);
@@ -300,7 +309,9 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     /* Apply amplification factor, 4.0 = +12dB
        (the maximum without clipping, obtained through output tests) */
 #ifdef HAVE_SDR_TX
-    if (sdrConfig.device.empty())
+    if (toSDR)
+        rNormFactor /= 32768.0; // normalized float I/Q
+    else
 #endif
         rNormFactor *= bAmplified ? 4.0 : 1.0;
 

@@ -184,7 +184,7 @@ struct SoapyTx::Session {
     std::thread worker;
     std::mutex mutex;
     std::condition_variable changed;
-    std::vector<short> waiting;
+    std::vector<float> waiting;
     std::string error;
     std::atomic<bool> cancel{false};
     bool done = false;
@@ -286,7 +286,9 @@ struct SoapyTx::Session {
         const std::string format = useShort ? SOAPY_SDR_CS16 : SOAPY_SDR_CF32;
         checkChoice(formats, format);
         stride = 2 * (useShort ? sizeof(short) : sizeof(float));
-        auto io = soxr_io_spec(SOXR_INT16_I, useShort ? SOXR_INT16_I : SOXR_FLOAT32_I);
+        // Quantizing at the modulator rate spreads the rounding noise only
+        // over that input band. Let libsoxr convert at the device rate.
+        auto io = soxr_io_spec(SOXR_FLOAT32_I, useShort ? SOXR_INT16_I : SOXR_FLOAT32_I);
         rampLength = std::max<size_t>(1, size_t(actual * 0.01)); // 10 ms for a live gain change
         auto runtime = soxr_runtime_spec(1);
         soxr_error_t err = nullptr;
@@ -412,7 +414,7 @@ struct SoapyTx::Session {
     void run()
     {
         try {
-            std::vector<short> frame;
+            std::vector<float> frame;
             std::vector<short> shorts;
             std::vector<float> floats;
             if (stride == 2 * sizeof(short))
@@ -484,7 +486,7 @@ void SoapyTx::open(const SoapyTxConfig& config, int inputRate, double offset)
     session = std::move(next);
 }
 
-void SoapyTx::write(const short* iq, size_t count)
+void SoapyTx::write(const float* iq, size_t count)
 {
     if (!session || !iq || !count)
         throw std::runtime_error("No TX session or samples");

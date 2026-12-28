@@ -174,8 +174,11 @@ The hardware filter is separate from the DRM spectrum occupancy.
 
 The modulator keeps its normal signal rate. SDR TX uses positive complex I/Q
 and bypasses the sound-card Hilbert filter, channel format and amplification
-controls. A worker resamples both components together to the device's reported
-rate after any MDI clock correction. The radio paces writes. One additional
+controls. Modes A–E keep I/Q in floating point through any MDI clock
+correction and resampling to the device rate. For CS16 radios, conversion
+to 16-bit integers at the device rate prevents a raised noise floor across
+the original sample bandwidth. CF32 radios receive floating-point samples.
+The radio paces writes. One additional
 DRM frame can wait while the worker streams the current frame.
 
 The SDR button and console report underruns when the driver provides them.
@@ -200,6 +203,7 @@ g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \
 ```
 
 The test exercises both stream formats, IF compensation, device controls,
-live gain changes, peak measurement, overload protection,
+a tone below half a 16-bit step at both 48 and 192 kS/s, live gain changes,
+peak measurement, overload protection,
 packet sizing, short writes, timeouts, underruns, continuity across frames,
 invalid settings and cleanup. It does not measure RF quality.
