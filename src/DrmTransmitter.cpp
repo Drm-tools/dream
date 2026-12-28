@@ -614,6 +614,11 @@ void CDRMTransmitter::LoadSettings() {
       Service.AudioParam.eAudioCoding = CAudioParam::AC_xHE_AAC;
     }
 
+    const int loudness = s.Get(service, "xheloudness", int(CAudioParam::XHE_DEFAULT_LUFS));
+    Service.AudioParam.iXheLoudness =
+        loudness >= CAudioParam::XHE_MIN_LUFS && loudness <= CAudioParam::XHE_MAX_LUFS
+            ? loudness : CAudioParam::XHE_DEFAULT_LUFS;
+
     /* Audio channels (AAC, xHE-AAC): mono, stereo or pstereo (parametric) */
     value = s.Get(service, "audiomode", string("mono"));
     if (value == "stereo") {
@@ -889,6 +894,7 @@ void CDRMTransmitter::SaveSettings() {
           string(Service.AudioParam.eAudioMode == CAudioParam::AM_MONO
               ? "mono"
               : (Service.AudioParam.eAudioMode == CAudioParam::AM_P_STEREO ? "pstereo" : "stereo")));
+    s.Put(service, "xheloudness", Service.AudioParam.iXheLoudness);
     s.Put(service, "sbr", Service.AudioParam.eSBRFlag == CAudioParam::SB_USED ? 1 : 0);
     s.Put(service, "audiosamplerate",
           Service.AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000);

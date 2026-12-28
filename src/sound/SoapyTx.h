@@ -11,6 +11,9 @@ struct SoapyTxDeviceInfo {
     unsigned defaultRate = 0;
     double minimum = 0, maximum = 0, step = 0;
     std::vector<std::string> stages;
+    // HackRF aggregate gain may switch on the RF amplifier implicitly.
+    double vgaMax = 0, ampDb = 0;
+    bool separateAmp() const { return vgaMax > 0 && ampDb > 0; }
     bool adjustable() const { return maximum > minimum; }
     double defaultGain() const;
 };

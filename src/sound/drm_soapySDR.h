@@ -2,6 +2,7 @@
 #define DRM_SOAPYSDR_H
 
 #include "soundinterface.h"
+#include "SoapyRxControls.h"
 #include "soundnull.h"
 #include "../tuner.h"
 #include <SoapySDR/Types.hpp>
@@ -32,13 +33,23 @@ public:
     virtual void LoadSettings(CSettings&);
     virtual void SaveSettings(CSettings&);
 
+    SoapyRxControls controls;
+    template<class Tune> void ApplyControls(Tune tune)
+    {
+        std::lock_guard<std::recursive_mutex> lock(deviceMutex);
+        if (pStream) controls.apply(*pDevice, tune);
+    }
+
 protected:
 
+    // An input switch can close the device from the GUI. A queued tune
+    // re-enters SetFrequency via the receiver's normal offset handling.
+    std::recursive_mutex deviceMutex;
     void ApplyConfigString();
     std::string currentDev;
     int				iSampleRate;
     int				iBufferSize;
-    int             iFrequency;
+    long long       iFrequency;
 
     SoapySDR::Device *pDevice;
     SoapySDR::Stream *pStream;

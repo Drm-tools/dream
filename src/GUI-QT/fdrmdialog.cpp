@@ -27,6 +27,9 @@
 \******************************************************************************/
 
 #include "fdrmdialog.h"
+#ifdef USE_SOAPYSDR
+#include "SoapyRxPanel.h"
+#endif
 #include <iostream>
 #include <QFileInfo>
 #include <QWhatsThis>
@@ -81,6 +84,9 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     pScheduler(nullptr), pScheduleTimer(nullptr)
 {
     setupUi(this);
+#ifdef USE_SOAPYSDR
+    verticalLayout->insertWidget(0, new SoapyRxPanel(rx, centralwidget));
+#endif
 
     /* Set help text for the controls */
     AddWhatsThisHelp();

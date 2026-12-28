@@ -18,15 +18,55 @@ The fork (github.com/Drm-tools/fdk-aac_drm, `main`) adds the DRM AAC / HE-AAC
 encoder (AOT 143/144/145, 960-sample transform, HCR) and lower xHE-AAC bit
 rates (mono 4 kbit/s, stereo 10 kbit/s); see its `README.DRM.md`. `FdkAacEncCodec`
 asks the linked library at run time whether it has the DRM object types, so with a
-stock fdk-aac there is simply no AAC encoder. The source archives that GitHub makes
+stock fdk-aac Dream can use the FAAC encoder described below. The source archives that GitHub makes
 do not contain the submodule.
 
 Licence: the Fraunhofer fdk-aac licence is not GPL compatible, so fdk-aac is
 optional. Use `-DENABLE_FDK_AAC=ON` to link a system fdk-aac instead.
-With both options off, Dream has no xHE-AAC and cannot transmit AAC.
+With both FDK options off, Dream has no xHE-AAC. By default it tries the legacy AAC libraries.
 It receives AAC and HE-AAC with FAAD2 if `libfaad_drm` is
 installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
 builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
+
+### Native FAAC and FAAD3
+
+With both backends enabled, Dream checks the FDK encoder for DRM support
+first. A DRM-capable FDK remains the default. When FDK is absent or only
+has a standard AAC encoder, Dream can use native FAAC for transmission.
+xHE-AAC still requires the FDK fork.
+
+Use [DRM-enabled FAAC and FAAD3](https://github.com/FreewareAdvancedAudio/faac/pull/196)
+with the 960-sample transform and SBR enabled. The FAAC headers must include
+`faac_encoder_info.drm_sbr_bits`. Enable the optional PS encoder for HE-AAC v2.
+From the Dream source directory, with the FAAC source tree in `../faac`, run
+
+    meson setup build/faac ../faac --prefix="$PWD/build/codecs" -Dfrontend=false -Dencoder-ps=true
+    meson install -C build/faac
+    cmake -S . -B build/native -DUSE_QT=OFF -DENABLE_FAAC3=ON -DCMAKE_PREFIX_PATH="$PWD/build/codecs"
+    cmake --build build/native
+
+For qmake, expose the installed `faac` and `faad3` pkg-config files and add
+`CONFIG+=faac3`. The native option replaces the legacy AAC library loader.
+
+Use the existing AAC controls or set `codec=AAC` in the transmitter service.
+The signalled `audiosamplerate` is the 12 or 24 kHz AAC core rate.
+
+| Profile | audiomode | sbr | PCM rate | Samples per channel |
+| --- | --- | --- | --- | --- |
+| AAC-LC | mono or stereo | 0 | 12 or 24 kHz | 960 |
+| HE-AAC v1 | mono or stereo | 1 | 24 or 48 kHz | 1920 |
+| HE-AAC v2 | pstereo | forced on | 24 or 48 kHz | 1920 |
+
+Use a 24 kHz core for regular stereo. If the FAAC build lacks PS, Dream
+uses regular stereo with a 24 kHz core. If it lacks SBR, Dream uses AAC-LC.
+The SDC follows the profile used for transmission. FAAD3 receives all three
+profiles when its SBR and PS decoders are enabled.
+
+To cross-check both directions and FDK priority, add `-DENABLE_VENDORED_FDK=ON`
+and `-DENABLE_CODEC_TESTS=ON` to the CMake invocation above, rebuild and run
+`ctest --test-dir build/native --output-on-failure`. Alternatively, build
+`DreamTests/DrmAacTests.pro` with `CONFIG+=faac3` and run `tst_drmaac`.
+Add `CONFIG+=system-fdk` if the DRM fork is installed via pkg-config.
 
 ## Console transmitter
 
@@ -35,6 +75,17 @@ Service keys: `codec` (AAC, xHE-AAC), `audiomode` (mono | stereo | pstereo),
 output may be "-" (stdin/stdout, stereo) or "-mono". The transmitter stops
 at end of input. For IQ output use an IF of 5000 Hz or more (default 6000);
 at 0 Hz the signal does not decode.
+
+## xHE-AAC settings
+
+Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
+the live loudness target. Dream passes this target to the encoder and signals
+the same level to receivers in the DRM static configuration. In the service
+section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
+Missing or invalid values use -23 LUFS.
+
+The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
+left after signalling and framing. If stereo cannot fit, Dream retries in mono.
 
 ## Tested
 

@@ -27,6 +27,7 @@
 \******************************************************************************/
 
 #include "aac_codec.h"
+#ifndef USE_FAAC3
 #if !defined(USE_FAAD2_LIBRARY) || !defined(USE_FAAC_LIBRARY)
 # include "../util/LibraryLoader.h"
 #endif
@@ -399,6 +400,8 @@ AacCodec::EncUpdate(CAudioParam&)
 {
 }
 
+
+#endif // !USE_FAAC3
 
 string
 AacCodec::fileName(const CParameter& Parameters) const

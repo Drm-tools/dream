@@ -61,6 +61,7 @@ public:
             eSurround(ap.eSurround),
             eAudioMode(ap.eAudioMode),
             xHE_AAC_config(ap.xHE_AAC_config),
+            iXheLoudness(ap.iXheLoudness),
             eOPUSBandwidth(ap.eOPUSBandwidth),
             eOPUSSubCod(ap.eOPUSSubCod),
             eOPUSChan(ap.eOPUSChan),
@@ -83,6 +84,7 @@ public:
         eSurround = ap.eSurround;
         eAudioMode = ap.eAudioMode;
         xHE_AAC_config = ap.xHE_AAC_config;
+        iXheLoudness = ap.iXheLoudness;
         eOPUSBandwidth = ap.eOPUSBandwidth;
         eOPUSSubCod = ap.eOPUSSubCod;
         eOPUSChan = ap.eOPUSChan;
@@ -116,6 +118,9 @@ public:
 
     /* for xHE-AAC ------------------------------------------------------ */
     std::vector<_BYTE> xHE_AAC_config;
+    // TX live loudness target in LUFS. The encoder signals it in the static config.
+    enum { XHE_MIN_LUFS = -31, XHE_MAX_LUFS = -10, XHE_DEFAULT_LUFS = -23 };
+    int iXheLoudness = XHE_DEFAULT_LUFS;
 
     /* For OPUS --------------------------------------------------------- */
     EOPUSBandwidth eOPUSBandwidth; /* Audio bandwidth */

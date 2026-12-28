@@ -311,10 +311,16 @@ fdk-aac {
      HEADERS += src/sourcedecoders/fdk_aac_codec.h src/sourcedecoders/fdk_aac_enc_codec.h
      SOURCES += src/sourcedecoders/fdk_aac_codec.cpp src/sourcedecoders/fdk_aac_enc_codec.cpp
      message("with fdk-aac")
-} else {
+} else:!faac3 {
      message("WITHOUT fdk-aac: no xHE-AAC and no AAC transmission. AAC is received with FAAD2, if its")
      message("DRM library (libfaad_drm, FAAD2 2.11.4 or older) is installed when Dream runs.")
      message("For all codecs: git submodule update --init, then qmake CONFIG+=vendored-fdk")
+}
+faac3 {
+    CONFIG += link_pkgconfig
+    PKGCONFIG += faac faad3
+    DEFINES += USE_FAAC3
+    SOURCES += src/sourcedecoders/faac3_codec.cpp
 }
 opus {
     DEFINES += HAVE_LIBOPUS USE_OPUS_LIBRARY
@@ -426,6 +432,11 @@ soapysdr {
     DEFINES += USE_SOAPYSDR
 	HEADERS += src/sound/drm_soapySDR.h
 	SOURCES += src/sound/drm_soapySDR.cpp
+    HEADERS += src/sound/SoapyRxControls.h
+    contains(QT,gui) {
+        SOURCES += src/GUI-QT/SoapyRxPanel.cpp
+        HEADERS += src/GUI-QT/SoapyRxPanel.h
+    }
     LIBS += -lSoapySDR
     message("with SoapySDR")
     !no-sdr-tx {
