@@ -4,6 +4,7 @@
 #include <atomic>
 
 class CSettings;
+class SoapyRxControls;
 class CWriteData;
 class CParameter;
 class CDataDecoder;
@@ -22,6 +23,7 @@ struct Options {
     explicit Options(const CSettings& settings);
     std::string file, radio, output, wav;
     int frequencyKHz, service;
+    SoapyRxControls* sdrControls = nullptr;
     CParameter* parameters = nullptr;
     CDataDecoder* decoder = nullptr;
     CWriteData* playback = nullptr; // GUI owns the selected audio device

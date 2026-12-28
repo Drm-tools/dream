@@ -449,7 +449,7 @@ soapysdr {
             LIBS += -lsoxr
         }
         sdr-tx {
-            DEFINES += HAVE_SDR_TX
+            DEFINES += HAVE_SDR_TX HAVE_SOXR_RX
             HEADERS += src/sound/SoapyTx.h src/sound/TxAudioCapture.h
             SOURCES += src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp
             contains(QT,gui) {

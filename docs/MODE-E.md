@@ -50,16 +50,21 @@ completed slides are reported by size on stderr.
 Build with `ENABLE_SOAPYSDR=ON`. Select the radio by name in the input
 selector. Use **Find devices** to refresh the list while stopped. Enter
 the centre frequency in kHz and press **Start**.
-The device must support complex reception at 192 kS/s. Check the device
-index each time the hardware configuration changes.
+The decoder needs complex I/Q at 192 kS/s. With libsoxr, Dream can
+also use a radio whose lowest supported rate is higher. The **SDR rate**
+selector shows the actual hardware rate and lets you switch rates during
+reception. Dream converts the samples to 192 kS/s and reacquires the
+signal. If the driver rejects a change, Dream tries to restore the previous
+rate. Open **Gain** to access the gain stages and AGC offered by the radio.
+Check the device index each time the hardware configuration changes.
 
 ```sh
 dream -n --mode-e -I "SoapySDR device #0" -r 100000
 ```
 
 The example tunes to 100 MHz. Use the actual frequency of your local
-DRM+ broadcast. The input uses the existing SoapySDR receive driver and
-the radio's default gain settings.
+DRM+ broadcast. The console uses the lowest reported rate that can supply
+192 kS/s and the radio's default gain settings.
 
 ## Reading the counters
 

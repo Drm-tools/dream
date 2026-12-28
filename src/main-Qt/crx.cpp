@@ -219,6 +219,9 @@ void CRx::runModeE(modee::Options options)
 {
     // Called via a queued invocation on the same worker as DRM, AM and FM.
     if (!isModeE() || quitting) return;
+#ifdef USE_SOAPYSDR
+    options.sdrControls = &modeESdr;
+#endif
     options.playback = rx.GetWriteData();
     options.parameters = rx.GetParameters();
     options.decoder = rx.GetDataDecoder();

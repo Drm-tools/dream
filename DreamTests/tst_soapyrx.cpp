@@ -10,6 +10,9 @@ public:
     bool agc = true, stages = true;
     double gain = 8;
     int writes = 0;
+    SoapySDR::RangeList ranges;
+    SoapySDR::RangeList getSampleRateRange(int, size_t) const override { return ranges; }
+    std::vector<double> listSampleRates(int, size_t) const override { return {48000, 192000, 768000}; }
     bool hasGainMode(int, size_t) const override { return stages; }
     bool getGainMode(int, size_t) const override { return agc; }
     void setGainMode(int, size_t, bool value) override { agc = value; }
@@ -41,8 +44,21 @@ int main()
     TestRadio radio;
     int khz = 0;
     auto apply = [&] { controls.apply(radio, [&](int n) { khz = n; }); };
-    controls.open(radio);
+    // A discrete driver and a stepped driver, with unavailable rates
+    // below the DSP bandwidth, duplicate entries and off-grid presets.
+    auto rates = SoapyRxControls::sampleRates(radio, 192000);
+    assert((rates == std::vector<int>{192000, 768000}));
+    radio.ranges = {{24000, 24000}, {125000, 500000, 125000}, {500000, 500000}};
+    rates = SoapyRxControls::sampleRates(radio, 192000);
+    assert((rates == std::vector<int>{250000, 500000}));
+    controls.open(radio, 250000, 192000, rates);
     auto s = controls.snapshot();
+    assert(s.sampleRate == 250000 && s.outputRate == 192000);
+    controls.setRate(s.generation, 384000);
+    assert(!controls.takeRate());
+    controls.setRate(s.generation, 500000);
+    assert(controls.takeRate() == 500000 && !controls.takeRate());
+    controls.setRate(s.generation, 500000);
     assert(s.active && s.hasAgc && s.agc && s.gains.size() == 1);
     assert(s.gains[0].step == 2 && s.gains[0].value == 8);
     controls.setGain(s.generation, "IF", 20);
@@ -65,6 +81,8 @@ int main()
     assert(!controls.snapshot().active);
     radio.stages = false;
     controls.open(radio);
+    controls.setRate(s.generation, 500000);
+    assert(!controls.takeRate());
     controls.tune(s.generation, 7155);
     apply();
     assert(khz == 145300);
