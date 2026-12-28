@@ -36,27 +36,31 @@ class AACCodecParams : public QDialog, public Ui_AACCodecParams
 	Q_OBJECT
 
 public:
-    AACCodecParams(CSettings&, CParameter&, int iShortID, QWidget* parent = nullptr);
-	virtual ~AACCodecParams();
-	void Toggle(void);
-	/* show the current parameters (another codec may have changed them) */
-	void Refresh(void);
-	void Show(bool bShow);
+    explicit AACCodecParams(CSettings&, QWidget* parent = nullptr);
+    ~AACCodecParams() override;
+    void Toggle();
+    void Refresh(const CAudioParam&, bool modeE);
+    void Show(bool bShow);
 
-protected:
-	CSettings&		Settings;
-	CParameter&		Parameters;
-	const int		iShortID;
+    struct Capabilities {
+        bool stereo, sbr, ps;
+    };
+    static Capabilities capabilities();
+
+signals:
+    void parametersChanged(const CAudioParam& audio);
+
+private:
+    CSettings& Settings;
+    CAudioParam audio;
+    bool modeE = false;
+    const Capabilities supported;
+    void applyEdit();
+    void updateControls();
 	bool			bWasVisible;
 	int				iLastXPosition;
 	int				iLastYPosition;
 	bool			bLastPositionValid;
 	void			GetDialogPosition(void);
-	void			ApplyConstraints(void);
-	virtual void	reject();
-
-public slots:
-	void OnButtonGroupChannels(int iID);
-    void OnButtonGroupSampleRate(int iID);
-    void OnCheckBoxSBR(bool checked);
+    void reject() override;
 };

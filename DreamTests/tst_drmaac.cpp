@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <cmath>
+#include "../src/modee/AudioOptions.h"
 #include "../src/sourcedecoders/AudioSuperframeWriter.h"
 #include <memory>
 #include <vector>
@@ -16,6 +17,39 @@ class DrmAacTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void modeECodecParameters()
+    {
+        using namespace modee;
+        AudioOptions audio;
+        auto ap = audio.parameters(false);
+        QCOMPARE(ap.eAudioSamplRate, CAudioParam::AS_24KHZ);
+        QCOMPARE(ap.eSBRFlag, CAudioParam::SB_USED);
+        ap.eAudioMode = CAudioParam::AM_MONO;
+        audio.setAAC(ap, false);
+        QVERIFY(audio.codec == Profile::Auto);
+        QCOMPARE(audio.channels, 1);
+        ap = audio.parameters(true);
+        QCOMPARE(ap.eAudioSamplRate, CAudioParam::AS_48KHZ);
+        QCOMPARE(ap.eSBRFlag, CAudioParam::SB_NOT_USED);
+        QCOMPARE(ap.eAudioMode, CAudioParam::AM_MONO);
+
+        for (auto profile : {Profile::AAC24, Profile::AAC48, Profile::HE, Profile::HEv2}) {
+            AudioOptions preset{profile, 2, 24};
+            audio.setAAC(preset.parameters(true), true);
+            QVERIFY(audio.resolved(true) == profile);
+            QCOMPARE(audio.channels, 2);
+        }
+        ap = audio.parameters(true);
+        QCOMPARE(ap.eAudioMode, CAudioParam::AM_P_STEREO);
+        QCOMPARE(ap.eAudioSamplRate, CAudioParam::AS_24KHZ);
+        QCOMPARE(ap.eSBRFlag, CAudioParam::SB_USED);
+        audio.codec = Profile::XHE;
+        audio.loudness = -17;
+        ap = audio.parameters(false);
+        QCOMPARE(ap.eAudioCoding, CAudioParam::AC_xHE_AAC);
+        QCOMPARE(ap.iXheLoudness, -17);
+    }
+
     void superframeLayout()
     {
         // Both 200 and 400 ms can carry five or ten AAC access units.

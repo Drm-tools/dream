@@ -122,6 +122,16 @@ In **Service 1 → Audio and data**, choose **Audio codec**, **Mono** or
 the table below. Changing the codec leaves the constellation and protection
 level unchanged. Dream mixes the left and right inputs equally for mono.
 
+Before starting transmission, open **Codec Parameters** next to the start
+button. The AAC dialog shows the selected encoder, AAC core rate and PCM
+rate. Choosing SBR sets the core to 24 kHz. Parametric stereo also enables
+SBR. For 48 kHz AAC-LC, choose mono or stereo and select the 48 kHz core.
+Changing only the channels keeps an automatic profile tied to the constellation.
+
+The xHE-AAC dialog shares its loudness target with Modes A–D through
+`xheloudness` in the `[Transmitter Service 1]` section of Dream.ini.
+Set the Mode E bitrate in the main window before starting transmission.
+
 For example, to try parametric stereo at 24 kbit/s, run
 
 ```sh

@@ -90,6 +90,7 @@ protected:
     QMenu* soundMenu;
     QComboBox *modeECodec, *modeEChannels;
     QSpinBox* modeEBitrate;
+    bool aacStereo = false;
     QLabel *profile, *capacity;
     CTx&                tx; /* Working thread object */
 #ifdef HAVE_SDR_TX
