@@ -204,6 +204,9 @@ if(ENABLE_MODE_E_TESTS)
             add_test(NAME modee_loopback COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream>
                 $<$<BOOL:${ENABLE_SNDFILE}>:--sndfile> $<$<BOOL:${ENABLE_SPEEXDSP}>:--speex>)
+        elseif(ENABLE_FAAC3 AND NOT ENABLE_FDK_AAC)
+            add_test(NAME modee_faac COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream> --faac)
         endif()
     endif()
 endif()
