@@ -691,13 +691,13 @@ Phase Offset</string>
   <customwidget>
    <class>QwtPlot</class>
    <extends>QFrame</extends>
-   <header>qwt_plot.h</header>
+   <header>qwt/qwt_plot.h</header>
    <container>1</container>
   </customwidget>
   <customwidget>
    <class>QwtDial</class>
    <extends>QWidget</extends>
-   <header>qwt_dial.h</header>
+   <header>qwt/qwt_dial.h</header>
   </customwidget>
  </customwidgets>
  <resources>

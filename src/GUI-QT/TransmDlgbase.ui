@@ -1646,7 +1646,7 @@ Institute for Communication Technology</string>
   <customwidget>
    <class>QwtThermo</class>
    <extends>QWidget</extends>
-   <header>qwt_thermo.h</header>
+   <header>qwt/qwt_thermo.h</header>
   </customwidget>
  </customwidgets>
  <tabstops>

@@ -46,10 +46,10 @@
 #include <QDateTime>
 #include <QCloseEvent>
 #include <QInputDialog>
-#include <qwt_dial.h>
-#include <qwt_dial_needle.h>
-#include <qwt_plot_layout.h>
-#include <qwt_round_scale_draw.h>
+#include <qwt/qwt_dial.h>
+#include <qwt/qwt_dial_needle.h>
+#include <qwt/qwt_plot_layout.h>
+#include <qwt/qwt_round_scale_draw.h>
 #include "AnalogDemDlg.h"
 
 /* Implementation *************************************************************/
