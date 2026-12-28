@@ -86,6 +86,9 @@ jobs:
     - name: Fetch pinned Qwt sources for Qt 6
       run: cmake -P cmake/FetchQwt.cmake
 
+    - name: tmp
+      run: find .
+
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
       run: |
