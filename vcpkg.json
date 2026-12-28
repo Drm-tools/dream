@@ -1,0 +1,21 @@
+{
+  "name": "dream",
+  "version-string": "2.4.0",
+  "dependencies": [
+    {
+      "name": "qtbase",
+      "features": ["windeployqt"]
+    },
+    "qtwebengine",
+    "qwt",
+    "zlib",
+    "dlfcn-win32",
+    "winpcap",
+    "pthreads",
+    "libsndfile",
+    "opus",
+    "speexdsp",
+    "soapysdr",
+    "soxr"
+  ]
+}
