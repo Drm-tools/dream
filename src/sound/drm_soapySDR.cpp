@@ -1,4 +1,7 @@
 #include "drm_soapySDR.h"
+#ifdef HAVE_SOXR_RX
+#include <soxr.h>
+#endif
 #include <cstdio>	//standard output
 #include <chrono>
 #include <stdexcept>
@@ -17,9 +20,55 @@
 #include "../Parameter.h"
 #include "../util/Settings.h"
 
-// Constructor(s)
-CSoapySDRIn::CSoapySDRIn() :
-  CSoundInInterface(), CTuner(),
+// Keep the receiver's exact block size even when the radio returns short
+// transfers or libsoxr only consumes part of a transfer.
+struct CSoapySDRIn::Converter {
+#ifdef HAVE_SOXR_RX
+    soxr_t handle;
+    std::vector<short> input;
+    size_t pos = 0, count = 0;
+
+    Converter(double rate, int output) : input(2 * 16384)
+    {
+        const auto io = soxr_io_spec(SOXR_INT16_I, SOXR_INT16_I);
+        const auto runtime = soxr_runtime_spec(1);
+        soxr_error_t error = nullptr;
+        handle = soxr_create(rate, output, 2, &error, &io, nullptr, &runtime);
+        if (!handle || error) {
+            if (handle) soxr_delete(handle);
+            throw std::runtime_error(soxr_strerror(error));
+        }
+    }
+    ~Converter() { soxr_delete(handle); }
+
+    bool read(SoapySDR::Device& radio, SoapySDR::Stream* stream, short* output, size_t needed)
+    {
+        while (needed) {
+            if (pos == count) {
+                void* buffers[] = {input.data()};
+                int flags = 0;
+                long long time = 0;
+                int n = radio.readStream(stream, buffers, input.size()/2, flags, time, 250000);
+                if (n <= 0) return false;
+                pos = 0;
+                count = size_t(n);
+            }
+            size_t used = 0, produced = 0;
+            auto error = soxr_process(handle, input.data()+2*pos, count-pos, &used,
+                                      output, needed, &produced);
+            if (error || (!used && !produced))
+                throw std::runtime_error(error ? error : "SDR RX resampler stalled");
+            pos += used;
+            output += 2*produced;
+            needed -= produced;
+        }
+        return true;
+    }
+#endif
+};
+
+CSoapySDRIn::CSoapySDRIn(SoapyRxControls* shared) :
+  CSoundInInterface(), CTuner(), controls(shared ? *shared : localControls),
   currentDev(""), iSampleRate(96000), iBufferSize(0), iFrequency(0), pDevice(nullptr), pStream(nullptr)
 {
 }
@@ -45,21 +94,43 @@ bool CSoapySDRIn::Init(int iNewSampleRate, int iNewBufferSize, bool)
         if (!pDevice)
             throw std::runtime_error("Could not open receiver");
         iSampleRate = iNewSampleRate;
-        pDevice->setSampleRate(SOAPY_SDR_RX, 0, iSampleRate);
-        if (iFrequency > 0)
-            pDevice->setFrequency(SOAPY_SDR_RX, 0, iFrequency);
-        ApplyConfigString();
-        pStream = pDevice->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16);
-        if (!pStream || pDevice->activateStream(pStream) != 0)
-            throw std::runtime_error("Could not activate receiver stream");
-        controls.open(*pDevice);
-        std::cerr << "SoapySDR RX: " << currentDev << " at " << iFrequency
-                  << " Hz, " << iSampleRate << " S/s" << std::endl;
+        rates = {iSampleRate};
+#ifdef HAVE_SOXR_RX
+        rates = SoapyRxControls::sampleRates(*pDevice, iSampleRate);
+        if (rates.empty()) rates.push_back(iSampleRate);
+#endif
+        const bool keep = std::find(rates.begin(), rates.end(), preferredRate) != rates.end();
+        startStream(keep ? preferredRate : rates.front());
+        controls.open(*pDevice, actualRate, iSampleRate, rates);
     } catch (const std::exception& e) {
         std::cerr << "SoapySDR RX: " << currentDev << ": " << e.what() << std::endl;
         Close();
     }
     return true;
+}
+
+void CSoapySDRIn::startStream(int rate)
+{
+    pDevice->setSampleRate(SOAPY_SDR_RX, 0, rate);
+    if (iFrequency > 0)
+        pDevice->setFrequency(SOAPY_SDR_RX, 0, iFrequency);
+    if (!actualRate) ApplyConfigString();
+    const double actual = pDevice->getSampleRate(SOAPY_SDR_RX, 0);
+    if (!std::isfinite(actual) || actual < iSampleRate - 0.5 || actual > 2147483647)
+        throw std::runtime_error("Invalid SDR rate or insufficient bandwidth for the receiver");
+    actualRate = int(std::round(actual));
+    if (actualRate != iSampleRate) {
+#ifdef HAVE_SOXR_RX
+        converter.reset(new Converter(actual, iSampleRate));
+#else
+        throw std::runtime_error("SDR rate differs from signal rate. Build with libsoxr for conversion.");
+#endif
+    }
+    pStream = pDevice->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16);
+    if (!pStream || pDevice->activateStream(pStream) != 0)
+        throw std::runtime_error("Could not activate receiver stream");
+    std::cerr << "SoapySDR RX: " << currentDev << " at " << iFrequency
+              << " Hz, " << actualRate << " S/s, receiver " << iSampleRate << " S/s" << std::endl;
 }
 
 void CSoapySDRIn::LoadSettings(CSettings& settings)
@@ -108,7 +179,7 @@ void CSoapySDRIn::SaveSettings(CSettings& settings)
     settings.Put("FrontEnd", "sdr-config", strSDRConfig);
 }
 
-bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
+bool CSoapySDRIn::readBlock(CVector<short>& psData, CParameter &Parameter, bool& discontinuity)
 {
     std::unique_lock<std::recursive_mutex> lock(deviceMutex);
     if (!pStream) {
@@ -119,7 +190,29 @@ bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
     }
     _REAL r;
     try {
+        const int requested = controls.takeRate();
+        if (requested && requested != actualRate) {
+            const int previous = actualRate;
+            stopStream();
+            std::string error;
+            try {
+                startStream(requested);
+                preferredRate = requested;
+            } catch (const std::exception& e) {
+                error = e.what();
+                stopStream();
+                startStream(previous);
+            }
+            controls.open(*pDevice, actualRate, iSampleRate, rates, error);
+            discontinuity = true;
+        }
         int remaining = iBufferSize / 2;
+#ifdef HAVE_SOXR_RX
+        if (converter) {
+            if (!converter->read(*pDevice, pStream, psData.data(), remaining)) return true;
+            remaining = 0;
+        }
+#endif
         while (remaining > 0) {
             void* buffs[] = {&psData[iBufferSize - 2 * remaining]};
             int flags = 0;
@@ -145,15 +238,22 @@ bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
     return false; // false=OK, true=bad
 }
 
-void CSoapySDRIn::Close()
+void CSoapySDRIn::stopStream()
 {
-    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
-    controls.close();
+    converter.reset();
     if (pStream) {
         try { pDevice->deactivateStream(pStream); } catch (...) {}
         try { pDevice->closeStream(pStream); } catch (...) {}
         pStream = nullptr;
     }
+}
+
+void CSoapySDRIn::Close()
+{
+    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
+    controls.close();
+    stopStream();
+    actualRate = 0;
     if (pDevice) {
         try { SoapySDR::Device::unmake(pDevice); } catch (...) {}
         pDevice = nullptr;
@@ -194,8 +294,10 @@ void CSoapySDRIn::SetItem(std::string sNewDev)
     // Retain the selected radio across stream restarts and later enumerations.
     const auto it = devices.find(sNewDev);
     const auto args = it == devices.end() ? SoapySDR::Kwargs() : it->second;
-    if (args != selected)
+    if (args != selected) {
         Close();
+        preferredRate = 0;
+    }
     selected = args;
     currentDev = sNewDev;
 }
@@ -215,6 +317,12 @@ void CSoapySDRIn::SetFrequency(int freq, bool)
     const long long hz = freq * 1000LL;
     if (pDevice)
         pDevice->setFrequency(SOAPY_SDR_RX, 0, hz);
+#ifdef HAVE_SOXR_RX
+    if (converter && hz != iFrequency) {
+        converter->count = converter->pos = 0;
+        soxr_clear(converter->handle);
+    }
+#endif
     iFrequency = hz;
     fprintf(stderr, "CSoapySDRIn::SetFrequency(%lld)\n", iFrequency);
 }

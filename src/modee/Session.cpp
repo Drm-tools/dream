@@ -342,7 +342,7 @@ void live(const Options& options, Receiver& rx, Control& control)
 {
 #ifdef USE_SOAPYSDR
     if (options.frequencyKHz <= 0) throw std::runtime_error("Specify -r <frequency in kHz>");
-    CSoapySDRIn radio;
+    CSoapySDRIn radio(options.sdrControls);
     std::vector<std::string> names, descriptions;
     std::string defaultDevice;
     radio.Enumerate(names,descriptions,defaultDevice);
@@ -371,12 +371,18 @@ void live(const Options& options, Receiver& rx, Control& control)
         try {
             unsigned errors = 0;
             while (!done && !control.stop) {
-                if (radio.Read(raw,params)) {
+                bool discontinuity = false;
+                radio.ApplyControls([&](int khz) {
+                    radio.SetFrequency(khz, false);
+                    discontinuity = true;
+                });
+                if (radio.readBlock(raw, params, discontinuity)) {
                     if (++errors == 1) std::cerr << "Mode E: SDR stream interrupted" << std::endl;
                     if (errors >= 8) throw std::runtime_error("SoapySDR read failed at 192 kS/s");
                     continue;
                 }
                 std::lock_guard<std::mutex> lock(mutex);
+                if (discontinuity) queue.clear();
                 if (queue.size() >= SampleRate/Block) {
                     queue.clear();
                     errors = 1;
@@ -385,7 +391,7 @@ void live(const Options& options, Receiver& rx, Control& control)
                 queue.emplace_back();
                 auto& packet = queue.back();
                 std::copy_n(raw.begin(),2*Block,packet.samples.begin());
-                packet.gap = errors != 0;
+                packet.gap = discontinuity || errors != 0;
                 errors = 0;
                 ready.notify_one();
             }

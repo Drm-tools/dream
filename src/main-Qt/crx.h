@@ -3,6 +3,9 @@
 
 #include "ctrx.h"
 #include "../modee/Session.h"
+#ifdef USE_SOAPYSDR
+#include "../sound/SoapyRxControls.h"
+#endif
 #include <QObject>
 #include "../Parameter.h"
 
@@ -26,6 +29,7 @@ public:
     modee::Control modeEControl;
 #ifdef USE_SOAPYSDR
     CSoapySDRIn* GetSdrInput();
+    SoapyRxControls modeESdr;
 #endif
 
     virtual void    GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale);

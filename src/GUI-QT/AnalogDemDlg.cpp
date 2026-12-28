@@ -51,6 +51,9 @@
 #include <qwt_plot_layout.h>
 #include <qwt_round_scale_draw.h>
 #include "AnalogDemDlg.h"
+#ifdef USE_SOAPYSDR
+#include "SoapyRxPanel.h"
+#endif
 
 /* Implementation *************************************************************/
 AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
@@ -61,6 +64,9 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	pFileMenu(pFileMenu), pSoundCardMenu(pSoundCardMenu)
 {
 	setupUi(this);
+#ifdef USE_SOAPYSDR
+    verticalLayout_3->insertWidget(0, new SoapyRxPanel(rx, centralwidget));
+#endif
 
 	/* Set help text for the controls */
 	AddWhatsThisHelp();
