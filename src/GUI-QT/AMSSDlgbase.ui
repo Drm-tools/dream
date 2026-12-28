@@ -3693,7 +3693,7 @@
   <customwidget>
    <class>QwtDial</class>
    <extends>QWidget</extends>
-   <header>qwt_dial.h</header>
+   <header>qwt/qwt_dial.h</header>
   </customwidget>
  </customwidgets>
  <resources>

@@ -39,7 +39,7 @@
 #include <qdatetime.h>
 #include <qlineedit.h>
 #include <qtooltip.h>
-#include <qwt_thermo.h>
+#include <qwt/qwt_thermo.h>
 #include <qpixmap.h>
 
 #include <qpopupmenu.h>
