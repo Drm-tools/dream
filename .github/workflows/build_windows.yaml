@@ -7,7 +7,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: [ 'win-julian' ]
+    branches: [ 'main', 'windows-tooling' ]
     # A release: push its tag (git tag 2.4.0 && git push <remote> 2.4.0). The packages are
     # attached to a draft release, to be checked and published by hand. Published releases
     # are immutable in this repository: nothing can be attached to them.
@@ -69,7 +69,7 @@ jobs:
         shell: bash
         run: find C:/vcpkg -name windeployqt -a -print
     
-      - name: Build Qt 6 GUI and standalone console
+      - name: Build Qt 6 GUI
         env:
           QTBIN: ${{ env.VCPKG_INSTALLATION_ROOT }}/installed/x64-windows/bin")
         shell: pwsh
@@ -83,20 +83,28 @@ jobs:
             '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON', '-DENABLE_BWS=ON'
           )
           cmake -S . -B gui @options
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build gui --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build standalone console
+        shell: pwsh
+        run: |
+          $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/include"
+          $options = @(
+            '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+            "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg",
+            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
+            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
+            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON', '-DENABLE_BWS=ON'
+          )
           cmake -S . -B cli @options -DUSE_QT=OFF
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build cli --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Copy executables and DLLs to release folder
+        run: |
           mkdir release
           copy gui/dream.exe release/dream.exe
           copy cli/dream.exe release/cdream.exe
           windeployqt --release --dir release release/dream.exe
-
-      - name: Copy DLLs to release folder
-        run: |
           copy $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll release
           copy COPYING release/COPYING.txt
           copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
