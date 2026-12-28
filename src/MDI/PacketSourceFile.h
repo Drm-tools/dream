@@ -50,9 +50,12 @@ public:
 	/* True if the origin names a file that can be opened, whatever is in it */
 	static bool FileExists(const std::string& origin);
 	void poll();
+    // For output-clocked transmitters, read one AF packet without the DRM30 pacer.
+    bool ReadAF(std::vector<_BYTE>& packet);
 
 private:
 
+    bool truncated = false;
     int readRawAF(std::vector<_BYTE>& vecbydata, int& interval);
     void readRawPFT(std::vector<_BYTE>& vecbydata, int& interval);
     void readFF(std::vector<_BYTE>& vecbydata, int& interval);

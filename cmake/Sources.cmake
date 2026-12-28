@@ -1,4 +1,5 @@
 target_sources(dream PRIVATE
+    src/modee/MdiInput.cpp
     src/modee/Modulator.cpp
     src/modee/TxSession.cpp
     src/modee/Channel.cpp

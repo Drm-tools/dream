@@ -80,6 +80,7 @@ class CTagItemDecoderRobMod : public CTagItemDecoder
 {
 public:
 	CTagItemDecoderRobMod(){}
+	bool modeE = false;
 	virtual std::string GetTagName(void);
 	virtual void DecodeTag(CVector<_BINARY>& vecbiTag, const int iLenDataBits);
 	CVector<_BINARY> vecbidata;

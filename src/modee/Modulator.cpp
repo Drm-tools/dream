@@ -141,9 +141,10 @@ public:
 }
 
 struct Modulator::Impl {
-    const Programme p;
+    bool qam16 = false;
+    int protection = 0;
     const PilotGrid grid = pilotGrid();
-    const SymbolsIQ description;
+    SymbolsIQ description;
     std::array<SymbolsIQ,4> access;
     const std::vector<int> order = permutation(MuxCells,5);
     std::array<SymbolsIQ,6> history;
@@ -153,9 +154,8 @@ struct Modulator::Impl {
     std::array<IQ,12> suffix{};
     OutputFilter filter;
 
-    explicit Impl(const Programme& programme) : p(programme), description(sdc(p))
+    Impl()
     {
-        for (int f = 0; f < 4; ++f) access[f] = fac(p,f);
         plan = fftw_plan_dft_1d(N,buffer,buffer,FFTW_BACKWARD,FFTW_ESTIMATE);
         if (!plan) throw std::runtime_error("Mode E inverse FFT initialization failed");
     }
@@ -167,14 +167,14 @@ struct Modulator::Impl {
         SymbolsIQ msc;
         msc.reserve(4*MuxCells+2);
         for (auto& bits : frames) {
-            history[head] = encodeMSC(bits,p.qam16,p.protection);
+            history[head] = encodeMSC(bits,qam16,protection);
             if (history[1].empty())
                 for (int i = 1; i < 6; ++i) history[i] = history[0];
             for (int i = 0; i < MuxCells; ++i)
                 msc.push_back(history[(head+6-i%6)%6][order[i]]);
             head = (head+1)%6;
         }
-        const double a = 1/std::sqrt(p.qam16 ? 10. : 2.);
+        const double a = 1/std::sqrt(qam16 ? 10. : 2.);
         msc.emplace_back(a,a);
         msc.emplace_back(a,-a);
         return msc;
@@ -228,7 +228,23 @@ struct Modulator::Impl {
     }
 };
 
-Modulator::Modulator(const Programme& p) : impl(new Impl(p)) {}
+Modulator::Modulator() : impl(new Impl) {}
+Modulator::Modulator(const Programme& p) : Modulator()
+{
+    impl->qam16 = p.qam16;
+    impl->protection = p.protection;
+    impl->description = sdc(p);
+    for (int f = 0; f < 4; ++f) impl->access[f] = fac(p,f);
+}
+
+SymbolsIQ Modulator::modulate(const MdiSuperframe& sf)
+{
+    impl->qam16 = sf.qam16;
+    impl->protection = sf.protection;
+    impl->description = encodeSDC(sf.sdc,sf.robustSDC);
+    for (int f = 0; f < 4; ++f) impl->access[f] = encodeFAC(sf.fac[f]);
+    return impl->run(sf.msc);
+}
 Modulator::~Modulator() = default;
 SymbolsIQ Modulator::modulate(const LogicalFrames& frames) { return impl->run(frames); }
 }

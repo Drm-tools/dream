@@ -153,6 +153,7 @@ void CTx::Restart()
 #endif
         modeEControl.left = modeEControl.right = -100;
         modeEControl.underruns = 0;
+        modeEControl.mdiFrames = 0;
         modeEControl.stop = false;
     }
     eRunState = RESTART;
@@ -294,11 +295,17 @@ std::string CTx::GetMDIInput()
 
 std::string CTx::MDIStatus()
 {
+    if (modeE) return std::to_string(modeEControl.mdiFrames.load()) + " (100 ms)";
     return tx.MDIStatus();
 }
 
 std::string CTx::MDIChannel()
 {
+    if (modeE) {
+        if (!modeEControl.mdiFrames) return "DRM+";
+        return "DRM+ / " + std::to_string(modeEControl.qam.load()) + "-QAM / EEP " +
+               std::to_string(modeEControl.protection.load());
+    }
     return tx.MDIChannel();
 }
 
