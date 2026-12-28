@@ -31,10 +31,18 @@ CRx::run()
     qDebug("Working thread started");
     try
     {
-        // set the frequency from the command line or ini file
-        int iFreqkHz = rx.GetParameters()->GetFrequency();
-        if (!narrowbandIdle() && iFreqkHz != -1)
-            rx.SetFrequency(iFreqkHz);
+        const int startupKhz = rx.GetFrequency();
+        const bool direct = !narrowbandIdle() && !inputIsRSCI() && rx.InputIsTuner();
+        const bool remote = !narrowbandIdle() && rx.GetRSIIn()->GetOutEnabled();
+        if (startupKhz != -1) {
+            if (direct)
+                rx.SetFrequency(startupKhz); // Also forwards to RSCI, if enabled.
+            else if (remote)
+                rx.GetRSIIn()->SetFrequency(startupKhz);
+        }
+        // A remote receiver owns its frequency. Do not replace it with a
+        // local CAT readback or send a tuning command to an external rig.
+        bool syncRig = !narrowbandIdle() && !direct && !remote && !inputIsRSCI();
 
 #ifdef USE_CONSOLEIO
         if (rx.GetSettings() != nullptr)
@@ -78,6 +86,15 @@ CRx::run()
             case RM_AM: emit amModeStarted(); break;
             case RM_FM: emit fmModeStarted(); break;
             case RM_NONE:;
+            }
+
+            // The DRM-specific Hamlib offset is known after InitReceiverMode.
+            if (syncRig) {
+                syncRig = false;
+                int tunedKhz = -1;
+                rx.GetTunedFrequency(tunedKhz, rxMode == RM_DRM);
+                if (tunedKhz > 0)
+                    rx.FreqChanged(tunedKhz);
             }
 
             /* Set run flag so that the thread can work */
