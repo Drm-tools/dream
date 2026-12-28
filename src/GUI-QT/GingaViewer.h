@@ -31,7 +31,7 @@ private:
     CRx& rx;
     QTimer timer;
     QLabel *progress, *status;
-    QPushButton *open, *stopButton;
+    QPushButton *open, *stopButton, *choose;
     QString player;
     quint32 displayedService = 0;
     int displayedDirectory = -1;
