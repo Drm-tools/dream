@@ -210,8 +210,13 @@ if(USE_QT)
         dream_library(qwt)
         set_target_properties(dream PROPERTIES WIN32_EXECUTABLE ON)
     else()
-        target_include_directories(dream PRIVATE dream_qwt)
+        target_include_directories(dream PRIVATE libs)
         target_link_libraries(dream PRIVATE dream_qwt)
+        cmake_language(
+            PRINT_PROPERTIES
+            TARGETS dream_qwt
+            NAMED LOCATION INTERFACE_INCLUDE_DIRECTORIES
+        )
     endif()
     set_target_properties(dream PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
 else()
