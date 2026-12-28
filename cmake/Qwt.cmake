@@ -9,10 +9,10 @@ if(QWT_SOURCE_DIR)
     file(GLOB qwt_sources CONFIGURE_DEPENDS "${QWT_SOURCE_DIR}/src/qwt*.cpp")
     list(FILTER qwt_sources EXCLUDE REGEX "/qwt_(polar_.*|plot_(glcanvas|opengl_canvas|svgitem))\\.cpp$")
     add_library(dream_qwt STATIC ${qwt_sources})
-    add_custom_command(TARGET dream PRE_BUILD
+    add_custom_command(OUTPUT "${QWT_SOURCE_DIR}/qwt" PRE_BUILD
         COMMAND create_symlink "${QWT_SOURCE_DIR}/src" "${QWT_SOURCE_DIR}/qwt")
     set_target_properties(dream_qwt PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(dream_qwt SYSTEM PUBLIC "${QWT_SOURCE_DIR}/qwt")
+    target_include_directories(dream_qwt SYSTEM PUBLIC "${QWT_SOURCE_DIR}")
     target_compile_definitions(dream_qwt PUBLIC QWT_NO_OPENGL QWT_NO_SVG)
     target_link_libraries(dream_qwt PUBLIC Qt6::Widgets Qt6::PrintSupport Qt6::Concurrent)
 else()
