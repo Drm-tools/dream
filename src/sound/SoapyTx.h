@@ -44,7 +44,8 @@ public:
     SoapyTx();
     ~SoapyTx();
     void open(const SoapyTxConfig&, int inputRate, double carrierOffset);
-    void write(const short* iq, size_t count); // complex samples
+    // Normalized, interleaved I/Q. Count is in complex samples.
+    void write(const float* iq, size_t count);
     void close(bool drain = false);
     unsigned underruns() const { return underflows.load(); }
 

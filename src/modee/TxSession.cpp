@@ -319,7 +319,7 @@ public:
     double write(const SymbolsIQ& iq)
     {
         double peak = 0;
-        std::vector<short> samples;
+        std::vector<float> samples;
         std::vector<unsigned char> data;
         if (rf) samples.reserve(2*iq.size());
         else data.reserve(8*iq.size());
@@ -329,7 +329,8 @@ public:
                 if (!std::isfinite(v) || std::abs(v) >= 1.)
                     throw std::runtime_error("Mode E baseband signal clipped");
                 if (rf) {
-                    samples.push_back(short(std::lround(32767*v)));
+                    // Keep the former full-scale calibration without rounding to CS16.
+                    samples.push_back(float(v * (32767.0 / 32768.0)));
                 } else {
                     // .iq192 stores signed 32-bit I and Q, little endian.
                     const uint32_t word = uint32_t(std::lround(2147483647.*v));

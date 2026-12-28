@@ -32,13 +32,23 @@ class CTxStereoResampler
 {
 public:
     void Init(int blockSamples);
-    void Push(const CVector<short>& block, _REAL offset);
+    template<typename T>
+    void Push(const CVector<T>& block, _REAL offset) {
+        for (int i = 0; i < inL.Size(); ++i) {
+            inL[i] = block[2 * i];
+            inR[i] = block[2 * i + 1];
+        }
+        Resample(offset);
+    }
     bool Pop(CVector<short>& frame);
+    bool Pop(CVector<float>& frame);
     size_t Samples() const { return fifo.size(); }
     void Discard(size_t count);
 
 private:
     CResample left, right;
     CVector<_REAL> inL, inR, outL, outR;
-    std::deque<short> fifo;
+    // Retain the interpolated samples until the destination format is known.
+    std::deque<_REAL> fifo;
+    void Resample(_REAL offset);
 };
