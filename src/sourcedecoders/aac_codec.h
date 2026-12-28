@@ -79,6 +79,8 @@ protected:
     faad_decoder* decoder = nullptr;
     faac_encoder* encoder = nullptr;
     faac_params params{};
+    int lookaheadFrames = 0;
+    int bufferSilence(const faac_encoder_info& info, int limit);
     std::vector<int16_t> pcm;
     std::vector<uint8_t> packet;
 #else

@@ -42,6 +42,37 @@ def check_audio(wav, tones=TONES, rate=RATE, minimum=3000):
             raise RuntimeError(f"Missing {frequency} Hz tone in channel {channel}")
 
 
+def check_faac(work, iq, audio):
+    # A single tone frame at either end of three 400 ms blocks. Silence
+    # at full 16-QAM capacity also exercises padding beyond 4095 bytes.
+    for codec, channels, rate, frame in [("aac", 2, RATE, 960), ("aac24", 1, 24000, 1920)]:
+        burst = array.array("h", (round(7500 * math.sin(math.tau * 997 * n / RATE))
+                                  for n in range(frame) for _ in range(2)))
+        if sys.byteorder != "little":
+            burst.byteswap()
+        pcm = burst.tobytes() + bytes(4 * (RATE * 6 // 5 - 2 * frame)) + burst.tobytes()
+        run(work, "-t", "-I", "-", "--iq-out", iq, "--mode-e-codec", codec,
+            "--mode-e-channels", str(channels), "--mode-e-qam", "16",
+            "--mode-e-protection", "3", "--mode-e-bitrate", "0" if channels == 2 else "24",
+            pcm=pcm)
+        if iq.stat().st_size != 6 * 4 * 19200 * 8:
+            raise RuntimeError("Priming changed the I/Q duration")
+        log = run(work, "-f", iq, "-w", audio)
+        if f"errors=0 rate={rate}" not in log:
+            raise RuntimeError(log)
+        with wave.open(str(audio)) as decoded:
+            samples = array.array("h", decoded.readframes(decoded.getnframes()))
+        if sys.byteorder != "little":
+            samples.byteswap()
+        left = samples[::2]
+        if (max(map(abs, left[:rate // 3]), default=0) < 3000 or
+                max(map(abs, left[rate // 3:rate]), default=0) > 500 or
+                max(map(abs, left[rate:]), default=0) < 3000):
+            raise RuntimeError(f"Missing or misplaced {codec} boundary tones")
+        iq.unlink()
+        audio.unlink()
+
+
 def check_profiles(work, iq, audio, pcm):
     for codec, channels, kbps, qam in [
         ("aac", 2, 48, 4), ("aac24", 1, 24, 4), ("he-aac", 1, 32, 16),
@@ -142,6 +173,9 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         iq = pathlib.Path(work) / "signal.iq192"
         audio = pathlib.Path(work) / "decoded.wav"
+        if "--faac" in sys.argv:
+            check_faac(work, iq, audio)
+            return
         run(work, "-t", "-I", "-", expect_success=False)
         run(work, "-t", "--mode-e-qam", "8", "--iq-out", iq, expect_success=False)
         if "--sndfile" in sys.argv:

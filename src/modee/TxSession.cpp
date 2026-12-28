@@ -158,8 +158,12 @@ class ProgrammeEncoder {
             std::copy_n(samples+i*input,input,pcm.begin());
             int n = codec->Encode(pcm,input,encoded,capacity);
             if (n <= 1 || n > int(capacity)) throw std::runtime_error("DRM AAC encoding failed");
-            if (i == count-1 && n-1 < remaining)
-                n = codec->EncPadFrame(encoded,n,remaining+1);
+            // Spread FAAC padding across the superframe. At high rates a
+            // silent programme can otherwise leave over 4095 bytes for
+            // the last frame. Only the current frame has known SBR bits.
+            const int target = remaining/(count-i);
+            if (n-1 < target)
+                n = codec->EncPadFrame(encoded,n,target+1);
             if (n <= 1 || n > int(capacity) || n-1 > remaining)
                 throw std::runtime_error("DRM AAC payload exceeds the selected protection capacity");
             crcs[i] = encoded[0];
