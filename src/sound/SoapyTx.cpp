@@ -180,6 +180,8 @@ struct SoapyTx::Session {
     float scale = 1, target = 1, increment = 0;
     size_t rampLength = 0, rampLeft = 0;
     size_t mtu = 0, stride = 0;
+    size_t meterSamples = 0, meterWindow = 0;
+    double meterEnergy = 0;
     std::atomic<unsigned>& underflows;
     std::thread worker;
     std::mutex mutex;
@@ -222,6 +224,7 @@ struct SoapyTx::Session {
         levels = c.levels;
         levels->sampleRate = 0;
         levels->peakPower = 0;
+        levels->meanPower = 0;
         const float sampleDb = levels->gainDb.load();
         scale = target = sampleScale(sampleDb);
         if (!(rf > 0 && lo > 0 && std::isfinite(lo)) || inputRate <= 0 ||
@@ -311,11 +314,20 @@ struct SoapyTx::Session {
         mtu = std::min<size_t>(radio->getStreamMTU(stream), 16384);
         if (!mtu)
             throw std::runtime_error("Invalid TX stream MTU");
+        meterWindow = size_t(actual / 10); // about 100 ms of complex samples
         levels->sampleRate = actual;
         levels->spectrum.begin(actual, tuned, rf);
         std::cerr << "SoapySDR TX: " << radio->getDriverKey() << " channel " << ch
                   << ", LO " << std::to_string(lo) << " Hz, " << actual << " S/s, " << format
                   << ", I/Q sample gain " << sampleDb << " dB" << std::endl;
+        // Gain readback is optional. Report individual stages so e.g. a
+        // HackRF AMP change is distinguishable from a VGA adjustment.
+        try {
+            for (const auto& name : radio->listGains(tx, ch)) {
+                const double value = radio->getGain(tx, ch, name);
+                std::cerr << "SoapySDR TX gain: " << name << "=" << value << " dB" << std::endl;
+            }
+        } catch (const std::exception&) {}
         worker = std::thread(&Session::run, this);
     }
 
@@ -338,6 +350,7 @@ struct SoapyTx::Session {
             increment = (target - scale) / rampLength;
         }
         float peak = 0;
+        double energy = 0;
         for (size_t n = 0; n < count; ++n) {
             if (rampLeft) {
                 --rampLeft;
@@ -346,6 +359,7 @@ struct SoapyTx::Session {
             const float i = iq[2 * n] * scale, q = iq[2 * n + 1] * scale;
             const float power = i * i + q * q;
             peak = std::max(peak, power);
+            energy += power;
             if (scale != 1) {
                 if (power >= fullScale * fullScale ||
                     !storeSample(iq[2 * n], i) || !storeSample(iq[2 * n + 1], q)) {
@@ -353,6 +367,13 @@ struct SoapyTx::Session {
                     throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
                 }
             }
+        }
+        meterEnergy += energy / (fullScale * fullScale);
+        meterSamples += count;
+        if (meterSamples >= meterWindow && meterSamples) {
+            levels->meanPower = float(meterEnergy / meterSamples);
+            meterEnergy = 0;
+            meterSamples = 0;
         }
         peak /= fullScale * fullScale;
         if (peak >= 1)

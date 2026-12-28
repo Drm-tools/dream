@@ -22,7 +22,7 @@ struct SoapyTxDeviceInfo {
 struct SoapyTxLevels {
     static constexpr int maxGainDb = 12;
     std::atomic<float> gainDb{0};
-    std::atomic<float> peakPower{0};
+    std::atomic<float> peakPower{0}, meanPower{0};
     std::atomic<double> sampleRate{0};
     std::atomic<bool> audioClock{false};
     std::atomic<float> audioPpm{0};

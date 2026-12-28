@@ -58,9 +58,10 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     slider->setMinimumWidth(100);
     slider->setToolTip(tr("Digital I/Q gain from 0 to +12 dB. Raising it changes the live signal. "
                           "Transmission stops if a boosted peak reaches full scale."));
-    peak = new QLabel(tr("Peak — dBFS"));
+    peak = new QLabel(tr("Peak — dBFS\nRMS — dBFS"));
     peak->setMinimumWidth(peak->fontMetrics().boundingRect(tr("Peak −99.9 dBFS")).width() + 8);
-    peak->setToolTip(tr("Peak I/Q magnitude after resampling. This does not measure RF power."));
+    peak->setToolTip(tr("Complex I/Q after resampling and digital gain. RMS averages about 100 ms. "
+                        "These levels do not measure RF power."));
     row->addWidget(gain);
     row->addWidget(slider, 1);
     row->addWidget(peak);
@@ -94,10 +95,13 @@ void SoapyTxButton::refresh()
     setEnabled(!tx.isRunning());
     controls->setVisible(!cfg.device.empty());
     const float power = cfg.levels->peakPower.exchange(0);
+    const auto db = [](float p) {
+        return p > 0 ? QString::number(10 * std::log10(p), 'f', 1) : QStringLiteral("—");
+    };
     if (!tx.isRunning())
-        peak->setText(tr("Peak — dBFS"));
+        peak->setText(tr("Peak — dBFS\nRMS — dBFS"));
     else if (power > 0)
-        peak->setText(tr("Peak %1 dBFS").arg(10 * std::log10(power), 0, 'f', 1));
+        peak->setText(tr("Peak %1 dBFS\nRMS %2 dBFS").arg(db(power), db(cfg.levels->meanPower.load())));
     if (cfg.device.empty()) {
         setText(tr("SDR output…"));
         setToolTip(tr("Configure direct RF output through SoapySDR"));
@@ -203,6 +207,25 @@ void SoapyTxButton::configure(bool selectRadio)
     auto amp = new QCheckBox;
     amp->setToolTip(tr("The RF amplifier is independent of the IF gain. Leave it off unless needed."));
     form->addRow(amp);
+    auto boost = new QDoubleSpinBox;
+    boost->setDecimals(1);
+    boost->setRange(0, SoapyTxLevels::maxGainDb);
+    boost->setSingleStep(0.5);
+    boost->setValue(slider->value() / 10.0);
+    auto digital = new QHBoxLayout;
+    digital->addWidget(boost);
+    if (!tx.isModeE()) {
+        const int reference = tx.isOutputAmplified() ? 12 : 0;
+        auto match = new QPushButton(tr("Match sound card (+%1 dB)").arg(reference));
+        match->setToolTip(tr("Approximate the sound card’s I/Q amplitude before any mixer or GNU Radio gain. "
+                             "Check peak headroom before raising the level."));
+        connect(match, &QPushButton::clicked, &dialog, [=] { boost->setValue(reference); });
+        digital->addWidget(match);
+    }
+    form->addRow(tr("Digital I/Q gain (dB)"), digital);
+    auto clearBoost = [boost] { boost->setValue(0); };
+    connect(device, &QComboBox::editTextChanged, &dialog, clearBoost);
+    connect(channel, &QLineEdit::textChanged, &dialog, clearBoost);
     double ampDb = 0;
     auto gains = field(tr("Stage gains (dB)"), cfg.gains, tr("stage=value,stage=value"));
     auto bandwidth = field(tr("Filter bandwidth (Hz)"), cfg.bandwidth, tr("Device default"));
@@ -337,9 +360,7 @@ void SoapyTxButton::configure(bool selectRadio)
     });
     if (dialog.exec() != QDialog::Accepted || tx.isRunning())
         return;
-    if (!enabled->isChecked() || cfg.device != device->currentText().trimmed().toStdString()
-            || cfg.channel != channel->text().trimmed().toStdString())
-        slider->setValue(0);
+    slider->setValue(enabled->isChecked() ? qRound(10 * boost->value()) : 0);
     previousDevice = device->currentText().trimmed();
     cfg.device = enabled->isChecked() ? previousDevice.toStdString() : std::string();
     cfg.frequency = frequency->text().trimmed().toStdString();

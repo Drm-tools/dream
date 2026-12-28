@@ -111,6 +111,20 @@ The slider adds 0 to 12 dB to both I and Q after resampling. It also works
 with fixed-gain hardware. Changes ramp over 10 ms. Changing the selected
 device or channel resets the boost to zero.
 
+For DRM30, **Match sound card** sets the digital gain to +12 dB when
+the sound card's amplified output is enabled and to 0 dB otherwise. It
+does not change hardware gain. The amplified sound card multiplies samples
+by four (+12.04 dB). Direct SDR starts at unity, even with that option
+checked. A +12 dB boost matches the amplified reference within 0.05 dB
+before clipping, mixer adjustments or external processing.
+
+Compare **RMS** (mean I² + Q² in dBFS over about 100 ms) at the same
+modulation and audio settings. Check the TX log for driver-reported gain
+stages. On a B100 with BasicTX, for example, a DAC gain of −6 dB still
+attenuates the signal independently of the digital boost. On HackRF,
+compare with the same VGA gain and RF amplifier state. Receiver MER is a
+quality measurement and cannot establish absolute RF output power.
+
 **Peak** shows the largest complex sample magnitude since the last display
 update, in dBFS relative to unit magnitude. It cannot tell you the RF power
 in watts or detect distortion in an external amplifier. Increase the gain

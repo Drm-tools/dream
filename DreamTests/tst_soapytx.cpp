@@ -180,6 +180,32 @@ int main()
         else assert(result.streamArgs.at("buffers") ==
                     (hack.rate == "4000000" ? "7" : hack.rate == "2000000" ? "3" : "2"));
     }
+    // The DRM30 sound card's amplified I/Q reference is 4x. A 12 dB
+    // digital boost must approximate it regardless of device rate or RF gain.
+    for (const auto& serial : {"hackrf", "b100"}) {
+        result = Results();
+        auto test = cfg;
+        test.device = std::string("driver=dreamtest,serial=") + serial;
+        const bool hack = std::string(serial) == "hackrf";
+        test.gains = hack ? "AMP=0,VGA=20" : "";
+        test.rate = hack ? "1000000" : "250000";
+        test.levels->gainDb = 12;
+        auto base = iq;
+        for (auto& sample : base) sample *= 0.25f;
+        output.open(test, 48000, 6000);
+        assert(test.levels->meanPower == 0);
+        output.write(base.data(), base.size()/2);
+        output.close(true);
+        assert(result.samples.size() == (hack ? 800000u : 200000u));
+        double power = 0;
+        for (auto sample : result.samples) power += sample * sample;
+        const double rms = std::sqrt(2 * power / result.samples.size());
+        assert(std::abs(20 * std::log10(rms / (12000.0/32768))) < 0.05);
+        assert(std::abs(std::sqrt(test.levels->meanPower.load()) - rms) < 0.001);
+        if (hack) assert(!result.gainWrites && result.named.at("AMP") == 0 && result.named.at("VGA") == 20);
+        else assert(result.gain == -6);
+        test.levels->gainDb = 0;
+    }
     for (const auto& serial : {"short", "float"}) {
         result = Results();
         cfg.device = std::string("driver=dreamtest,serial=") + serial;
