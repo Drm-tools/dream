@@ -66,6 +66,13 @@ jobs:
         apt-get install -y sudo git gh ca-certificates
         git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+    - name: add libqwt-qt6 from testing
+      if: matrix.distro == 'debian-13'
+      uses: myci-actions/add-deb-repo@11
+      with:
+        repo: deb http://deb.debian.org/debian testing main
+        repo-name: sid
+
     - name: Checkout code
       uses: actions/checkout@v4
       with:
@@ -81,7 +88,7 @@ jobs:
           zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
           qt6-base-dev qt6-base-dev-tools qt6-webengine-dev build-essential \
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
-          libjack-jackd2-dev libasound2-dev
+          libjack-jackd2-dev libasound2-dev libqwt-qt6-dev
 
     - name: Fetch pinned Qwt sources for Qt 6
       run: cmake -P cmake/FetchQwt.cmake
