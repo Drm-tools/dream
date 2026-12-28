@@ -41,14 +41,11 @@ struct CSoapySDRIn::Converter {
     }
     ~Converter() { soxr_delete(handle); }
 
-    bool read(SoapySDR::Device& radio, SoapySDR::Stream* stream, short* output, size_t needed)
+    bool read(CSoapySDRIn& radio, short* output, size_t needed)
     {
         while (needed) {
             if (pos == count) {
-                void* buffers[] = {input.data()};
-                int flags = 0;
-                long long time = 0;
-                int n = radio.readStream(stream, buffers, input.size()/2, flags, time, 250000);
+                const int n = radio.readTransfer(input.data(), input.size()/2);
                 if (n <= 0) return false;
                 pos = 0;
                 count = size_t(n);
@@ -129,6 +126,7 @@ void CSoapySDRIn::startStream(int rate)
     pStream = pDevice->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16);
     if (!pStream || pDevice->activateStream(pStream) != 0)
         throw std::runtime_error("Could not activate receiver stream");
+    firstTransfer = true;
     std::cerr << "SoapySDR RX: " << currentDev << " at " << iFrequency
               << " Hz, " << actualRate << " S/s, receiver " << iSampleRate << " S/s" << std::endl;
 }
@@ -179,6 +177,18 @@ void CSoapySDRIn::SaveSettings(CSettings& settings)
     settings.Put("FrontEnd", "sdr-config", strSDRConfig);
 }
 
+int CSoapySDRIn::readTransfer(short* destination, size_t count)
+{
+    // An HF+ can take about 450 ms to deliver the first samples after
+    // activation. Keep the usual short timeout during steady reception.
+    const long timeoutUs = firstTransfer ? 750000 : 250000;
+    firstTransfer = false;
+    void* buffers[] = {destination};
+    int flags = 0;
+    long long timeNs = 0;
+    return pDevice->readStream(pStream, buffers, count, flags, timeNs, timeoutUs);
+}
+
 bool CSoapySDRIn::readBlock(CVector<short>& psData, CParameter &Parameter, bool& discontinuity)
 {
     std::unique_lock<std::recursive_mutex> lock(deviceMutex);
@@ -209,15 +219,12 @@ bool CSoapySDRIn::readBlock(CVector<short>& psData, CParameter &Parameter, bool&
         int remaining = iBufferSize / 2;
 #ifdef HAVE_SOXR_RX
         if (converter) {
-            if (!converter->read(*pDevice, pStream, psData.data(), remaining)) return true;
+            if (!converter->read(*this, psData.data(), remaining)) return true;
             remaining = 0;
         }
 #endif
         while (remaining > 0) {
-            void* buffs[] = {&psData[iBufferSize - 2 * remaining]};
-            int flags = 0;
-            long long timeNs = 0;
-            const int count = pDevice->readStream(pStream, buffs, remaining, flags, timeNs, 250000);
+            const int count = readTransfer(&psData[iBufferSize - 2 * remaining], remaining);
             if (count <= 0)
                 return true; // timeout or stream error, never advance by a negative count
             remaining -= count;
