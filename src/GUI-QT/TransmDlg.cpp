@@ -29,6 +29,9 @@
 #include "TransmDlg.h"
 #include "SoundCardSelMenu.h"
 #include <QCloseEvent>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QSpinBox>
 #include <QTreeWidget>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -349,7 +352,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 		RadioButtonXHEAAC->setChecked(true);
 		CheckBoxXHEStereo->setEnabled(true);
 		CheckBoxXHEStereo->setChecked(Service.AudioParam.eAudioMode != CAudioParam::AM_MONO);
-		ShowButtonCodec(false, 1);
+		ShowButtonCodec(true, 1);
 		break;
 
 	default:
@@ -1055,7 +1058,42 @@ void TransmDialog::OnButtonCodec()
             pAACCodecDlg->Toggle();
         }
     }
-    else {
+    else if (RadioButtonXHEAAC->isChecked()) {
+        CParameter& parameters = *tx.GetParameters();
+        parameters.Lock();
+        const int target = parameters.Service[0].AudioParam.iXheLoudness;
+        parameters.Unlock();
+
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("xHE-AAC Codec Parameters"));
+        auto* form = new QFormLayout(&dialog);
+        auto* channels = new QComboBox(&dialog);
+        channels->addItems({tr("Mono"), tr("Stereo")});
+        channels->setCurrentIndex(CheckBoxXHEStereo->isChecked() ? 1 : 0);
+        form->addRow(tr("&Channels"), channels);
+        auto* loudness = new QSpinBox(&dialog);
+        loudness->setRange(CAudioParam::XHE_MIN_LUFS, CAudioParam::XHE_MAX_LUFS);
+        loudness->setValue(target);
+        loudness->setSuffix(tr(" LUFS"));
+        loudness->setToolTip(tr("Target for the live loudness leveler. Dream also signals this value to receivers."));
+        form->addRow(tr("&Loudness target"), loudness);
+        form->addRow(tr("Sample rate"), new QLabel(tr("48 kHz"), &dialog));
+        form->addRow(tr("Bit rate"), new QLabel(tr("Automatic (DRM capacity)"), &dialog));
+        auto* help = new QLabel(tr("Dream uses mono if stereo does not fit the available bit rate."), &dialog);
+        help->setWordWrap(true);
+        form->addRow(help);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        form->addRow(buttons);
+        if (dialog.exec() == QDialog::Accepted) {
+            parameters.Lock();
+            parameters.Service[0].AudioParam.iXheLoudness = loudness->value();
+            parameters.Unlock();
+            CheckBoxXHEStereo->setChecked(channels->currentIndex() == 1);
+        }
+    }
+    else if (RadioButtonOPUS->isChecked()) {
         if (!pOpusCodecDlg)
         {
             const int iShortID = 0; // TODO
@@ -1449,7 +1487,7 @@ void TransmDialog::OnRadioCodec(int iID)
 
 	case 2:
 		eNewAudioCoding = CAudioParam::AC_xHE_AAC;
-		ShowButtonCodec(false, 1);
+		ShowButtonCodec(true, 1);
 		break;
 	}
 	CheckBoxXHEStereo->setEnabled(eNewAudioCoding == CAudioParam::AC_xHE_AAC);
@@ -1493,6 +1531,9 @@ void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
 
 void TransmDialog::DisableAllControlsForSet()
 {
+    // xHE-AAC channel and loudness signalling are fixed at encoder startup.
+    if (RadioButtonXHEAAC->isChecked())
+        ButtonCodec->setEnabled(false);
 	TabWidgetEnableTabs(TabWidgetParam, false);
 	TabWidgetEnableTabs(TabWidgetServices, false);
 
@@ -1501,6 +1542,8 @@ void TransmDialog::DisableAllControlsForSet()
 
 void TransmDialog::EnableAllControlsForSet()
 {
+    if (RadioButtonXHEAAC->isChecked())
+        ButtonCodec->setEnabled(true);
 	TabWidgetEnableTabs(TabWidgetParam, true);
 	TabWidgetEnableTabs(TabWidgetServices, true);
 

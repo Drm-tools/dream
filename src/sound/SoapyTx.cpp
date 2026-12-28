@@ -152,6 +152,12 @@ SoapyTxDeviceInfo SoapyTxConfig::probe() const
         if (stage.maximum() > stage.minimum())
             info.stages.push_back(name);
     }
+    if (radio->getDriverKey() == "HackRF") {
+        for (const auto& name : info.stages) {
+            if (name == "AMP") info.ampDb = radio->getGainRange(tx, ch, name).maximum();
+            if (name == "VGA") info.vgaMax = radio->getGainRange(tx, ch, name).maximum();
+        }
+    }
     return info;
 }
 
@@ -255,15 +261,20 @@ struct SoapyTx::Session {
             throw std::runtime_error("Device did not accept the requested TX frequency");
         // Recheck after tuning, since the range can depend on the RF path.
         const auto range = gainRange(*radio, ch);
-        if (range.adjustable()) {
+        const auto stages = options(c.gains);
+        // Even a temporary aggregate write can enable the HackRF amplifier.
+        // Leave the CLI's aggregate gain behaviour intact for partial overrides.
+        const bool separate = radio->getDriverKey() == "HackRF" &&
+                              stages.count("AMP") && stages.count("VGA");
+        if (!separate && range.adjustable()) {
             const double gain = c.gain.empty() ? range.defaultGain() : number(c.gain, "gain");
             if (gain < range.minimum || gain > range.maximum)
                 throw std::runtime_error("Gain outside device range: " + c.gain);
             radio->setGain(tx, ch, gain);
-        } else if (!c.gain.empty()) {
+        } else if (!separate && !c.gain.empty()) {
             throw std::runtime_error("No adjustable TX gain on this channel");
         }
-        for (const auto& stage : options(c.gains)) {
+        for (const auto& stage : stages) {
             checkChoice(radio->listGains(tx, ch), stage.first);
             const double value = number(stage.second, "stage gain");
             checkRange({radio->getGainRange(tx, ch, stage.first)}, value, "Stage gain");
