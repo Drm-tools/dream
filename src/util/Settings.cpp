@@ -261,6 +261,9 @@ CSettings::ParseArguments(int argc, char **argv)
         Put("command", "mode-e-slide", string());
         Put("command", "mode-e-label", string("Dream DRM+"));
         Put("command", "mode-e-id", 0xD00001);
+        Put("command", "mode-e-codec", string("auto"));
+        Put("command", "mode-e-channels", 2);
+        Put("command", "mode-e-bitrate", 0);
         Put("command", "mode-e-qam", 4);
         Put("command", "mode-e-protection", 2);
         Put("command", "mode-e-robust-sdc", false);
@@ -278,6 +281,26 @@ CSettings::ParseArguments(int argc, char **argv)
 		if (string(argv[i]) == "--mode-e") continue;
         if (modeE && !bIsReceiver) {
             const string arg(argv[i]);
+            if (arg == "--mode-e-codec") {
+                GetStringArgument(argc, argv, i, arg, arg, strArgument);
+                if (strArgument != "auto" && strArgument != "aac" && strArgument != "aac24" &&
+                    strArgument != "he-aac" && strArgument != "he-aac-v2" && strArgument != "xhe-aac") {
+                    cerr << "Unknown Mode E audio codec" << endl;
+                    exit(1);
+                }
+                Put("command", "mode-e-codec", strArgument);
+                continue;
+            }
+            if (arg == "--mode-e-channels" || arg == "--mode-e-bitrate") {
+                const bool channels = arg == "--mode-e-channels";
+                GetNumericArgument(argc, argv, i, arg, arg, channels ? 1 : 0, channels ? 2 : 186, rArgument);
+                if (!std::isfinite(rArgument) || rArgument != int(rArgument)) {
+                    cerr << "Expected an integer for " << arg << endl;
+                    exit(1);
+                }
+                Put("command", arg.substr(2), int(rArgument));
+                continue;
+            }
             if (arg == "--mode-e-robust-sdc") {
                 Put("command", "mode-e-robust-sdc", true);
                 continue;
@@ -777,6 +800,9 @@ CSettings::UsageArguments()
 		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
         "  -t --mode-e                  transmit DRM+ (-f audio file, -I device or -I - for 48 kHz stereo PCM)\n"
         "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"
+        "  --mode-e-codec <name>       auto, aac (48 kHz), aac24, he-aac, he-aac-v2 or xhe-aac\n"
+        "  --mode-e-channels <1|2>     mono or stereo (default stereo, HE-AAC v2 requires stereo)\n"
+        "  --mode-e-bitrate <n>        target audio kbit/s (0 automatic, xHE-AAC uses even rates)\n"
         "  --mode-e-qam <4|16>          MSC constellation (default 4)\n"
         "  --mode-e-protection <0..3>   MSC equal protection level (default 2)\n"
         "  --mode-e-robust-sdc          use rate 1/4 for service description (default 1/2)\n"

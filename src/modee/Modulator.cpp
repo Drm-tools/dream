@@ -34,7 +34,8 @@ SymbolsIQ fac(const Programme& p, int f)
 
 SymbolsIQ sdc(const Programme& p)
 {
-    if (p.serviceId < 1 || p.serviceId > 0xffffff || p.type9.size() != 2)
+    if (p.serviceId < 1 || p.serviceId > 0xffffff || p.type9.size() < 2 ||
+        p.type9.size() > 127 || p.audioBytes <= 0 || p.audioBytes > p.availableBytes())
         throw std::invalid_argument("Invalid DRM service ID or AAC parameters");
     auto chars = std::count_if(p.label.begin(),p.label.end(),[](unsigned char c) {
         return (c & 0xc0) != 0x80;
@@ -53,7 +54,7 @@ SymbolsIQ sdc(const Programme& p)
     };
     entity(0,p.slideshow ? 6 : 3,p.protection);
     append(bits,0,12);
-    append(bits,p.audioBytes(),12);
+    append(bits,p.audioBytes,12);
     if (p.slideshow) {
         append(bits,0,12);
         append(bits,Programme::SlideBytes,12);

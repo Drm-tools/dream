@@ -22,24 +22,61 @@ def run(directory, *args, pcm=b"", expect_success=True):
     return log
 
 
-def check_audio(wav, tones=TONES):
+def check_audio(wav, tones=TONES, rate=RATE, minimum=3000):
     with wave.open(str(wav)) as decoded:
-        if (decoded.getframerate(), decoded.getnchannels(), decoded.getsampwidth()) != (RATE, 2, 2):
+        if (decoded.getframerate(), decoded.getnchannels(), decoded.getsampwidth()) != (rate, 2, 2):
             raise RuntimeError("Unexpected stereo output format")
-        decoded.setpos(RATE // 2)
-        samples = array.array("h", decoded.readframes(RATE))
+        decoded.setpos(rate // 2)
+        samples = array.array("h", decoded.readframes(rate))
     if sys.byteorder != "little":
         samples.byteswap()
-    if len(samples) != 2 * RATE:
+    if len(samples) != 2 * rate:
         raise RuntimeError("Incomplete audio")
     for channel, frequency in enumerate(tones):
         # Use the magnitude of the tone bin, independent of codec delay.
         x = samples[channel::2]
-        omega = math.tau * frequency / RATE
+        omega = math.tau * frequency / rate
         sine = sum(v * math.sin(omega * n) for n, v in enumerate(x))
         cosine = sum(v * math.cos(omega * n) for n, v in enumerate(x))
-        if 2 * math.hypot(sine, cosine) / RATE < 3000:
+        if 2 * math.hypot(sine, cosine) / rate < minimum:
             raise RuntimeError(f"Missing {frequency} Hz tone in channel {channel}")
+
+
+def check_profiles(work, iq, audio, pcm):
+    for codec, channels, kbps, qam in [
+        ("aac", 2, 48, 4), ("aac24", 1, 24, 4), ("he-aac", 1, 32, 16),
+        ("he-aac-v2", 2, 24, 4), ("xhe-aac", 2, 32, 4), ("xhe-aac", 1, 16, 16),
+    ]:
+        tx = run(work, "-t", "-I", "-", "--iq-out", iq, "--mode-e-codec", codec,
+                 "--mode-e-channels", str(channels), "--mode-e-bitrate", str(kbps),
+                 "--mode-e-qam", str(qam), pcm=pcm * 2)
+        if (f"{kbps * 1000} bit/s" not in tx or f"Mode E audio: {channels} channel" not in tx
+                or not re.search(r"MSC fill [1-9]", tx)):
+            raise RuntimeError(tx)
+        rate = 24000 if codec == "aac24" else RATE
+        log = run(work, "-f", iq, "-w", audio)
+        if f"errors=0 rate={rate}" not in log:
+            raise RuntimeError(log)
+        check_audio(audio, rate=rate, minimum=600)
+        if channels == 1:
+            # The mono mix must carry both input tones on both playback channels.
+            check_audio(audio, TONES[::-1], rate, 600)
+        print(codec, channels, kbps, qam)
+        iq.unlink()
+        audio.unlink()
+
+    for args in [
+        ("--mode-e-codec", "unknown"), ("--mode-e-channels", "3"),
+        ("--mode-e-codec", "he-aac-v2", "--mode-e-channels", "1"),
+        ("--mode-e-codec", "xhe-aac", "--mode-e-bitrate", "25"),
+        ("--mode-e-codec", "aac", "--mode-e-bitrate", "1"),
+        ("--mode-e-bitrate", "60"), ("--mode-e-bitrate", "32", "--mdiin", "dump.mdi"),
+    ]:
+        log = run(work, "-t", "-I", "-", "--iq-out", iq, *args, pcm=pcm, expect_success=False)
+        if "--mdiin" in args and "content server" not in log:
+            raise RuntimeError(log)
+        if iq.exists():
+            raise RuntimeError(f"Opened output for invalid profile {args}")
 
 
 def check_files(work, iq, audio):
@@ -75,7 +112,13 @@ def check_files(work, iq, audio):
 def check_slide(work, iq, audio, pcm):
     # A real, multi-packet PNG. Its last packet also exercises padding.
     slide = pathlib.Path(__file__).resolve().parents[1] / "src/GUI-QT/res/CSAudSNRHist.png"
+    # 56 kbit/s fits EEP 2 alone but exceeds capacity with the slide.
     run(work, "-t", "-I", "-", "--iq-out", iq, "--mode-e-slide", slide,
+        "--mode-e-bitrate", "56", pcm=pcm, expect_success=False)
+    if iq.exists():
+        raise RuntimeError("Audio and slide exceed the multiplex capacity")
+    run(work, "-t", "-I", "-", "--iq-out", iq, "--mode-e-slide", slide,
+        "--mode-e-codec", "he-aac-v2", "--mode-e-bitrate", "24",
         "--mode-e-robust-sdc", "--mode-e-protection", "0", pcm=pcm * 2)
     log = run(work, "-f", iq, "-w", audio)
     if f"Mode E MOT slideshow: {slide.stat().st_size} bytes" not in log or "errors=0" not in log:
@@ -103,6 +146,7 @@ def main():
         run(work, "-t", "--mode-e-qam", "8", "--iq-out", iq, expect_success=False)
         if "--sndfile" in sys.argv:
             check_files(work, iq, audio)
+        check_profiles(work, iq, audio, pcm.tobytes())
         check_slide(work, iq, audio, pcm.tobytes())
         for qam in (4, 16):
             for level in range(4):

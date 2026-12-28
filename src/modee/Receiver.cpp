@@ -239,7 +239,11 @@ struct Receiver::Impl {
                 }
                 if (high+low) {
                     Bits bits = decodeMSC(original,mux.qam16,mux.protectionA,mux.protectionB,high);
-                    if (int(bits.size())/8 == high+low) payload((chunks-5)%4,bits,mux);
+                    // ES 201 980 §6.2.3. Unallocated MSC capacity after part B is fill.
+                    if (int(bits.size())/8 >= high+low) {
+                        bits.resize(8*(high+low));
+                        payload((chunks-5)%4,bits,mux);
+                    }
                 }
             }
             ++chunks;

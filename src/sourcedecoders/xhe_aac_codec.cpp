@@ -327,8 +327,10 @@ bool XheAacCodec::OpenEncoderAtOrBelow(int channels, int& iBitRate, int iStep, i
     return true;
 }
 
-bool XheAacCodec::EncStartStreaming(const CAudioParam& AudioParam, int iSuperFrameBytes, vector<uint8_t>& staticConfig)
+bool XheAacCodec::EncStartStreaming(const CAudioParam& AudioParam, int iSuperFrameBytes, vector<uint8_t>& staticConfig,
+                                    int durationMs, int targetBps)
 {
+    if (durationMs != 200 && durationMs != 400) return false;
     iChannels = (AudioParam.eAudioMode == CAudioParam::AM_MONO) ? 1 : 2;
     if (iSuperFrameBytes > 4096) {
         /* the frame border index in the directory has 12 bits */
@@ -338,20 +340,23 @@ bool XheAacCodec::EncStartStreaming(const CAudioParam& AudioParam, int iSuperFra
     /* This encoder only accepts bit rates in steps of 2 kbit/s (at least 16 kbit/s for
        stereo, 12 kbit/s for mono). The difference to the capacity is padded. */
     const int iRateStep = 2000;
-    int iBitRate = (iSuperFrameBytes * 8 * 5 / 2 / iRateStep) * iRateStep; /* first guess */
+    int iBitRate = targetBps ? targetBps :
+        (iSuperFrameBytes * 8000 / durationMs / iRateStep) * iRateStep;
     int iFrameSamples = 0;
     vector<uint8_t> asc;
     unsigned ascBits = 0;
 
     bool settled = false;
     for (int attempt = 0; attempt < 4 && !settled; attempt++) {
-        if (!OpenEncoderAtOrBelow(iChannels, iBitRate, iRateStep, iFrameSamples, asc, ascBits))
+        if (targetBps) {
+            if (!OpenEncoder(iChannels, targetBps, iFrameSamples, asc, ascBits)) return false;
+        } else if (!OpenEncoderAtOrBelow(iChannels, iBitRate, iRateStep, iFrameSamples, asc, ascBits))
             return false;
         if (!XheDrm::AscToDrmStaticConfig(asc, ascBits, dLoudness, staticConfig, info))
             return false;
         /* Share of the super frame left for the access units: the header (2 bytes) and,
            for every frame, its directory entry (2) and CRC (2) */
-        const double framesPerSF = 0.4 * 48000.0 / iFrameSamples;
+        const double framesPerSF = durationMs * 48.0 / iFrameSamples;
         if (framesPerSF > 15.0) {
             /* ETSI ES 201 980 5.3: at most 15 audio frames (directory entries) per super frame */
             cerr << "xHE-AAC: the encoder uses " << iFrameSamples << " sample frames at this bit rate, which gives more than 15 audio frames per super frame" << endl;
@@ -364,6 +369,11 @@ bool XheAacCodec::EncStartStreaming(const CAudioParam& AudioParam, int iSuperFra
         const double stripBytes = std::floor(info.stripBitsEstimate / 8.0);
         const double target = budget + stripBytes - 0.5;
         int newRate = int(std::floor(target * 8.0 * 48000.0 / iFrameSamples / iRateStep)) * iRateStep;
+        if (targetBps) {
+            if (targetBps > newRate) return false;
+            settled = true;
+            break;
+        }
         if (newRate < iRateStep) {
             cerr << "xHE-AAC: no room for audio in the super frame" << endl;
             return false;

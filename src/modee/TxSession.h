@@ -9,9 +9,26 @@
 
 class CSettings;
 namespace modee {
+enum class Profile { Auto, AAC48, AAC24, HE, HEv2, XHE };
+struct AudioOptions {
+    Profile codec = Profile::Auto;
+    int channels = 2;
+    int kbps = 0; // zero selects automatic rate
+};
+struct AudioPlan {
+    Profile codec;
+    int bytes; // signalled stream size per 100 ms
+    int overhead;
+    int bitrate;
+    int maximum;
+    std::string error;
+};
+AudioPlan planAudio(const Programme&, const AudioOptions&);
+
 struct TxOptions {
     explicit TxOptions(const CSettings&);
     Programme service;
+    AudioOptions audio;
     std::string file, input, iqFile, slide, mdi;
 #ifdef HAVE_SDR_TX
     SoapyTxConfig radio;
