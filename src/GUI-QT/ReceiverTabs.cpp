@@ -9,25 +9,27 @@
 
 #include "ReceiverTabs.h"
 #include <QApplication>
-#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIntValidator>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QTabBar>
 #include <QVBoxLayout>
 #include <qwt_thermo.h>
 #include "DialogUtil.h"
 #include "SoundCardSelMenu.h"
+#include "../util/FileTyper.h"
 #include "../util/Settings.h"
 #ifdef HAVE_LIBHAMLIB
 # include "RigPanel.h"
@@ -102,33 +104,55 @@ static QComboBox* newDeviceBox()
     return pBox;
 }
 
+/* A port in a pcap file is given as file#port */
+static QString fileOf(const QString& name)
+{
+    return QString(name).remove(QRegularExpression("#\\d+$"));
+}
+
+/* MDI/RSCI files are those the receiver does not read as sound */
+static bool isPacketFile(const QString& name)
+{
+    return fileOf(name).endsWith(".pcap", Qt::CaseInsensitive)
+        || FileTyper::is_rxstat(FileTyper::resolve(name.toStdString()));
+}
+
+/* [[[source ip:]interface ip:]group ip:]port, where an ip can be left empty.
+   The socket takes anything, and then waits for nothing. */
+static bool isNetworkAddress(const QString& address)
+{
+    static const QString ip = "((25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3})?";
+    static const QRegularExpression valid("^(" + ip + ":){0,3}(\\d{1,5})$");
+    const QRegularExpressionMatch match = valid.match(address);
+    if (!match.hasMatch())
+        return false;
+    const int iPort = address.section(':', -1).toInt();
+    return iPort > 0 && iPort <= 65535;
+}
+
 /* Input tab ******************************************************************/
 
 CInputTab::CInputTab(CRx& nrx, CSettings& Settings, CFileMenu* pFileMenu, QWidget* parent) :
-    QWidget(parent), rx(nrx), Settings(Settings), pFileMenu(pFileMenu), pRigPanel(nullptr)
+    QWidget(parent), rx(nrx), Settings(Settings), pFileMenu(pFileMenu),
+    currentSource(SRC_SOUND), pRigPanel(nullptr)
 {
-    /* Source */
-    QGroupBox* pSourceBox = new QGroupBox(tr("Signal Source"));
-    QHBoxLayout* pSourceLayout = new QHBoxLayout(pSourceBox);
-    pSource = new QButtonGroup(this);
-    const QString sources[] = { tr("Sound card"), tr("SoapySDR"), tr("File") };
-    for (int i = SRC_SOUND; i <= SRC_FILE; i++)
-    {
-        QRadioButton* pButton = new QRadioButton(sources[i]);
-        pSource->addButton(pButton, i);
-        pSourceLayout->addWidget(pButton);
+    /* Source: the frame below the tabs has the settings of the selected one */
+    pSource = new QTabBar;
+    pSource->setDrawBase(false);
+    pSource->addTab(tr("Sound Card"));
+    pSource->addTab(tr("SoapySDR"));
+    pSource->addTab(tr("Sound File"));
+    pSource->addTab(tr("PCAP/RSCI File"));
+    pSource->addTab(tr("MDI Network"));
 #ifndef USE_SOAPYSDR
-        if (i == SRC_SOAPY)
-            pButton->hide();
+    pSource->setTabVisible(SRC_SOAPY, false);
 #endif
-    }
-    pSourceLayout->addStretch(1);
-    pSource->button(SRC_SOUND)->setChecked(true);
-
-    /* Settings of the source */
-    pDeviceBox = new QGroupBox;
-    QGridLayout* pGrid = new QGridLayout(pDeviceBox);
+    QFrame* pFrame = new QFrame;
+    pFrame->setFrameShape(QFrame::StyledPanel);
+    pSourceLayout = new QVBoxLayout(pFrame);
+    QGridLayout* pGrid = new QGridLayout;
     pGrid->setColumnStretch(1, 1);
+    pSourceLayout->addLayout(pGrid);
 
     pDeviceLabel = new QLabel(tr("Device"));
     pDevice = newDeviceBox();
@@ -154,10 +178,38 @@ CInputTab::CInputTab(CRx& nrx, CSettings& Settings, CFileMenu* pFileMenu, QWidge
     pFileButtons->addWidget(pCloseFile);
     pGrid->addLayout(pFileButtons, 2, 2);
 
+    pPortLabel = new QLabel(tr("UDP Port"));
+    pPort = new QLineEdit;
+    pPort->setValidator(new QIntValidator(1, 65535, pPort));
+    pPort->setPlaceholderText(tr("all"));
+    pPort->setToolTip(tr("Use only the packets sent to this port, if the pcap file has more than one stream"));
+    pGrid->addWidget(pPortLabel, 6, 0);
+    pGrid->addWidget(pPort, 6, 1);
+    pNoPcap = new QLabel(tr("This version of Dream was built without support for pcap files. "
+        "Other MDI and RSCI files can be opened."));
+    pNoPcap->setWordWrap(true);
+    pGrid->addWidget(pNoPcap, 7, 1, 1, 2);
+
+    pAddressLabel = new QLabel(tr("Address"));
+    pAddress = new QLineEdit;
+    pAddress->setPlaceholderText(tr("port, or group:port"));
+    pConnect = new QPushButton(tr("Connect"));
+    pDisconnect = new QPushButton(tr("Disconnect"));
+    QHBoxLayout* pMDIButtons = new QHBoxLayout;
+    pMDIButtons->addWidget(pConnect);
+    pMDIButtons->addWidget(pDisconnect);
+    pAddressHelp = new QLabel;
+    pAddressHelp->setWordWrap(true);
+    pGrid->addWidget(pAddressLabel, 8, 0);
+    pGrid->addWidget(pAddress, 8, 1);
+    pGrid->addLayout(pMDIButtons, 8, 2);
+    pGrid->addWidget(pAddressHelp, 9, 1, 1, 2);
+
     pChannel = new QComboBox;
     for (const SChannel& c : InputChannels)
         pChannel->addItem(tr(c.name), c.id);
-    pGrid->addWidget(new QLabel(tr("Channel")), 3, 0);
+    pChannelLabel = new QLabel(tr("Channel"));
+    pGrid->addWidget(pChannelLabel, 3, 0);
     pGrid->addWidget(pChannel, 3, 1);
 
     pSampleRateLabel = new QLabel(tr("Sample Rate"));
@@ -201,21 +253,31 @@ CInputTab::CInputTab(CRx& nrx, CSettings& Settings, CFileMenu* pFileMenu, QWidge
     pStatus->setColumnStretch(1, 1);
     pStatus->addWidget(new QLabel(tr("In use:")), 0, 0);
     pStatus->addWidget(pInUse, 0, 1);
-    pStatus->addWidget(new QLabel(tr("Level [dB]")), 1, 0);
+    pLevelLabel = new QLabel(tr("Level [dB]"));
+    pPackets = new QLabel;
+    pStatus->addWidget(pLevelLabel, 1, 0);
     pStatus->addWidget(pLevel, 1, 1);
+    pStatus->addWidget(pPackets, 2, 1); /* instead of the level */
 
     QVBoxLayout* pLayout = new QVBoxLayout(this);
-    pLayout->addWidget(pSourceBox);
-    pLayout->addWidget(pDeviceBox);
+    QVBoxLayout* pTabs = new QVBoxLayout;
+    pTabs->setSpacing(0);
+    pTabs->addWidget(pSource);
+    pTabs->addWidget(pFrame);
+    pLayout->addLayout(pTabs);
     pLayout->addLayout(pStatus);
     pLayout->addStretch(1);
 
     /* From the user */
-    connect(pSource, &QButtonGroup::idClicked, this, &CInputTab::OnSource);
+    connect(pSource, &QTabBar::currentChanged, this, &CInputTab::OnSource);
     connect(pDevice, SIGNAL(activated(int)), this, SLOT(OnDevice(int)));
     connect(pRefresh, &QPushButton::clicked, this, &CInputTab::OnRefresh);
-    connect(pOpenFile, &QPushButton::clicked, pFileMenu, &CFileMenu::OnOpenFile);
+    connect(pOpenFile, &QPushButton::clicked, this, &CInputTab::OnOpenFile);
     connect(pCloseFile, &QPushButton::clicked, pFileMenu, &CFileMenu::OnCloseFile);
+    connect(pPort, &QLineEdit::editingFinished, this, &CInputTab::OnPort);
+    connect(pAddress, &QLineEdit::returnPressed, this, &CInputTab::OnConnect);
+    connect(pConnect, &QPushButton::clicked, this, &CInputTab::OnConnect);
+    connect(pDisconnect, &QPushButton::clicked, this, &CInputTab::OnDisconnect);
     connect(pDriver, &QLineEdit::returnPressed, this, &CInputTab::OnApplyDriver);
     connect(pApplyDriver, &QPushButton::clicked, this, &CInputTab::OnApplyDriver);
     connect(pChannel, QOverload<int>::of(&QComboBox::activated), this,
@@ -240,6 +302,7 @@ CInputTab::CInputTab(CRx& nrx, CSettings& Settings, CFileMenu* pFileMenu, QWidge
 
     connect(&Timer, &QTimer::timeout, this, &CInputTab::OnTimer);
 
+    pAddress->setText(QString::fromStdString(Settings.Get("Receiver", "mdiaddress", string())));
     ShowSource(SRC_SOUND);
 }
 
@@ -247,9 +310,8 @@ CInputTab::CInputTab(CRx& nrx, CSettings& Settings, CFileMenu* pFileMenu, QWidge
 void CInputTab::AddRig(CRig& rig)
 {
     pRigPanel = new CRigPanel(rx, rig);
-    /* below the settings of the sound card */
-    static_cast<QVBoxLayout*>(layout())->insertWidget(2, pRigPanel);
-    pRigPanel->setVisible(pSource->checkedId() == SRC_SOUND);
+    pSourceLayout->addWidget(pRigPanel);
+    pRigPanel->setVisible(pSource->currentIndex() == SRC_SOUND);
 }
 #endif
 
@@ -262,7 +324,11 @@ CInputTab::ESource CInputTab::SourceOf(const QString& name) const
     for (const SDevice& d : devices)
         if (d.name == name)
             return d.source;
-    return SRC_FILE; /* also the address of an RSCI or MDI source */
+    if (QFileInfo::exists(name) || QFileInfo::exists(fileOf(name)))
+        return isPacketFile(name) ? SRC_PACKET_FILE : SRC_SOUND_FILE;
+    if (isNetworkAddress(name))
+        return SRC_MDI;
+    return SRC_SOUND; /* a device that is not connected now */
 }
 
 void CInputTab::Enumerate()
@@ -301,7 +367,7 @@ void CInputTab::FillDevices(ESource source)
             pDevice->addItem(deviceText(d.name, bLabel ? label.captured(1) : d.description), d.name);
             pDevice->setItemData(pDevice->count() - 1, d.description, Qt::ToolTipRole);
         }
-    if (SourceOf(currentInput) == source)
+    if (currentSource == source)
         selectData(pDevice, currentInput, deviceText(currentInput, QString()));
     else
         pDevice->setCurrentIndex(-1);
@@ -310,35 +376,70 @@ void CInputTab::FillDevices(ESource source)
 
 void CInputTab::ShowSource(ESource source)
 {
-    pSource->button(source)->setChecked(true);
-    pDeviceBox->setTitle(pSource->button(source)->text());
+    {
+        const QSignalBlocker blocker(pSource);
+        pSource->setCurrentIndex(source);
+    }
 
-    const bool bFile = source == SRC_FILE, bSoapy = source == SRC_SOAPY;
-    if (!bFile)
+    const bool bSoapy = source == SRC_SOAPY, bDevice = source == SRC_SOUND || bSoapy;
+    const bool bPacketFile = source == SRC_PACKET_FILE, bFile = source == SRC_SOUND_FILE || bPacketFile;
+    const bool bMDI = source == SRC_MDI, bOpen = source == currentSource;
+
+    /* Devices */
+    if (bDevice)
         FillDevices(source);
-    pDeviceLabel->setVisible(!bFile);
-    pDevice->setVisible(!bFile);
-    pRefresh->setVisible(!bFile);
-    pNoDevice->setVisible(!bFile && pDevice->count() == 0);
-    pFileLabel->setVisible(bFile);
-    pFileName->setVisible(bFile);
-    pOpenFile->setVisible(bFile);
-    pCloseFile->setVisible(bFile);
-    pSampleRateLabel->setVisible(!bFile); /* a file has its own */
-    pSampleRate->setVisible(!bFile);
+    pDeviceLabel->setVisible(bDevice);
+    pDevice->setVisible(bDevice);
+    pRefresh->setVisible(bDevice);
+    pNoDevice->setVisible(bDevice && pDevice->count() == 0);
+    pSampleRateLabel->setVisible(bDevice); /* a file has its own */
+    pSampleRate->setVisible(bDevice);
     pDriverLabel->setVisible(bSoapy);
     pDriver->setVisible(bSoapy);
     pApplyDriver->setVisible(bSoapy);
     if (pRigPanel != nullptr)
         pRigPanel->setVisible(source == SRC_SOUND);
+
+    /* Files */
+    pFileName->setText(bFile && bOpen ? (bPacketFile ? fileOf(currentInput) : currentInput) : tr("No file open"));
+    pFileName->setToolTip(pFileName->text());
+    pCloseFile->setEnabled(bFile && bOpen);
+    pFileLabel->setVisible(bFile);
+    pFileName->setVisible(bFile);
+    pOpenFile->setVisible(bFile);
+    pCloseFile->setVisible(bFile);
+#ifdef HAVE_LIBPCAP
+    pPortLabel->setVisible(bPacketFile);
+    pPort->setVisible(bPacketFile);
+    pNoPcap->hide();
+#else
+    pPortLabel->hide();
+    pPort->hide();
+    pNoPcap->setVisible(bPacketFile);
+#endif
+
+    /* Network */
+    pAddressLabel->setVisible(bMDI);
+    pAddress->setVisible(bMDI);
+    pConnect->setVisible(bMDI);
+    pDisconnect->setVisible(bMDI);
+    pDisconnect->setEnabled(bOpen);
+    pAddressHelp->setVisible(bMDI);
+    pAddressHelp->setText(tr("MDI or RSCI over UDP. Enter a port, or group:port for multicast. "
+        "In full: source:interface:group:port, where an address can be left empty."));
+
+    /* There is no signal to select a channel from in MDI and RSCI */
+    pChannelLabel->setVisible(bDevice || source == SRC_SOUND_FILE);
+    pChannel->setVisible(bDevice || source == SRC_SOUND_FILE);
+    pUpscale->setVisible(bDevice || source == SRC_SOUND_FILE);
 }
 
 void CInputTab::OnSource(int id)
 {
     const ESource source = ESource(id);
     ShowSource(source);
-    if (source == SRC_FILE || SourceOf(currentInput) == source)
-        return; /* a file has to be opened first */
+    if ((source != SRC_SOUND && source != SRC_SOAPY) || source == currentSource)
+        return; /* a file or an address is needed first */
 
     /* Use the last device of this kind, else the default or the first one */
     int i = pDevice->findData(lastDevice[source]);
@@ -353,6 +454,44 @@ void CInputTab::OnSource(int id)
     }
 }
 
+QString CInputTab::PortSuffix() const
+{
+    return pPort->text().isEmpty() ? QString() : "#" + pPort->text();
+}
+
+void CInputTab::OnOpenFile()
+{
+    if (pSource->currentIndex() == SRC_PACKET_FILE)
+        pFileMenu->OpenPacketFile(PortSuffix());
+    else
+        pFileMenu->OpenSoundFile();
+}
+
+void CInputTab::OnPort()
+{
+    /* start the open file again with the other port */
+    const QString name = fileOf(currentInput) + PortSuffix();
+    if (currentSource == SRC_PACKET_FILE && name != currentInput)
+        emit inputSelected(name);
+}
+
+void CInputTab::OnConnect()
+{
+    const QString address = pAddress->text().trimmed();
+    if (!isNetworkAddress(address))
+    {
+        pAddressHelp->setText(tr("This is not a valid address. Examples: 60000, 239.1.2.3:60000"));
+        return;
+    }
+    Settings.Put("Receiver", "mdiaddress", address.toStdString());
+    emit inputSelected(address);
+}
+
+void CInputTab::OnDisconnect()
+{
+    emit inputSelected(QString()); /* back to the last device */
+}
+
 void CInputTab::OnDevice(int i)
 {
     emit inputSelected(pDevice->itemData(i).toString());
@@ -361,14 +500,14 @@ void CInputTab::OnDevice(int i)
 void CInputTab::OnRefresh()
 {
     Enumerate();
-    ShowSource(ESource(pSource->checkedId()));
+    ShowSource(ESource(pSource->currentIndex()));
 }
 
 void CInputTab::OnApplyDriver()
 {
     /* read by the driver when the input is selected */
     Settings.Put("FrontEnd", "sdr-config", pDriver->text().trimmed().toStdString());
-    if (SourceOf(currentInput) == SRC_SOAPY)
+    if (currentSource == SRC_SOAPY)
         emit inputSelected(currentInput);
 }
 
@@ -376,15 +515,22 @@ void CInputTab::OnInputDeviceChanged(QString name)
 {
     currentInput = name;
     Enumerate();
-    const ESource source = SourceOf(name);
-    if (source != SRC_FILE)
-        lastDevice[source] = name;
+    currentSource = SourceOf(name);
+    if (currentSource == SRC_SOUND || currentSource == SRC_SOAPY)
+        lastDevice[currentSource] = name;
     pDriver->setText(QString::fromStdString(Settings.Get("FrontEnd", "sdr-config", string())));
-    pFileName->setText(source == SRC_FILE ? name : tr("No file open"));
-    pFileName->setToolTip(pFileName->text());
-    pCloseFile->setEnabled(source == SRC_FILE);
-    pInUse->setText(source == SRC_FILE ? QFileInfo(name).fileName() : deviceText(name, QString()));
-    ShowSource(source);
+    if (currentSource == SRC_PACKET_FILE)
+        pPort->setText(name.mid(fileOf(name).size() + 1));
+    if (currentSource == SRC_MDI)
+        pAddress->setText(name); /* it can be from the command line */
+
+    const bool bFile = currentSource == SRC_SOUND_FILE || currentSource == SRC_PACKET_FILE;
+    pInUse->setText(bFile ? QFileInfo(name).fileName() : deviceText(name, QString()));
+    const bool bPackets = currentSource == SRC_PACKET_FILE || currentSource == SRC_MDI;
+    pLevelLabel->setVisible(!bPackets);
+    pLevel->setVisible(!bPackets);
+    pPackets->setVisible(bPackets);
+    ShowSource(currentSource);
 }
 
 void CInputTab::OnInputChannelChanged(int iChannel)
@@ -407,8 +553,11 @@ void CInputTab::OnTimer()
     CParameter& Parameters = *rx.GetParameters();
     Parameters.Lock();
     const _REAL rLevel = Parameters.GetIFSignalLevel();
+    const ETypeRxStatus eInput = Parameters.ReceiveStatus.InterfaceI.GetStatus();
     Parameters.Unlock();
     pLevel->setValue(rLevel);
+    pPackets->setText(eInput == RX_OK ? tr("Receiving data")
+                      : eInput == NOT_PRESENT ? tr("No data") : tr("Data with errors"));
 }
 
 void CInputTab::showEvent(QShowEvent*)

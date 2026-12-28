@@ -77,6 +77,10 @@ class CFileMenu : public QMenu
 
 public:
     CFileMenu(CTRx& ntrx, QMainWindow* parent, QMenu* menuInsertBefore);
+    /* Ask for a file of one kind and open it. The receiver gets the name with
+       the suffix added. */
+    void OpenSoundFile();
+    void OpenPacketFile(const QString& suffix);
 
 protected:
     CTRx&               trx;

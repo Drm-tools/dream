@@ -309,6 +309,12 @@ public:
     {
         return &AudioSourceDecoder;
     }
+    /* The input in use. GetInputDevice() is the last device or sound file, also
+       while an MDI/RSCI file or address is used. */
+    std::string GetCurrentInput()
+    {
+        return pUpstreamRSCI->GetInEnabled() ? pUpstreamRSCI->GetOrigin() : GetInputDevice();
+    }
     CUpstreamDI *GetRSIIn()
     {
         return pUpstreamRSCI;

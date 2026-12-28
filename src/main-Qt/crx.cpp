@@ -122,7 +122,7 @@ CRx::run()
 void CRx::LoadSettings()
 {
     rx.LoadSettings();
-    QString s = QString::fromStdString(rx.GetInputDevice());
+    QString s = QString::fromStdString(rx.GetCurrentInput());
     emit InputDeviceChanged(s);
     emit soundFileChanged(s); // TODO only send if it is a file!!!
     s = QString::fromStdString(rx.GetOutputDevice());
@@ -146,7 +146,7 @@ void CRx::SetInputDevice(string s)
 {
     rx.SetInputDevice(s);
     eRunState = RESTART;
-    QString id = QString::fromStdString(rx.GetInputDevice());
+    QString id = QString::fromStdString(rx.GetCurrentInput());
     emit InputDeviceChanged(id);
     emit soundFileChanged(id); // TODO only send if it is a file!!!
 }

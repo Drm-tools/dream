@@ -56,6 +56,7 @@ public:
 	/* CRSIMDIInInterface */
 	bool SetOrigin(const std::string& strAddr);
 	bool GetInEnabled() {return source != nullptr;}
+	const std::string& GetOrigin() const {return strOrigin;}
 
 	/* CRCIOutInterface */
 	bool SetDestination(const std::string& strArgument);

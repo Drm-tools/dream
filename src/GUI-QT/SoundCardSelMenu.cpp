@@ -238,6 +238,28 @@ void CFileMenu::OnOpenFile()
     }
 }
 
+void CFileMenu::OpenSoundFile()
+{
+    const QString filename = QFileDialog::getOpenFileName(this, tr("Open Sound File"), "",
+        tr(SND_FILE2 "All Files (*)"));
+    if (!filename.isEmpty())
+    {
+        emit soundFileChanged(filename);
+        actionCloseFile->setEnabled(true);
+    }
+}
+
+void CFileMenu::OpenPacketFile(const QString& suffix)
+{
+    const QString filename = QFileDialog::getOpenFileName(this, tr("Open MDI/RSCI File"), "",
+        tr(RSCI_FILE2 "All Files (*)"));
+    if (!filename.isEmpty())
+    {
+        emit soundFileChanged(filename + suffix);
+        actionCloseFile->setEnabled(true);
+    }
+}
+
 void CFileMenu::OnCloseFile()
 {
     emit soundFileChanged("");
