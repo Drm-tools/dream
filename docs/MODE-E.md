@@ -115,7 +115,34 @@ including 22.05, 32 and 96 kHz. Dream duplicates mono on both channels. Each blo
 the final block with silence and add three superframes to drain the encoder
 and interleaver. An explicit stop skips this drain.
 
-This implementation carries one stereo audio service with short ID 0.
+### Audio encoder controls
+
+In **Service 1 → Audio and data**, choose **Audio codec**, **Mono** or
+**Stereo**, and **Target bitrate**. Automatic keeps the stereo defaults in
+the table below. Changing the codec leaves the constellation and protection
+level unchanged. Dream mixes the left and right inputs equally for mono.
+
+For example, to try parametric stereo at 24 kbit/s, run
+
+```sh
+dream -n -t --mode-e -f programme.wav --mode-e-codec he-aac-v2 --mode-e-bitrate 24 --iq-out test.iq192
+```
+
+- `--mode-e-codec` accepts `auto`, `aac` (48 kHz), `aac24` (24 kHz),
+  `he-aac` (24 kHz core with SBR), `he-aac-v2` (SBR and parametric stereo)
+  or `xhe-aac` (48 kHz, requires the xHE-AAC encoder).
+- `--mode-e-channels 1` selects mono. The default is `2` for stereo.
+  HE-AAC v2 requires stereo.
+- `--mode-e-bitrate` sets the target in whole kbit/s. Use even numbers for
+  xHE-AAC. Set it to `0` for automatic allocation.
+
+The displayed ceiling accounts for framing and any slideshow. The encoder
+can impose tighter limits. Dream checks the settings before opening the
+output and reports when FDK would change an explicit AAC bitrate. Unused
+multiplex capacity follows the streams as zero fill (ES 201 980 §6.2.3).
+With MDI input, configure audio on the content server.
+
+Dream carries one locally encoded audio service with short ID 0.
 To send a picture alongside the audio, use **Service 1 → MOT slideshow**
 or add `--mode-e-slide station.png` to the transmitter command. Choose
 a PNG or JPEG up to 1 MiB. Dream repeats the image in stream 1 at
@@ -127,7 +154,7 @@ Use `--mode-e-label` (up to 16 characters) and `--mode-e-id` (decimal)
 to change them. The SDC uses rate 1/2 by default. Select
 `--mode-e-robust-sdc` for rate 1/4.
 
-| `--mode-e-qam` | Audio profile | EEP 0 | EEP 1 | EEP 2 | EEP 3 |
+| `--mode-e-qam` | Default audio profile | EEP 0 | EEP 1 | EEP 2 | EEP 3 |
 |---|---|---:|---:|---:|---:|
 | 4 (default) | HE-AAC stereo, 24 kHz core with SBR | 37.20 | 49.68 | 59.60 | 74.48 |
 | 16 | AAC stereo, 48 kHz core | 99.36 | 122.40 | 149.04 | 186.32 |

@@ -67,6 +67,7 @@ public:
     virtual bool EncOpen(const CAudioParam& AudioParam, unsigned long& lNumSampEncIn, unsigned long& lMaxBytesEncOut);
     virtual int Encode(CVector<_SAMPLE>& vecsEncInData, unsigned long lNumSampEncIn, CVector<uint8_t>& vecsEncOutData, unsigned long lMaxBytesEncOut);
 #ifdef USE_FAAC3
+    int EncGetBitrate() const override { return encoder ? int(params.bit_rate) : 0; }
     int EncPadFrame(CVector<uint8_t>& frame, int bytes, int target) override;
 #endif
     virtual void EncClose();

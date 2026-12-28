@@ -5,6 +5,12 @@
 #include "../datadecoding/DataEncoder.h"
 #include "../DataIO.h"
 #include "../sourcedecoders/AudioSuperframeWriter.h"
+#include "../MSC/xheaacsuperframeenc.h"
+#ifdef HAVE_SPEEX
+#include "../resample/speexresampler.h"
+#else
+#include "../resample/caudioresample.h"
+#endif
 #include "../sourcedecoders/AudioCodec.h"
 #include "../sound/soundfactory.h"
 #include "../util/Settings.h"
@@ -13,11 +19,6 @@
 #endif
 #ifdef HAVE_LIBSNDFILE
 #include <sndfile.h>
-#ifdef HAVE_SPEEX
-#include <speex/speex_resampler.h>
-#else
-#include "../resample/caudioresample.h"
-#endif
 #endif
 #include <filesystem>
 #include <cstring>
@@ -35,6 +36,14 @@ TxOptions::TxOptions(const CSettings& s)
       iqFile(s.Get("command","iq-out")), slide(s.Get("command","mode-e-slide")),
       mdi(s.Get("command","mdiin"))
 {
+    const auto name = s.Get("command","mode-e-codec",std::string("auto"));
+    if (name == "aac") audio.codec = Profile::AAC48;
+    else if (name == "aac24") audio.codec = Profile::AAC24;
+    else if (name == "he-aac") audio.codec = Profile::HE;
+    else if (name == "he-aac-v2") audio.codec = Profile::HEv2;
+    else if (name == "xhe-aac") audio.codec = Profile::XHE;
+    audio.channels = s.Get("command","mode-e-channels",2);
+    audio.kbps = s.Get("command","mode-e-bitrate",0);
     service.label = s.Get("command","mode-e-label",service.label);
     service.serviceId = s.Get("command","mode-e-id",service.serviceId);
     service.qam16 = s.Get("command","mode-e-qam",4) == 16;
@@ -43,6 +52,36 @@ TxOptions::TxOptions(const CSettings& s)
 #ifdef HAVE_SDR_TX
     loadSoapyTxCommand(radio,s);
 #endif
+}
+
+// The GUI and both transmit paths use the same allocation. One kbit/s
+// occupies 25 bytes per 200 ms. Each half must fit a whole logical frame.
+AudioPlan planAudio(const Programme& p, const AudioOptions& audio)
+{
+    AudioPlan plan{};
+    plan.codec = audio.codec == Profile::Auto ? (p.qam16 ? Profile::AAC48 : Profile::HE) : audio.codec;
+    const bool xhe = plan.codec == Profile::XHE;
+    const int count = plan.codec == Profile::AAC48 ? 10 : 5;
+    // Reserve room for the xHE header and up to 15 frame borders and CRCs.
+    // The encoder refines the automatic rate once it knows the AU duration.
+    plan.overhead = xhe ? 2 + 15*4 : count + drm_audio::headerBytes(count-1);
+    const int available = std::min(p.availableBytes(),xhe ? 2048 : 4095);
+    plan.maximum = (2*available-plan.overhead)/25;
+    if (xhe) plan.maximum -= plan.maximum%2;
+    if (audio.channels != 1 && audio.channels != 2)
+        plan.error = "Select mono or stereo";
+    else if (plan.codec == Profile::HEv2 && audio.channels != 2)
+        plan.error = "HE-AAC v2 requires stereo";
+    else if (audio.kbps < 0 || audio.kbps > plan.maximum)
+        plan.error = "Audio exceeds the available capacity";
+    else if (xhe && audio.kbps%2)
+        plan.error = "xHE-AAC requires even kbit/s";
+    if (!plan.error.empty()) return plan;
+    plan.bytes = audio.kbps ? (25*audio.kbps + plan.overhead + 1)/2 : available;
+    plan.bitrate = audio.kbps*1000;
+    if (!plan.bitrate && !xhe)
+        plan.bitrate = drm_audio::bitrate(2*plan.bytes-plan.overhead,count,200);
+    return plan;
 }
 
 namespace {
@@ -60,11 +99,54 @@ class ProgrammeEncoder {
     CAudioCodec* codec = nullptr;
     int bytes = 0, count = 0, payload = 0;
     unsigned long input = 0, capacity = 0;
-    CVector<short> pcm;
+    int channels = 2, muxSize = 0;
+    bool downsample = false;
+#ifdef HAVE_SPEEX
+    SpeexResampler converter[2];
+#else
+    CAudioResample converter[2];
+#endif
+    CVector<_REAL> in, out;
+    XHEAACSuperFrameEncoder xheMux;
+    CVector<short> prepared, pcm;
     CVector<uint8_t> encoded;
+
+    const short* prepare(const short* samples)
+    {
+        if (channels == 2 && !downsample) return samples;
+        for (int c = 0; c < channels; ++c) {
+            for (int i = 0; i < Block/4; ++i) {
+                const int value = channels == 1 ? (int(samples[i*2])+samples[i*2+1])/2 : samples[i*2+c];
+                if (downsample) in[i] = value;
+                else prepared[i] = short(value);
+            }
+            if (downsample) {
+                converter[c].Resample(in,out);
+                for (int i = 0; i < out.Size(); ++i)
+                    prepared[channels*i+c] = Real2Sample(out[i]);
+            }
+        }
+        return prepared.data();
+    }
 
     Bits superframe(const short* samples)
     {
+        samples = prepare(samples);
+        if (codec->EncIsStreaming()) {
+            std::vector<std::vector<uint8_t>> units;
+            if (!codec->EncProcess(samples,Block/4*channels,units))
+                throw std::runtime_error("Mode E xHE-AAC encoding failed");
+            for (const auto& unit : units) xheMux.push(unit);
+            std::vector<uint8_t> frame;
+            xheMux.build(frame);
+            if (frame.size() != size_t(2*bytes))
+                throw std::runtime_error("Invalid Mode E xHE-AAC superframe size");
+            Bits bits;
+            bits.reserve(frame.size()*8);
+            for (uint8_t b : frame) append(bits,b,8);
+            return bits;
+        }
+
         // §5.4. One 200 ms audio superframe spans two 100 ms logical
         // frames. With equal protection all core CRCs precede the payload.
         Bits bits;
@@ -115,25 +197,56 @@ public:
             params.Service[0].DataParam.iPacketLen = Programme::SlideBytes-3;
             data->Init(params);
         }
-        bytes = p.audioBytes();
-        // Use the 24 kHz core with SBR for the lower bit rates and a
-        // 48 kHz AAC core for the wider 16-QAM profiles.
+        const auto plan = planAudio(p,options.audio);
+        if (!plan.error.empty()) throw std::runtime_error(plan.error);
+        muxSize = muxBytes(p.qam16,p.protection);
+        bytes = p.audioBytes = plan.bytes;
+        channels = options.audio.channels;
+        const bool xhe = plan.codec == Profile::XHE;
+        const bool ps = plan.codec == Profile::HEv2;
+        const bool sbr = ps || plan.codec == Profile::HE;
+        downsample = plan.codec == Profile::AAC24;
         CAudioParam params;
-        params.eAudioCoding = CAudioParam::AC_AAC;
-        params.eAudioMode = CAudioParam::AM_STEREO;
-        params.eAudioSamplRate = p.qam16 ? CAudioParam::AS_48KHZ : CAudioParam::AS_24KHZ;
-        params.eSBRFlag = p.qam16 ? CAudioParam::SB_NOT_USED : CAudioParam::SB_USED;
-        count = p.qam16 ? 10 : 5;
-        payload = 2*bytes - count - drm_audio::headerBytes(count-1);
+        params.eAudioCoding = xhe ? CAudioParam::AC_xHE_AAC : CAudioParam::AC_AAC;
+        params.eAudioMode = ps ? CAudioParam::AM_P_STEREO :
+            channels == 1 ? CAudioParam::AM_MONO : CAudioParam::AM_STEREO;
+        params.eAudioSamplRate = sbr || downsample ? CAudioParam::AS_24KHZ : CAudioParam::AS_48KHZ;
+        params.eSBRFlag = sbr ? CAudioParam::SB_USED : CAudioParam::SB_NOT_USED;
         codec = CAudioCodec::GetEncoder(params.eAudioCoding,true);
-        if (!codec) throw std::runtime_error("No DRM AAC encoder in this build");
+        if (!codec) throw std::runtime_error(xhe ? "No xHE-AAC encoder in this build" :
+                                                  "No DRM AAC encoder in this build");
+        const auto requested = params;
         codec->EncUpdate(params);
-        if ((!p.qam16 && params.eSBRFlag != CAudioParam::SB_USED) ||
-            !codec->EncOpen(params,input,capacity) || input*count != Block/2 || capacity < 2)
-            throw std::runtime_error("Encoder cannot provide the requested 48 kHz stereo profile");
-        pcm.Init(int(input));
-        encoded.Init(int(capacity));
-        codec->EncSetBitrate(drm_audio::bitrate(payload,count,200));
+        if (params.eSBRFlag != requested.eSBRFlag || params.eAudioMode != requested.eAudioMode ||
+            params.eAudioSamplRate != requested.eAudioSamplRate || !codec->EncOpen(params,input,capacity))
+            throw std::runtime_error("Encoder does not support the selected Mode E profile");
+        if (downsample) {
+            in.Init(Block/4);
+            out.Init(Block/8);
+            for (int c = 0; c < channels; ++c) converter[c].Init(Block/4,_REAL(0.5));
+        }
+        const int samples = (downsample ? Block/8 : Block/4)*channels;
+        if (channels == 1 || downsample) prepared.Init(samples);
+        if (xhe) {
+            if (!codec->EncStartStreaming(params,2*bytes,params.xHE_AAC_config,200,plan.bitrate))
+                throw std::runtime_error("xHE-AAC cannot encode the selected channel count and bitrate");
+            xheMux.init(2*bytes);
+        } else {
+            count = params.eAudioSamplRate == CAudioParam::AS_48KHZ ? 10 : 5;
+            payload = 2*bytes-plan.overhead;
+            if (input*count != unsigned(samples) || capacity < 2)
+                throw std::runtime_error("Unsupported DRM AAC frame size");
+            pcm.Init(int(input));
+            encoded.Init(int(capacity));
+            codec->EncSetBitrate(plan.bitrate);
+            const int effective = codec->EncGetBitrate();
+            if (!effective) throw std::runtime_error("Encoder rejected the selected bitrate");
+            if (effective > 0 && options.audio.kbps && effective != plan.bitrate)
+                throw std::runtime_error("Encoder adjusted " + std::to_string(plan.bitrate) +
+                    " to " + std::to_string(effective) + " bit/s. Choose another bitrate or Automatic.");
+        }
+        std::cerr << "Mode E audio: " << channels << " channel(s), " << bytes
+                  << " bytes/100 ms, MSC fill " << p.availableBytes()-bytes << " bytes" << std::endl;
         p.type9 = params.getType9Bytes();
     }
 
@@ -153,6 +266,8 @@ public:
                 frame.insert(frame.end(),packet.begin(),packet.end());
             }
         }
+        // ES 201 980 §6.2.3. Fill belongs after all streams, including MOT.
+        for (auto& frame : frames) frame.resize(8*muxSize,0);
         return frames;
     }
 };
@@ -405,6 +520,8 @@ void transmit(TxOptions options, TxControl& control)
             throw std::runtime_error("Audio input and I/Q output must differ");
     }
     if (!options.mdi.empty()) {
+        if (options.audio.codec != Profile::Auto || options.audio.kbps || options.audio.channels != 2)
+            throw std::runtime_error("Set the audio profile on the MDI content server");
         if (!options.file.empty() || !options.slide.empty())
             throw std::runtime_error("MDI supplies all audio and data streams");
         if (!rf && std::filesystem::exists(options.iqFile) && std::filesystem::exists(options.mdi)

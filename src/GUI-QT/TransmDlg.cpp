@@ -775,10 +775,41 @@ void TransmDialog::initModeE()
         if (!path.isEmpty()) modeESlide->setText(path);
     });
     connect(modeESlide,&QLineEdit::textChanged,this,&TransmDialog::updateModeEProfile);
+    auto codecRow = new QHBoxLayout;
+    modeECodec = new QComboBox;
+    modeECodec->setAccessibleName(tr("Audio codec"));
+    modeECodec->addItem(tr("Automatic"),int(modee::Profile::Auto));
+    modeECodec->addItem(tr("AAC · 48 kHz"),int(modee::Profile::AAC48));
+    modeECodec->addItem(tr("AAC · 24 kHz"),int(modee::Profile::AAC24));
+    modeECodec->addItem(tr("HE-AAC · SBR"),int(modee::Profile::HE));
+    modeECodec->addItem(tr("HE-AAC v2 · PS"),int(modee::Profile::HEv2));
+    if (tx.CanEncode(CAudioParam::AC_xHE_AAC) || options.audio.codec == modee::Profile::XHE)
+        modeECodec->addItem(tr("xHE-AAC"),int(modee::Profile::XHE));
+    modeECodec->setCurrentIndex(modeECodec->findData(int(options.audio.codec)));
+    modeEChannels = new QComboBox;
+    modeEChannels->setAccessibleName(tr("Audio channels"));
+    modeEChannels->addItems({tr("Mono"),tr("Stereo")});
+    modeEChannels->setCurrentIndex(options.audio.channels-1);
+    codecRow->addWidget(modeECodec,2);
+    codecRow->addWidget(modeEChannels,1);
+    form->addRow(tr("Audio codec"),codecRow);
+    auto rateRow = new QHBoxLayout;
+    modeEBitrate = new QSpinBox;
+    modeEBitrate->setAccessibleName(tr("Audio bitrate"));
+    modeEBitrate->setRange(0,186);
+    modeEBitrate->setSpecialValueText(tr("Automatic"));
+    modeEBitrate->setSuffix(tr(" kbit/s"));
+    modeEBitrate->setValue(options.audio.kbps);
+    modeEBitrate->setToolTip(tr("Set to zero for automatic bitrate. xHE-AAC uses 2 kbit/s steps."));
+    rateRow->addWidget(modeEBitrate);
     profile = new QLabel;
-    form->addRow(tr("Stereo codec"),profile);
+    rateRow->addWidget(profile,1);
+    form->addRow(tr("Target bitrate"),rateRow);
     capacity = new QLabel;
     form->addRow(tr("MSC capacity"),capacity);
+    connect(modeECodec,&QComboBox::currentIndexChanged,this,&TransmDialog::updateModeEProfile);
+    connect(modeEChannels,&QComboBox::currentIndexChanged,this,&TransmDialog::updateModeEProfile);
+    connect(modeEBitrate,&QSpinBox::valueChanged,this,&TransmDialog::updateModeEProfile);
     // Keep the destination and the action together, independent of the
     // selected parameter tab. The radio config remains the source of truth.
     auto destinations = new QHBoxLayout;
@@ -880,14 +911,43 @@ void TransmDialog::selectAudioFile(const QString& path)
     modeEInput->setCurrentIndex(0);
 }
 
+modee::AudioOptions TransmDialog::modeEAudio() const
+{
+    return {modee::Profile(modeECodec->currentData().toInt()),
+            modeEChannels->currentIndex()+1,modeEBitrate->value()};
+}
+
 void TransmDialog::updateModeEProfile()
 {
-    const bool qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
-    profile->setText(qam16 ? tr("AAC · 48 kHz") : tr("HE-AAC · 24 kHz core + SBR"));
-    const int bytes = modee::muxBytes(qam16,ComboBoxMSCProtLev->currentIndex());
-    const int slide = modeESlide->text().isEmpty() ? 0 : modee::Programme::SlideBytes;
-    capacity->setText(slide ? tr("%1 audio + %2 MOT (kbit/s)").arg((bytes-slide)*0.08,0,'f',2)
-                               .arg(slide*0.08,0,'f',2) : tr("%1 kbit/s").arg(bytes*0.08,0,'f',2));
+    if (!tx.isModeE()) return;
+    modee::Programme service;
+    service.qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
+    service.protection = ComboBoxMSCProtLev->currentIndex();
+    service.slideshow = !modeESlide->text().isEmpty();
+    const bool ps = modeEAudio().codec == modee::Profile::HEv2;
+    if (ps) {
+        QSignalBlocker block(modeEChannels);
+        modeEChannels->setCurrentIndex(1);
+    }
+    modeEChannels->setEnabled(!ps);
+    const auto plan = modee::planAudio(service,modeEAudio());
+    // From an odd value inherited from AAC, the next click must reach an even rate.
+    const bool paired = plan.codec == modee::Profile::XHE && modeEBitrate->value()%2 == 0;
+    modeEBitrate->setSingleStep(paired ? 2 : 1);
+    QString name;
+    switch (plan.codec) {
+    case modee::Profile::HE: name = tr("HE-AAC · 24 kHz + SBR"); break;
+    case modee::Profile::HEv2: name = tr("24 kHz + SBR · parametric stereo"); break;
+    case modee::Profile::XHE: name = tr("xHE-AAC · 48 kHz"); break;
+    case modee::Profile::AAC24: name = tr("AAC · 24 kHz"); break;
+    default: name = tr("AAC · 48 kHz"); break;
+    }
+    profile->setText(plan.error.empty() ? name : QString::fromStdString(plan.error));
+    const int bytes = modee::muxBytes(service.qam16,service.protection);
+    QString status = tr("%1 kbit/s").arg(bytes*0.08,0,'f',2);
+    if (service.slideshow) status += tr(" · %1 MOT").arg(modee::Programme::SlideBytes*0.08,0,'f',2);
+    status += tr(" · Up to %1 kbit/s before codec limits").arg(plan.maximum);
+    capacity->setText(status);
 }
 
 void TransmDialog::updateOutput()
@@ -946,6 +1006,13 @@ bool TransmDialog::prepareModeE()
     options.file = file ? source : "";
     options.input = file ? "" : source;
     options.slide = modeESlide->text().toStdString();
+    options.audio = modeEAudio();
+    service.slideshow = !options.slide.empty();
+    const auto plan = modee::planAudio(service,options.audio);
+    if (!plan.error.empty()) {
+        QMessageBox::warning(this,tr("Audio bitrate"),QString::fromStdString(plan.error));
+        return false;
+    }
     options.iqFile.clear();
 #ifdef HAVE_SDR_TX
     if (!tx.sdrConfig().device.empty()) return true;
