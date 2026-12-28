@@ -45,10 +45,6 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     progress = new QLabel(this);
     progress->setTextFormat(Qt::PlainText);
     layout->addWidget(progress);
-    auto* warning = new QLabel(tr("Only open applications from broadcasters you trust. "
-                                 "Ginga can run Lua scripts with your account’s permissions."), this);
-    warning->setWordWrap(true);
-    layout->addWidget(warning);
     status = new QLabel(this);
     status->setTextFormat(Qt::PlainText);
     layout->addWidget(status);
