@@ -137,6 +137,7 @@ if(USE_QT)
         src/GUI-QT/EPGDlg.cpp
         src/GUI-QT/EvaluationDlg.cpp
         src/GUI-QT/GeneralSettingsDlg.cpp
+        src/GUI-QT/GingaViewer.cpp
         src/GUI-QT/JLViewer.cpp
         src/GUI-QT/LiveScheduleDlg.cpp
         src/GUI-QT/MDITxDlg.cpp

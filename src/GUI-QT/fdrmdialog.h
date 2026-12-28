@@ -67,6 +67,7 @@
 /* Classes ********************************************************************/
 class BWSViewer;
 class JLViewer;
+class GingaViewer;
 class SlideShowViewer;
 class CScheduler;
 
@@ -94,6 +95,7 @@ protected:
     CLogging*			pLogging;
     systemevalDlg*		pSysEvalDlg;
     BWSViewer*			pBWSDlg;
+    GingaViewer* pGingaDlg;
     JLViewer*			pJLDlg;
     SlideShowViewer*	pSlideShowDlg;
     MultSettingsDlg*	pMultSettingsDlg;

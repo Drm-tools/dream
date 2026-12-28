@@ -75,6 +75,7 @@ contains(QT,gui) {
         src/GUI-QT/fmdialog.h \
         src/GUI-QT/GeneralSettingsDlg.h \
         src/GUI-QT/jlbrowser.h \
+        src/GUI-QT/GingaViewer.h \
         src/GUI-QT/JLViewer.h \
         src/GUI-QT/LiveScheduleDlg.h \
         src/GUI-QT/MultColorLED.h \
@@ -98,6 +99,7 @@ contains(QT,gui) {
         src/GUI-QT/fmdialog.cpp \
         src/GUI-QT/GeneralSettingsDlg.cpp \
         src/GUI-QT/jlbrowser.cpp \
+        src/GUI-QT/GingaViewer.cpp \
         src/GUI-QT/JLViewer.cpp \
         src/GUI-QT/LiveScheduleDlg.cpp \
         src/GUI-QT/MultColorLED.cpp \
