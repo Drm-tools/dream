@@ -5,7 +5,8 @@
 #include <vector>
 
 class CRx;
-class CSoapySDRIn;
+class SoapyRxControls;
+class QComboBox;
 class QCheckBox;
 class QDoubleSpinBox;
 class QLabel;
@@ -18,10 +19,14 @@ class SoapyRxPanel : public QWidget
 public:
     SoapyRxPanel(CRx& rx, QWidget* parent);
 
+signals:
+    void modeEFrequency(int khz);
+
 private:
     void refresh();
     CRx& receiver;
-    CSoapySDRIn* input = nullptr;
+    SoapyRxControls* input = nullptr;
+    QComboBox* rate;
     unsigned generation = 0;
     QSpinBox* frequency;
     QLabel* mer;

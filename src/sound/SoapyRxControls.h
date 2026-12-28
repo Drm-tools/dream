@@ -2,6 +2,8 @@
 #define SOAPY_RX_CONTROLS_H
 
 #include <SoapySDR/Device.hpp>
+#include <algorithm>
+#include <cmath>
 #include <exception>
 #include <map>
 #include <mutex>
@@ -21,6 +23,8 @@ public:
         unsigned generation = 0;
         bool active = false, hasAgc = false, agc = false;
         int initialKhz = 0;
+        int sampleRate = 0, outputRate = 0;
+        std::vector<int> rates;
         std::vector<Gain> gains;
         std::string error;
     };
@@ -38,13 +42,53 @@ public:
         state = State();
         state.generation = next;
         pending = Changes();
+        requestedRate = 0;
     }
 
-    void open(SoapySDR::Device& device)
+    // Discrete rates are authoritative. For continuous ranges offer
+    // common rates and the first usable step at or above the DSP rate.
+    static std::vector<int> sampleRates(SoapySDR::Device& device, int output)
+    {
+        SoapySDR::RangeList ranges;
+        try { ranges = device.getSampleRateRange(SOAPY_SDR_RX, 0); }
+        catch (const std::exception&) {}
+        if (ranges.empty()) {
+            try {
+                for (double rate : device.listSampleRates(SOAPY_SDR_RX, 0))
+                    ranges.emplace_back(rate, rate);
+            } catch (const std::exception&) {}
+        }
+        std::vector<int> rates;
+        for (const auto& range : ranges) {
+            const double lo = range.minimum(), hi = range.maximum(), step = range.step();
+            if (!(hi >= output && hi >= lo && lo >= 0)) continue;
+            const auto add = [&](double value) {
+                if (value >= output && value >= lo && value <= hi && value <= 2147483647)
+                    rates.push_back(int(std::round(value)));
+            };
+            const double start = std::max<double>(output, lo);
+            add(step > 0 ? lo + std::ceil((start - lo) / step) * step : start);
+            for (double rate : {48000, 96000, 192000, 250000, 384000, 500000, 768000,
+                                1000000, 1536000, 2000000, 2048000, 2400000, 3000000,
+                                4000000, 6000000, 8000000, 10000000, 16000000, 20000000}) {
+                if (step <= 0 || std::abs(std::remainder(rate - lo, step)) < 0.001) add(rate);
+            }
+        }
+        std::sort(rates.begin(), rates.end());
+        rates.erase(std::unique(rates.begin(), rates.end()), rates.end());
+        return rates;
+    }
+
+    void open(SoapySDR::Device& device, int actual = 0, int output = 0,
+              const std::vector<int>& rates = {}, const std::string& error = {})
     {
         close();
         State s = snapshot();
         s.active = true;
+        s.sampleRate = actual;
+        s.outputRate = output;
+        s.rates = rates;
+        s.error = error;
         try { s.initialKhz = int(device.getFrequency(SOAPY_SDR_RX, 0) / 1000.0 + 0.5); }
         catch (const std::exception&) {}
         try {
@@ -67,6 +111,21 @@ public:
             } catch (const std::exception&) {} // Optional stage unavailable
         }
         publish(s);
+    }
+
+    void setRate(unsigned generation, int rate)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (valid(generation) && std::find(state.rates.begin(), state.rates.end(), rate) != state.rates.end())
+            requestedRate = rate;
+    }
+
+    int takeRate()
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        const int rate = requestedRate;
+        requestedRate = 0;
+        return rate;
     }
 
     void tune(unsigned generation, int khz)
@@ -106,7 +165,10 @@ public:
         }
         s.error.clear();
         try {
-            if (changes.khz) tuneReceiver(changes.khz);
+            if (changes.khz) {
+                tuneReceiver(changes.khz);
+                s.initialKhz = changes.khz;
+            }
             if (changes.agc >= 0)
                 device.setGainMode(SOAPY_SDR_RX, 0, changes.agc != 0);
             for (const auto& item : changes.gains) {
@@ -132,6 +194,7 @@ private:
     mutable std::mutex mutex;
     State state;
     Changes pending;
+    int requestedRate = 0;
 
     bool valid(unsigned generation) const
     {

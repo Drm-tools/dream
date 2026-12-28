@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "fdrmdialog.h"
+#ifdef USE_SOAPYSDR
+#include "SoapyRxPanel.h"
+#endif
 #include <QComboBox>
 #include <QFileInfo>
 #include <QLineEdit>
@@ -44,6 +47,10 @@ void FDRMDialog::initReceiverInput()
     frequency->setRange(1,300000);
     frequency->setSuffix(" kHz");
     frequency->setValue(options.frequencyKHz > 0 ? options.frequencyKHz : 100000);
+#ifdef USE_SOAPYSDR
+    auto panel = centralwidget->findChild<SoapyRxPanel*>(QString(),Qt::FindDirectChildrenOnly);
+    connect(panel,&SoapyRxPanel::modeEFrequency,frequency,&QSpinBox::setValue);
+#endif
     input->addWidget(frequency);
     input->addWidget(find);
     auto status = new QLabel;
@@ -116,6 +123,7 @@ void FDRMDialog::initReceiverInput()
         pSoundCardMenu->setEnabled(!busy);
         source->setEnabled(!busy);
         inputs->setEnabled(!busy);
+        inputs->setVisible(!busy || source->currentIndex() == 0);
         mode->setEnabled(!busy);
         find->setEnabled(!active);
         start->setEnabled(true);
