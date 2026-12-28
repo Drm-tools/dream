@@ -87,7 +87,9 @@ jobs:
       run: cmake -P cmake/FetchQwt.cmake
 
     - name: tmp
-      run: find libs/qwt
+      run: |
+        find libs -name qwt_dial.h -a -print
+        find libs/qwt
 
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
