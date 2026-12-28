@@ -3,6 +3,11 @@ project(dream LANGUAGES C CXX)
 include(GNUInstallDirs)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if (MSVC)
+    add_compile_options(/utf-8)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
 option(USE_QT "Build the Qt 6 GUI" ON)
 option(CONSOLE "Build the standalone console instead of the GUI" OFF)
 option(ENABLE_VENDORED_FDK "Build the DRM AAC and xHE-AAC codecs from libs/fdk-aac" OFF)
@@ -13,7 +18,7 @@ if(ENABLE_VENDORED_FDK)
     include(cmake/VendoredFDK.cmake)
 endif()
 if(USE_QT)
-    find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Xml)
+    # find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Xml)
     if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND TARGET WrapOpenGL::WrapOpenGL)
         # Qt 6.8 can pick up the host's legacy AGL framework even when the
         # selected SDK no longer ships it. Keep the actual OpenGL dependency.
@@ -30,18 +35,16 @@ if(USE_QT)
             endif()
         endif()
     endif()
-    include(cmake/Qwt.cmake)
 endif()
 
 option(ENABLE_FDK_AAC "Use a system FDK AAC library" OFF)
-option(ENABLE_BWS "Include the broadcast website viewer (Qt WebEngine)" ON)
+option(ENABLE_BWS "Include the broadcast website viewer (Qt WebEngine)" OFF)
 option(ENABLE_OPUS "Enable Opus" OFF)
 option(ENABLE_SNDFILE "Enable libsndfile" OFF)
 option(ENABLE_SPEEXDSP "Enable SpeexDSP resampling" OFF)
 option(ENABLE_GPS "Enable gpsd" OFF)
 option(ENABLE_HAMLIB "Enable Hamlib" OFF)
 option(ENABLE_LIBPCAP "Enable pcap input" OFF)
-option(ENABLE_FAAC3 "Use native DRM AAC in FAAC and FAAD3" OFF)
 option(ENABLE_FAAD2 "Link to system FAAD2 instead of loading it at runtime" OFF)
 option(ENABLE_HARDENING "Enable compiler and linker hardening flags" ON)
 
@@ -80,7 +83,7 @@ else()
     endif()
 endif()
 
-# The Windows CI stages the vcpkg and Hamlib import libraries in one prefix.
+# The Windows CI stages the vcpkg import libraries in one prefix.
 function(dream_library module)
     if(WIN32)
         string(MAKE_C_IDENTIFIER "${module}" key)
@@ -114,22 +117,7 @@ if(ENABLE_OPUS)
     dream_library(opus)
     target_compile_definitions(dream PRIVATE HAVE_LIBOPUS USE_OPUS_LIBRARY)
 endif()
-if(ENABLE_FAAC3)
-    if(ENABLE_FAAD2)
-        message(FATAL_ERROR "ENABLE_FAAC3 and ENABLE_FAAD2 select different AAC backends")
-    endif()
-    find_path(FAAC_INCLUDE_DIR faac.h REQUIRED)
-    find_path(FAAD3_INCLUDE_DIR faad3.h REQUIRED)
-    find_library(FAAC_LIBRARY faac REQUIRED)
-    find_library(FAAD3_LIBRARY faad3 REQUIRED)
-    function(dream_faac3 target scope)
-        target_include_directories(${target} ${scope} "${FAAC_INCLUDE_DIR}" "${FAAD3_INCLUDE_DIR}")
-        target_link_libraries(${target} ${scope} "${FAAC_LIBRARY}" "${FAAD3_LIBRARY}")
-        target_compile_definitions(${target} ${scope} USE_FAAC3)
-        target_sources(${target} PRIVATE src/sourcedecoders/faac3_codec.cpp)
-    endfunction()
-    dream_faac3(dream PRIVATE)
-elseif(ENABLE_FAAD2)
+if(ENABLE_FAAD2)
     dream_library(faad2)
     target_compile_definitions(dream PRIVATE USE_FAAD2_LIBRARY)
 endif()
@@ -147,10 +135,61 @@ if(ENABLE_GPS)
     target_compile_definitions(dream PRIVATE HAVE_LIBGPS)
 endif()
 if(ENABLE_HAMLIB)
-    dream_library(hamlib)
     if(WIN32)
-        find_path(HAMLIB_INCLUDE_DIR hamlib/rig.h REQUIRED)
-        target_include_directories(dream PRIVATE "${HAMLIB_INCLUDE_DIR}")
+        include(FetchContent)
+        set(HAMLIB_VERSION "4.7.2")
+        set(HAMLIB_REPO    "https://github.com/Hamlib/Hamlib")
+
+        add_custom_command(
+            OUTPUT "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib"
+            COMMAND lib.exe /machine:X64 "/def:${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.def" "/out:${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib"
+            DEPENDS "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.def"
+            VERBATIM)
+            
+        FetchContent_Declare(
+            hamlib_prebuilt
+            URL "${HAMLIB_REPO}/releases/download/${HAMLIB_VERSION}/hamlib-w64-${HAMLIB_VERSION}.zip"
+            URL_HASH SHA256=8553bc6c5c6032e8debf99c017e98f58fed7e07e7c25d04815dc3e8bbe3304c7
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(hamlib_prebuilt)
+
+        set(HAMLIB_DEF "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.def")
+        set(HAMLIB_LIB "${hamlib_prebuilt_SOURCE_DIR}/lib/msvc/libhamlib-4.lib")
+        
+        add_custom_command(
+            OUTPUT "${HAMLIB_LIB}"
+            COMMAND lib.exe /machine:X64 "/def:${HAMLIB_DEF}" "/out:${HAMLIB_LIB}"
+            DEPENDS "${HAMLIB_DEF}"
+            COMMENT "Generating MSVC import library for Hamlib"
+            VERBATIM
+        )
+
+        add_library(hamlib SHARED IMPORTED GLOBAL)
+        
+        add_custom_target(hamlib_importlib DEPENDS "${HAMLIB_LIB}")
+        
+        add_dependencies(hamlib hamlib_importlib)
+        
+        set_target_properties(hamlib PROPERTIES
+            IMPORTED_LOCATION "${hamlib_prebuilt_SOURCE_DIR}/bin/libhamlib-4.dll"
+            IMPORTED_IMPLIB   "${HAMLIB_LIB}"
+            INTERFACE_INCLUDE_DIRECTORIES "${hamlib_prebuilt_SOURCE_DIR}/include"
+        )
+
+        target_link_libraries(dream PRIVATE hamlib)
+
+        file(GLOB HAMLIB_RUNTIME_DLLS "${hamlib_prebuilt_SOURCE_DIR}/bin/*.dll")
+        
+        add_custom_command(TARGET dream POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${HAMLIB_RUNTIME_DLLS}
+                $<TARGET_FILE_DIR:dream>
+            COMMENT "Copying Hamlib runtime DLLs"
+        )
+
+    else()
+        dream_library(hamlib)
     endif()
     target_compile_definitions(dream PRIVATE HAVE_LIBHAMLIB)
     target_sources(dream PRIVATE src/util/Hamlib.cpp)
@@ -159,17 +198,19 @@ if(ENABLE_HAMLIB)
     endif()
 endif()
 if(USE_QT)
-    set_target_properties(dream PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
     target_include_directories(dream PRIVATE src/GUI-QT src/util-QT src/main-Qt)
-    target_link_libraries(dream PRIVATE Qt6::Widgets Qt6::Network Qt6::Xml dream_qwt)
+    find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network Xml)
+    target_link_libraries(dream PRIVATE Qt6::Core Qt6::Widgets Qt6::Network Qt6::Xml)
+    dream_library(qwt)
     if(ENABLE_BWS)
-        find_package(Qt6 REQUIRED COMPONENTS WebEngineWidgets)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewer.cpp)
+        find_package(Qt6 REQUIRED COMPONENTS WebEngineWidgets)
         target_link_libraries(dream PRIVATE Qt6::WebEngineWidgets)
     endif()
     if(WIN32)
         set_target_properties(dream PROPERTIES WIN32_EXECUTABLE ON)
     endif()
+    set_target_properties(dream PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
 else()
     target_compile_definitions(dream PRIVATE NO_QT)
     target_sources(dream PRIVATE src/main.cpp)
