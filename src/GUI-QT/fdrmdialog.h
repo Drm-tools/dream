@@ -74,6 +74,8 @@ class COutputTab;
 class SoapyRxPanel;
 class QDoubleSpinBox;
 class QTabWidget;
+class QPushButton;
+class QStackedWidget;
 
 class FDRMDialog : public CWindow, public Ui_DRMMainWindow
 {
@@ -113,6 +115,9 @@ protected:
     COutputTab*         pOutputTab;
     QTabWidget*         pMainTabs;
     QTabWidget*         pModeTabs;
+    QStackedWidget*     pDRMViews; /* services or system evaluation */
+    QPushButton*        pEvaluation;
+    bool                bShowEvaluation; /* wanted by the user, for DRM */
     QDoubleSpinBox*     pFrequency;
     SoapyRxPanel*       pSoapyRxPanel; /* nullptr without SoapySDR support */
     ERecMode            eGUIMode; /* mode shown, follows the receiver */
@@ -128,6 +133,7 @@ protected:
     void CreateTabs();
     void ChangeGUIMode(ERecMode);
     void UpdateFrequency();
+    void UpdateDRMView();
     void SetStatus(CMultColorLED* LED, ETypeRxStatus state);
     virtual void        eventClose(QCloseEvent* ce);
     virtual void        eventHide(QHideEvent* pEvent);
@@ -166,6 +172,7 @@ public slots:
     void OnSwitchMode(int);
     void OnModeTab(int);
     void OnFrequency(double);
+    void OnEvaluation();
     void OnHelpAbout() {AboutDlg.show();}
     void OnSoundFileChanged(QString);
     void OnWhatsThis();

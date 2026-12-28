@@ -46,6 +46,10 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
 {
     setupUi(this);
 
+    /* This is a page of the main window */
+    embed();
+    verticalLayout->setContentsMargins(0, 0, 0, 0);
+
     /* Set help text for the controls */
     AddWhatsThisHelp();
 
@@ -165,7 +169,6 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
 		this, SLOT(OnCustomContextMenuRequested(const QPoint&)));
 
     /* Buttons */
-    connect(buttonOk, SIGNAL(clicked()), this, SLOT(close()));
 
     /* Check boxes */
     connect(CheckBoxFlipSpec, SIGNAL(clicked()),

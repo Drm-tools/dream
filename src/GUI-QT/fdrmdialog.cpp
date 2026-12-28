@@ -43,6 +43,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStackedWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
 #include <cmath>
@@ -135,16 +136,13 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     /* Programme Guide Window */
     pEPGDlg = new EPGDlg(rx, Settings, pDRMWindows);
 
-    /* Evaluation window */
-    pSysEvalDlg = new systemevalDlg(rx, Settings, pDRMWindows);
-
     /* general settings window */
     pGeneralSettingsDlg = new GeneralSettingsDlg(Parameters, Settings, this);
 
     /* Multimedia settings window */
     pMultSettingsDlg = new MultSettingsDlg(Parameters, Settings, this);
 
-    connect(action_Evaluation_Dialog, SIGNAL(triggered()), pSysEvalDlg, SLOT(show()));
+    connect(action_Evaluation_Dialog, SIGNAL(triggered()), this, SLOT(OnEvaluation()));
     connect(action_Multimedia_Dialog, SIGNAL(triggered()), this, SLOT(OnViewMultimediaDlg()));
     connect(action_Stations_Dialog, SIGNAL(triggered()), pStationsDlg, SLOT(show()));
     connect(action_Live_Schedule_Dialog, SIGNAL(triggered()), pLiveScheduleDlg, SLOT(show()));
@@ -279,15 +277,27 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 
 void FDRMDialog::CreateTabs()
 {
-    /* DRM: what was the whole window before, with two more buttons */
-    QWidget* pDRMPage = takeCentralWidget();
+    /* DRM: what was the whole window before, or the system evaluation.
+       The buttons below are for both. */
+    pSysEvalDlg = new systemevalDlg(rx, Settings);
+    pDRMViews = new QStackedWidget;
+    pDRMViews->addWidget(takeCentralWidget());
+    pDRMViews->addWidget(pSysEvalDlg);
+    verticalLayout->setContentsMargins(0, 0, 0, 0);
+    bShowEvaluation = getSetting("showevaluation", false);
+
     QPushButton* pNewAcquisition = new QPushButton(tr("New Acquisition"));
-    QPushButton* pEvaluation = new QPushButton(tr("System Evaluation..."));
+    pEvaluation = new QPushButton;
     QHBoxLayout* pDRMButtons = new QHBoxLayout;
     pDRMButtons->addWidget(pNewAcquisition);
     pDRMButtons->addStretch(1);
     pDRMButtons->addWidget(pEvaluation);
-    verticalLayout->addLayout(pDRMButtons);
+
+    QWidget* pDRMPage = new QWidget;
+    QVBoxLayout* pDRM = new QVBoxLayout(pDRMPage);
+    pDRM->addWidget(pDRMViews, 1);
+    pDRM->addLayout(pDRMButtons);
+    UpdateDRMView();
 
     pAnalogDemDlg = new AnalogDemDlg(rx, Settings);
     pFMDlg = new FMDialog(rx, Settings);
@@ -438,6 +448,25 @@ void FDRMDialog::OnModeTab(int i)
     /* The tab was clicked: change the receiver. ChangeGUIMode() is called
        when that is done. */
     OnSwitchMode(ModeOfTab[i]);
+}
+
+void FDRMDialog::OnEvaluation()
+{
+    /* From another tab the shortcut always shows the evaluation */
+    bShowEvaluation = !pSysEvalDlg->isVisible();
+    if (bShowEvaluation)
+        pMainTabs->setCurrentIndex(1);
+    putSetting("showevaluation", bShowEvaluation);
+    UpdateDRMView();
+}
+
+void FDRMDialog::UpdateDRMView()
+{
+    /* The charts need the DRM demodulator: wait until it is running, the tab
+       is shown before that */
+    const bool bShow = bShowEvaluation && eGUIMode == RM_DRM;
+    pDRMViews->setCurrentIndex(bShow ? 1 : 0);
+    pEvaluation->setText(bShowEvaluation ? tr("Show Services") : tr("System Evaluation"));
 }
 
 void FDRMDialog::OnFrequency(double rFrequency)
@@ -1071,6 +1100,7 @@ void FDRMDialog::ChangeGUIMode(ERecMode eNewMode)
             action_Multimedia_Dialog->setEnabled(false);
         action_Programme_Guide_Dialog->setEnabled(eNewMode == RM_DRM);
         action_Evaluation_Dialog->setEnabled(eNewMode == RM_DRM);
+        UpdateDRMView();
     }
 
     eventUpdate();
