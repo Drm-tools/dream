@@ -12,7 +12,7 @@ namespace modee {
 struct TxOptions {
     explicit TxOptions(const CSettings&);
     Programme service;
-    std::string file, input, iqFile, slide;
+    std::string file, input, iqFile, slide, mdi;
 #ifdef HAVE_SDR_TX
     SoapyTxConfig radio;
 #endif
@@ -20,7 +20,8 @@ struct TxOptions {
 struct TxControl {
     std::atomic<bool> stop{false};
     std::atomic<int> left{-100}, right{-100};
-    std::atomic<unsigned> underruns{0};
+    std::atomic<unsigned> underruns{0}, mdiFrames{0};
+    std::atomic<int> qam{0}, protection{0};
 };
 void transmit(TxOptions options, TxControl& control);
 int txConsole(const CSettings&);

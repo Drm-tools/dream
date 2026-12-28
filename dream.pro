@@ -1,6 +1,6 @@
 TEMPLATE = app
 CONFIG += warn_on
-SOURCES += src/modee/Modulator.cpp src/modee/TxSession.cpp src/modee/Channel.cpp src/modee/Receiver.cpp src/modee/Session.cpp
+SOURCES += src/modee/MdiInput.cpp src/modee/Modulator.cpp src/modee/TxSession.cpp src/modee/Channel.cpp src/modee/Receiver.cpp src/modee/Session.cpp
 TARGET = dream
 OBJECTS_DIR = obj
 DEFINES += EXECUTABLE_NAME=$$TARGET

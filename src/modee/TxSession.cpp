@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "TxSession.h"
+#include "MdiInput.h"
+#include "../resample/TxClock.h"
 #include "../datadecoding/DataEncoder.h"
 #include "../DataIO.h"
 #include "../sourcedecoders/AudioSuperframeWriter.h"
@@ -30,7 +32,8 @@
 namespace modee {
 TxOptions::TxOptions(const CSettings& s)
     : file(s.Get("command","fileio")), input(s.Get("Transmitter","snddevin")),
-      iqFile(s.Get("command","iq-out")), slide(s.Get("command","mode-e-slide"))
+      iqFile(s.Get("command","iq-out")), slide(s.Get("command","mode-e-slide")),
+      mdi(s.Get("command","mdiin"))
 {
     service.label = s.Get("command","mode-e-label",service.label);
     service.serviceId = s.Get("command","mode-e-id",service.serviceId);
@@ -302,6 +305,8 @@ class Output {
     bool rf = false;
 #ifdef HAVE_SDR_TX
     SoapyTx sdr;
+    CTxStereoResampler adaptive;
+    bool resampling = false;
 #endif
 public:
     void open(const TxOptions& options)
@@ -316,7 +321,7 @@ public:
         file.open(options.iqFile,std::ios::binary);
         if (!file) throw std::runtime_error("Cannot open I/Q output file");
     }
-    double write(const SymbolsIQ& iq)
+    double write(const SymbolsIQ& iq, std::optional<double> offset = std::nullopt)
     {
         double peak = 0;
         std::vector<float> samples;
@@ -341,7 +346,17 @@ public:
         }
 #ifdef HAVE_SDR_TX
         if (rf) {
-            sdr.write(samples.data(),iq.size());
+            if (offset) {
+                // Keep both I/Q phases continuous even when the clock
+                // correction returns to zero. File output is never resampled.
+                CVector<float> block(int(samples.size()));
+                std::copy(samples.begin(),samples.end(),block.begin());
+                if (!resampling) adaptive.Init(block.Size());
+                resampling = true;
+                adaptive.Push(block,*offset);
+                block.Init(int(adaptive.Samples()));
+                if (adaptive.Pop(block)) sdr.write(&block[0],block.Size()/2);
+            } else sdr.write(samples.data(),iq.size());
             return peak;
         }
 #endif
@@ -388,6 +403,30 @@ void transmit(TxOptions options, TxControl& control)
         if (!options.file.empty() && std::filesystem::exists(options.iqFile) &&
             std::filesystem::equivalent(options.file,options.iqFile))
             throw std::runtime_error("Audio input and I/Q output must differ");
+    }
+    if (!options.mdi.empty()) {
+        if (!options.file.empty() || !options.slide.empty())
+            throw std::runtime_error("MDI supplies all audio and data streams");
+        if (!rf && std::filesystem::exists(options.iqFile) && std::filesystem::exists(options.mdi)
+            && std::filesystem::equivalent(options.mdi,options.iqFile))
+            throw std::runtime_error("MDI input and I/Q output must differ");
+        Modulator modulator;
+        Output output;
+        control.mdiFrames = 0;
+        readMdi(options.mdi,control.stop,rf,[&](const MdiSuperframe& sf, std::optional<double> offset) {
+            auto iq = modulator.modulate(sf);
+            if (control.stop) return;
+            if (!control.mdiFrames) output.open(options);
+            if (control.stop) return;
+            output.write(iq,offset);
+            control.qam = sf.qam16 ? 16 : 4;
+            control.protection = sf.protection;
+            control.mdiFrames += 4;
+            control.underruns = output.underruns();
+        });
+        if (control.mdiFrames) output.close(!control.stop);
+        std::cerr << "Mode E MDI TX " << control.mdiFrames << " logical frames" << std::endl;
+        return;
     }
     ProgrammeEncoder encoder;
     encoder.open(options);

@@ -32,6 +32,7 @@ public:
     std::string GetLastError();
     /* ask the thread to end (also when it waits for a start) */
     void Quit() { bQuit = true; modeEControl.stop = true; }
+    bool mdiStarted() const { return modeEControl.mdiFrames != 0; }
     bool isModeE() const { return modeE; }
     void setModeE(bool enabled) { modeE = enabled; }
     modee::TxOptions& modeEOptions() { return wideband; }

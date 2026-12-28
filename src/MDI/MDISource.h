@@ -47,6 +47,8 @@ public:
 
     /* Wait (up to about a second) for the next new logical frame. False when nothing came. */
     bool NextFrame();
+    // AF transport shared by the DRM30 and Mode E modulators.
+    bool ReadPacket(std::vector<_BYTE>& packet, bool pacedFile = true);
 
     /* the frame read by NextFrame() */
     bool HasFAC() const { return bHasFAC; }

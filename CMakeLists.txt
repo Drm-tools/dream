@@ -196,9 +196,11 @@ if(ENABLE_MODE_E_TESTS)
     add_executable(tst_modee DreamTests/tst_modee.cpp src/modee/Channel.cpp)
     target_include_directories(tst_modee PRIVATE src)
     add_test(NAME modee COMMAND tst_modee)
-    if(ENABLE_VENDORED_FDK)
-        find_package(Python3 COMPONENTS Interpreter)
-        if(Python3_Interpreter_FOUND)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME modee_mdi COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_mdi.py" $<TARGET_FILE:dream>)
+        if(ENABLE_VENDORED_FDK)
             add_test(NAME modee_loopback COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream>
                 $<$<BOOL:${ENABLE_SNDFILE}>:--sndfile> $<$<BOOL:${ENABLE_SPEEXDSP}>:--speex>)
