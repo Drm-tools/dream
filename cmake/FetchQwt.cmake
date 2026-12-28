@@ -10,7 +10,7 @@ file(DOWNLOAD
     EXPECTED_HASH SHA256=dcb085896c28aaec5518cbc08c0ee2b4e60ada7ac929d82639f6189851a6129a)
 file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${libs}")
 message("extracted sources to ${libs}")
-find_path(qwt_includes qwt_dial.h PATHS "${libs}" REQUIRED)
+find_path(qwt_includes qwt_dial.h PATHS libs REQUIRED)
 file(GLOB qwt_headers "${qwt_includes}/*.h")
 message("qwt headers ${qwt_headers}")
 file(MAKE_DIRECTORY "${libs}/qwt")
