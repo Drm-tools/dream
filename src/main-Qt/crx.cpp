@@ -32,8 +32,14 @@ CRx::run()
     {
         // set the frequency from the command line or ini file
         int iFreqkHz = rx.GetParameters()->GetFrequency();
-        if (iFreqkHz != -1)
-            rx.SetFrequency(iFreqkHz);
+		// save original frequency from -r command line or ini file 
+		int iFreqOrigkHz = iFreqkHz;
+		bool firstEntry = true;
+        //Only initially tune iff input is a tuner.
+	    if (rx.InputIsTuner()) {
+            if (iFreqkHz != -1)
+                rx.SetFrequency(iFreqkHz);
+		}
 
 #ifdef USE_CONSOLEIO
         if (rx.GetSettings() != nullptr)
@@ -55,6 +61,18 @@ CRx::run()
             case RM_AM: emit amModeStarted(); break;
             case RM_FM: emit fmModeStarted(); break;
             case RM_NONE:;
+            }
+
+            //if input is not a tuner, change ini freq value to whatever it's currently tuned to.
+			if (firstEntry && !rx.InputIsTuner()) {
+                rx.GetTunedFrequency(iFreqkHz, (rx.GetReceiverMode()==RM_DRM));
+                // Use the saved frequency if GetTunedFRequency fails
+                if (iFreqkHz <= 0) {
+					iFreqkHz = iFreqOrigkHz;
+                }
+                //need to update parameters since SetFrequency() won't do it for us.
+                rx.FreqChanged(iFreqkHz);
+				firstEntry = false;
             }
 
             /* Set run flag so that the thread can work */
