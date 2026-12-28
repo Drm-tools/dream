@@ -14,6 +14,11 @@ Introduction
 ------------
 
 AAC / HE-AAC / xHE-AAC transmit: see [docs/TRANSMIT-AAC.md](docs/TRANSMIT-AAC.md).
+With a SoapySDR receiver selected, tune in kHz at the top of the DRM window.
+Open **Gain** to adjust the stages reported by the radio. If the driver offers
+automatic gain, turn it off to use manual gain. These controls apply to the
+open stream. Changing input or sample rate can reset them to the radio defaults.
+
 Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).
 
 Digital Radio Mondiale (DRM) is the digital radio standard for the long-,

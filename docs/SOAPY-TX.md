@@ -96,6 +96,14 @@ to measure the radio, amplifier, propagation or received SNR.
   warning stays on for the session, including if gain protection blocks a
   sample between snapshots.
 
+### HackRF TX gain
+
+When the driver offers both VGA and AMP, the dialog shows IF gain and an
+independent RF amplifier checkbox. The amplifier defaults to off. Raising
+IF gain leaves it off, including above 23 dB. The equivalent console setting
+is `--sdr-gains AMP=0,VGA=30`. A complete pair takes precedence over
+`--sdr-gain`. Aggregate gain alone still lets the driver switch the amplifier.
+
 ### Digital I/Q gain and peak level
 
 The slider adds 0 to 12 dB to both I and Q after resampling. It also works

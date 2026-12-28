@@ -79,6 +79,7 @@ public:
 
 protected:
 	void CloseEncoder();
+    int InitAac(CAudioParam& audio, int superFrameBits);
 
 	CTextMessageEncoder		TextMessage;
 	bool				bUsingTextMessage;

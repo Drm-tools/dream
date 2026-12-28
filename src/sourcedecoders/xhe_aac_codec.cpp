@@ -250,6 +250,7 @@ string XheAacCodec::EncGetVersion()
 
 bool XheAacCodec::EncOpen(const CAudioParam& AudioParam, unsigned long& lNumSampEncIn, unsigned long& lMaxBytesEncOut)
 {
+    SetLoudness(AudioParam.iXheLoudness);
     iChannels = (AudioParam.eAudioMode == CAudioParam::AM_MONO) ? 1 : 2;
     lNumSampEncIn = 0;
     lMaxBytesEncOut = 1;

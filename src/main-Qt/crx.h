@@ -6,6 +6,7 @@
 #include "../Parameter.h"
 
 class CDRMReceiver;
+class CSoapySDRIn;
 class CPlotManager;
 class CDataDecoder;
 
@@ -16,6 +17,9 @@ public:
     explicit CRx(CDRMReceiver& nRx, CTRx *parent = nullptr);
     virtual ~CRx() override;
     void run() override;
+#ifdef USE_SOAPYSDR
+    CSoapySDRIn* GetSdrInput();
+#endif
 
     virtual void    GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale);
     virtual void    GetPowDenSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale);
