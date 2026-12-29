@@ -142,7 +142,7 @@ public:
 
     // "DAB specified application" not yet implemented!!!
     EApplDomain eAppDomain;	/* Application domain */
-    int iUserAppIdent;		/* User application identifier, only DAB */
+    int iUserAppIdent;		/* Application identifier within eAppDomain */
 
     CDataParam():
             iStreamID(STREAM_ID_NOT_USED),
@@ -193,9 +193,8 @@ public:
                 return true;
             if (eAppDomain != DataParam.eAppDomain)
                 return true;
-            if (DataParam.eAppDomain == AD_DAB_SPEC_APP)
-                if (iUserAppIdent != DataParam.iUserAppIdent)
-                    return true;
+            if (iUserAppIdent != DataParam.iUserAppIdent)
+                return true;
         }
         return false;
     }
