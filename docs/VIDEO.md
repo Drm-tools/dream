@@ -21,7 +21,7 @@ Include your usual Qwt and audio options. On Linux, add `-DENABLE_ALSA=ON`
 and `-DENABLE_VENDORED_FDK=ON` for the AAC playback example below.
 
 ```sh
-bash ../DRTV/build-vvc.sh "$PWD/build/vvc"
+bash ../DRTV/scripts/build-vvc.sh "$PWD/build/vvc"
 cmake -S . -B build/video -DUSE_QT=ON -DENABLE_VVC_VIDEO=ON \
     -DCMAKE_PREFIX_PATH="$PWD/build/vvc" -DENABLE_MODE_E_TESTS=ON \
     -DDRTV_VECTORS="$PWD/../DRTV/vectors"
@@ -34,7 +34,7 @@ test that decodes 380 pictures across Mode A, B and E packet captures.
 
 ## Playback
 
-For a Mode E recording generated with [av.sh](https://github.com/rafael2k/DRTV/blob/main/av.sh),
+For a Mode E recording generated with [av.sh](https://github.com/rafael2k/DRTV/blob/main/examples/av.sh),
 use the Qt receiver with AAC and an ALSA playback device on Linux.
 
 ```sh
@@ -67,6 +67,6 @@ The status line identifies the current time reference.
   reference. This includes PCM piped to an external player, audio outputs
   without queue timing and xHE-AAC. External buffering can affect lip sync.
 
-The sender must allow for encoder priming. See the [DRTV timing experiment](https://github.com/rafael2k/DRTV/blob/main/README.md#audio-and-video-timing)
+The sender must allow for encoder priming. See the [DRTV timing experiment](https://github.com/rafael2k/DRTV/blob/main/docs/experiments.md#audio-and-video-timing)
 for a file-based measurement. Physical display and loudspeaker delay remain
 unmeasured.
