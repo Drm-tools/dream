@@ -12,18 +12,21 @@ package. Use `-DENABLE_VVC_VIDEO=OFF` to omit the viewer, or
 `-DENABLE_VVC_VIDEO=ON` to require VVdeC headers and a library. Set
 `-DENABLE_VVC_VIDEO=AUTO` to restore detection in an existing build directory.
 
-The DRTV repository includes the report, test captures and a script that builds
-the tested VVdeC and VVenC revisions in a local directory. Only the decoder
-is linked into Dream.
+On Debian 13 (trixie) with the [Hermes repository](https://debian.hermes.radio/hermes/)
+configured, install the decoder development package. Dream uses only
+the decoder. The encoder runs on the content server.
+
+```sh
+sudo apt install libvvdec-dev
+```
 
 With DRTV checked out next to Dream, run these commands from Dream's root.
 Include your usual Qwt and audio options. On Linux, add `-DENABLE_ALSA=ON`
 and `-DENABLE_VENDORED_FDK=ON` for the AAC playback example below.
 
 ```sh
-bash ../DRTV/scripts/build-vvc.sh "$PWD/build/vvc"
 cmake -S . -B build/video -DUSE_QT=ON -DENABLE_VVC_VIDEO=ON \
-    -DCMAKE_PREFIX_PATH="$PWD/build/vvc" -DENABLE_MODE_E_TESTS=ON \
+    -DENABLE_MODE_E_TESTS=ON \
     -DDRTV_VECTORS="$PWD/../DRTV/vectors"
 cmake --build build/video
 ctest --test-dir build/video -R '^video_' --output-on-failure
@@ -31,6 +34,11 @@ ctest --test-dir build/video -R '^video_' --output-on-failure
 
 The transport test runs without captures. Setting `DRTV_VECTORS` adds a
 test that decodes 380 pictures across Mode A, B and E packet captures.
+
+To reproduce the pinned upstream builds, run
+`bash ../DRTV/scripts/build-vvc.sh "$PWD/build/vvc"` and pass
+`-DCMAKE_PREFIX_PATH="$PWD/build/vvc"` to CMake in a fresh build directory.
+Check which library the resulting executable uses with `ldd build/video/dream`.
 
 ## Playback
 
