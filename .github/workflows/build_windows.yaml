@@ -26,14 +26,15 @@ jobs:
       CCACHE_MAXSIZE: 8G
       CCACHE_BASEDIR: D:\b
     steps:
-      - uses: actions/checkout@v4
+      - name: checkout dream
+        uses: actions/checkout@v4
 
-      - uses: actions/checkout@v4
+      - name: checkout vcpkg
+        uses: actions/checkout@v4
         with:
           repository: microsoft/vcpkg
           path: vcpkg
           ref: 5b16b55b2d45d8db0433a00bedbccefbee4aeff1
-
           fetch-depth: 0
 
       - run: .\bootstrap-vcpkg.bat -disableMetrics
@@ -50,7 +51,7 @@ jobs:
           & $nuget sources add -Source "$env:FEED_URL" -Name GitHubPackages -UserName "$env:GITHUB_ACTOR" -Password "$env:GITHUB_TOKEN" -StorePasswordInClearText
           & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
 
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: D:\ccache
           key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
@@ -79,7 +80,7 @@ jobs:
         run: '& $env:CCACHE_EXE -s'
 
       - if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: D:\ccache
           key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
