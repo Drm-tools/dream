@@ -14,9 +14,10 @@ static void check(bool result, const char* message)
 int main()
 {
     Status last;
+    Multiplex received;
     int payloads = 0;
     Receiver rx([&](const Status& status, const Multiplex&) { last = status; },
-                [&](int, const Bits&, const Multiplex&) { ++payloads; }, true);
+                [&](int, const Bits&, const Multiplex& mux) { received = mux; ++payloads; }, true);
 
     // Check signed frequency and absolute power even without a valid FAC.
     for (int bin : {-54,54}) {
@@ -41,17 +42,28 @@ int main()
         Programme p;
         p.qam16 = qam16;
         p.robustSDC = !qam16;
+        if (qam16) p.videoBytes = 124 * 4;
         p.audioBytes = p.availableBytes();
         p.type9 = {0x23,0x80};
         Modulator tx(p);
         LogicalFrames frames;
-        for (auto& frame : frames) frame.resize(8*p.audioBytes);
+        for (auto& frame : frames) frame.resize(8*(p.audioBytes+p.videoBytes));
         const int before = payloads;
         for (int i = 0; i < 4; ++i) {
             auto iq = tx.modulate(frames);
             rx.feed(iq.data(),iq.size());
         }
         check(last.frame > 0 && last.evaluation && payloads > before,"acquire multiplex");
+        const auto& app = received.services[0].packet;
+        check(received.services[0].stream == 0 && received.streams[0].low == p.audioBytes,
+              "primary audio service");
+        if (qam16) {
+            check(app.stream == 1 && app.domain == 0 && app.application == 0xffff &&
+                  app.id == 0 && app.length == 121 && received.streams[1].low == p.videoBytes,
+                  "associated DRTV packet service");
+        } else {
+            check(app.stream == -1,"audio-only service");
+        }
         const auto saved = last.evaluation;
         check(saved->sdcOK && saved->haveMux && saved->robustSDC == p.robustSDC,"retain SDC");
         check(saved->fac.size() == 244 && saved->sdc.size() == 936 &&

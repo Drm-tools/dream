@@ -36,6 +36,9 @@ TxOptions::TxOptions(const CSettings& s)
       iqFile(s.Get("command","iq-out")), slide(s.Get("command","mode-e-slide")),
       mdi(s.Get("command","mdiin"))
 {
+#ifdef HAVE_DRTV_TX
+    video = video_tx::fromSettings(s);
+#endif
     const auto name = s.Get("command","mode-e-codec",std::string("auto"));
     if (name == "aac") audio.codec = Profile::AAC48;
     else if (name == "aac24") audio.codec = Profile::AAC24;
@@ -545,6 +548,42 @@ void transmit(TxOptions options, TxControl& control)
         std::cerr << "Mode E MDI TX " << control.mdiFrames << " logical frames" << std::endl;
         return;
     }
+#ifdef HAVE_DRTV_TX
+    if (options.video.enabled()) {
+        const auto& v=options.video;
+        if (!options.slide.empty() || !options.file.empty() || options.audio.codec!=Profile::Auto ||
+            options.audio.kbps || options.audio.channels!=2)
+            throw std::invalid_argument("Video supplies its own HE-AAC and packet streams");
+        if (!rf && v.source==video_tx::Options::Source::File &&
+            std::filesystem::exists(options.iqFile) && std::filesystem::equivalent(v.path,options.iqFile))
+            throw std::invalid_argument("Video input and I/Q output must differ");
+        auto& p=options.service;
+        video_tx::Programme programme(v,true,muxBytes(p.qam16,p.protection),control.stop);
+        p.audioBytes=programme.plan().audioBytes;
+        p.videoBytes=programme.plan().dataBytes();
+        p.type9=programme.audio().getType9Bytes();
+        Modulator modulator(p);
+        Output output;
+        if (rf) output.open(options);
+        programme.start();
+        bool written=false;
+        while (!control.stop && !programme.finished()) {
+            LogicalFrames frames;
+            for (auto& bits : frames) {
+                for (uint8_t b : programme.next()) append(bits,b,8);
+                if (control.stop) break;
+            }
+            if (control.stop) break;
+            auto iq=modulator.modulate(frames);
+            if (!written && !rf) output.open(options);
+            output.write(iq);
+            written=true;
+            control.underruns=output.underruns();
+        }
+        if (rf || written) output.close(!control.stop);
+        return;
+    }
+#endif
     ProgrammeEncoder encoder;
     encoder.open(options);
     Modulator modulator(options.service);

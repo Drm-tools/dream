@@ -60,6 +60,7 @@ namespace modee { struct AudioOptions; }
 class QSpinBox;
 class CTx;
 class SoapyTxButton;
+class VideoTxPanel;
 
 class TransmDialog : public CWindow, public Ui_TransmDlgBase
 {
@@ -75,6 +76,12 @@ protected:
 	void EnableAllControlsForSet();
 	void TabWidgetEnableTabs(QTabWidget* tabWidget, bool enable);
 
+#ifdef HAVE_DRTV_TX
+    VideoTxPanel* videoPanel = nullptr;
+    QComboBox* serviceType = nullptr;
+    QWidget* modeEAudioBox = nullptr;
+    void updateVideoControls();
+#endif
     void initModeE();
     bool prepareModeE();
     void prepareNarrowband();

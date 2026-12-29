@@ -70,6 +70,9 @@ bool FdkAacEncCodec::InitEncoder(int iBitRate)
     if (aacEncInfo(hEncoder, &info) != AACENC_OK)
         return false;
     iFrameLength = info.frameLength;
+#ifdef HAVE_DRTV_TX
+    delay = info.nDelayCore;
+#endif
     cerr << "DRM AAC encoder: " << (iAot == DRM_MPEG_PS ? "HE-AAC v2 (parametric stereo)" : iAot == DRM_SBR ? "HE-AAC (SBR)" : "AAC")
          << ", " << iChannels << " channel(s), " << iSampleRate << " Hz, " << EncGetBitrate() << " bit/s" << endl;
     iInputChannels = info.inputChannels;

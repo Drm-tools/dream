@@ -44,6 +44,9 @@
 #include "MDI/MDISource.h"
 #include "Parameter.h"
 #include <atomic>
+#ifdef HAVE_DRTV_TX
+#include "drtv/VideoTx.h"
+#endif
 
 /* Classes ********************************************************************/
 class CDRMTransmitter : public CDRMTransceiver
@@ -99,9 +102,17 @@ public:
     virtual bool IsReceiver() const { return false; }
     virtual bool IsTransmitter() const { return true; }
 
+#ifdef HAVE_DRTV_TX
+    video_tx::Options video;
+    std::atomic<bool> stopVideo{false};
+    bool videoFinished() const { return programme && programme->finished(); }
+#endif
     void process();
     void Close()
     {
+#ifdef HAVE_DRTV_TX
+        programme.reset();
+#endif
         ReadData.Stop();
         TransmitData.Stop();
         MDISource.Close();
@@ -142,6 +153,9 @@ protected:
     COFDMModulation OFDMModulation;
     CTransmitData TransmitData;
 
+#ifdef HAVE_DRTV_TX
+    std::unique_ptr<video_tx::Programme> programme;
+#endif
     /* MDI input */
     std::string strMDIIn;
     std::string strLastError;

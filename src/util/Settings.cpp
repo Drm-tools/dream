@@ -270,6 +270,10 @@ CSettings::ParseArguments(int argc, char **argv)
     }
     Put("command", "mode-e", modeE);
     Put("command", "mode-e-service", -1);
+#ifdef HAVE_DRTV_TX
+    Put("command","video",string());
+    Put("command","video-loop",false);
+#endif
 #ifdef HAVE_SDR_TX
     // An ini file must never select RF output on startup.
     Put("command", "sdr-tx", string());
@@ -278,7 +282,44 @@ CSettings::ParseArguments(int argc, char **argv)
 
 	for (int i = 1; i < argc; i++)
 	{
-		if (string(argv[i]) == "--mode-e") continue;
+        if (string(argv[i]) == "--mode-e") continue;
+#ifdef HAVE_DRTV_TX
+        if (!bIsReceiver) {
+            const string arg(argv[i]);
+            if (arg == "--video" || arg == "--video-camera" || arg == "--video-stream") {
+                GetStringArgument(argc,argv,i,arg,arg,strArgument);
+                if (strArgument.empty() || !Get("command","video").empty()) {
+                    cerr << "Specify one video source" << endl;
+                    exit(1);
+                }
+                Put("command","video",strArgument);
+                Put("command","video-source",arg.substr(2)=="video" ? string("file") : arg.substr(8));
+                continue;
+            }
+            if (arg == "--video-mic" || arg == "--video-size" || arg == "--video-dar") {
+                GetStringArgument(argc,argv,i,arg,arg,strArgument);
+                Put("command",arg.substr(2),strArgument);
+                continue;
+            }
+            if (arg == "--video-loop") {
+                Put("command","video-loop",true);
+                continue;
+            }
+            if (arg == "--video-fps" || arg == "--video-qp" || arg == "--video-buffer") {
+                GetNumericArgument(argc,argv,i,arg,arg,0,63,rArgument);
+                const bool fps = arg == "--video-fps";
+                if (!std::isfinite(rArgument) || (fps ? (rArgument!=8 && rArgument!=10 &&
+                    rArgument!=12.5 && rArgument!=15 && rArgument!=25 && rArgument!=30)
+                    : rArgument!=int(rArgument)) ||
+                    (arg == "--video-buffer" && (rArgument>60 || int(rArgument)%2))) {
+                    cerr << "Invalid value for " << arg << endl;
+                    exit(1);
+                }
+                Put("command",fps ? "video-pictures" : arg.substr(2),int(rArgument*(fps?2:1)));
+                continue;
+            }
+        }
+#endif
         if (modeE && !bIsReceiver) {
             const string arg(argv[i]);
             if (arg == "--mode-e-codec") {
@@ -799,6 +840,14 @@ CSettings::UsageArguments()
 		"  -b <b>, --reverb <b>         audio reverberation on drop-out (0: off; 1: on)\n"
 		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
         "  -t --mode-e                  transmit DRM+ (-f audio file, -I device or -I - for 48 kHz stereo PCM)\n"
+#ifdef HAVE_DRTV_TX
+        "  --video <file>               transmit DRTV with HE-AAC in modes A, B or E (add --video-loop to repeat)\n"
+        "  --video-stream <URL>         take audio and video from a network stream\n"
+        "  --video-camera <device>      Linux V4L2 capture, --video-mic <ALSA device> (default: default)\n"
+        "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
+        "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
+        "  --video-qp <0..63>           initial VVC QP, --video-buffer <0..60> extra seconds (even)\n"
+#endif
         "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"
         "  --mode-e-codec <name>       auto, aac (48 kHz), aac24, he-aac, he-aac-v2 or xhe-aac\n"
         "  --mode-e-channels <1|2>     mono or stereo (default stereo, HE-AAC v2 requires stereo)\n"

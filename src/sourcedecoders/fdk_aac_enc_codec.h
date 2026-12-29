@@ -44,6 +44,7 @@ public:
     virtual void EncClose();
     virtual void EncSetBitrate(int iBitRate);
     int EncGetBitrate() const override;
+    unsigned encoderDelay() const { return delay; }
     virtual void EncUpdate(CAudioParam&) {}
     virtual std::string fileName(const CParameter&) const { return ""; }
 
@@ -54,6 +55,7 @@ private:
     int iSampleRate;
     int iChannels;
     unsigned iFrameLength;
+    unsigned delay = 0;
     unsigned iInputChannels;
     std::vector<short> inBuf;
     std::vector<unsigned char> outBuf;

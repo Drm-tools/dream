@@ -49,6 +49,9 @@ CTx::run()
                     modee::transmit(wideband, modeEControl);
                     break;
                 }
+#ifdef HAVE_DRTV_TX
+                tx.video = wideband.video;
+#endif
                 tx.Init();
                 /* Set run flag */
                 if (eRunState == STOP_REQUESTED || bQuit)
@@ -60,6 +63,9 @@ CTx::run()
                 do
                 {
                     tx.process();
+#ifdef HAVE_DRTV_TX
+                    if (tx.videoFinished()) break;
+#endif
                     eventLoop.processEvents();
                     if (tx.IsMDIInput() && time(nullptr) - tLastStatus >= 10)
                     {
@@ -145,8 +151,17 @@ void CTx::EnumerateOutputs(vector<string>& names, vector<string>& descriptions, 
     tx.EnumerateOutputs(names, descriptions, defaultOutput);
 }
 
+void CTx::Quit()
+{
+    bQuit = true;
+    Stop();
+}
+
 void CTx::Restart()
 {
+#ifdef HAVE_DRTV_TX
+    tx.stopVideo = false;
+#endif
     if (modeE) {
 #ifdef HAVE_SDR_TX
         wideband.radio = sdrConfig();
@@ -161,6 +176,9 @@ void CTx::Restart()
 
 void CTx::Stop()
 {
+#ifdef HAVE_DRTV_TX
+    tx.stopVideo = true;
+#endif
     modeEControl.stop = true;
     auto state = eRunState.load();
     while (state != STOPPED && !eRunState.compare_exchange_weak(state, STOP_REQUESTED)) {}
@@ -208,12 +226,18 @@ _REAL CTx::GetCarrierOffset()
 
 int CTx::GetLevelMeterLeft()
 {
+#ifdef HAVE_DRTV_TX
+    if (wideband.video.monitor) return wideband.video.monitor->level;
+#endif
     if (modeE) return modeEControl.left;
     return tx.GetReadData()->GetLevelMeterLeft();
 }
 
 int CTx::GetLevelMeterRight()
 {
+#ifdef HAVE_DRTV_TX
+    if (wideband.video.monitor) return wideband.video.monitor->level;
+#endif
     if (modeE) return modeEControl.right;
     return tx.GetReadData()->GetLevelMeterRight();
 }

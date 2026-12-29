@@ -30,6 +30,7 @@
 
 #include <csignal>
 #include <iostream>
+#include <stdexcept>
 #include <QTranslator>
 #include <QThread>
 #include <QApplication>
@@ -271,6 +272,10 @@ int main(int argc, char **argv) {
     qDebug("%s", strError.c_str());
   } catch (char *Error) {
     qDebug("%s", Error);
+  } catch (const std::invalid_argument& error) {
+    // Transmitter options are parsed before the worker starts.
+    qWarning("%s", error.what());
+    return 1;
   }
 
   /* Save settings to init-file */

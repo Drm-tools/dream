@@ -27,6 +27,9 @@
 \******************************************************************************/
 
 #include "TransmDlg.h"
+#ifdef HAVE_DRTV_TX
+#include "VideoTxPanel.h"
+#endif
 #include "SoundCardSelMenu.h"
 #include <QCloseEvent>
 #include <QSignalBlocker>
@@ -651,6 +654,12 @@ void TransmDialog::OnTimer()
 		/* Activate progress bar for slide show pictures only if current state
 		   can be queried and if data service is active
 		   (check box is checked) */
+#ifdef HAVE_DRTV_TX
+        if (tx.modeEOptions().video.enabled()) {
+            videoPanel->refresh(tx.modeEOptions().video);
+            return;
+        }
+#endif
         if (tx.isModeE()) return;
         if (tx.GetTransmissionStatus(strCPictureName, rCPercent) && CheckBoxEnableData->isChecked())
 		{
@@ -703,6 +712,10 @@ void TransmDialog::OnTimerStop()
     CSysTray::SetToolTip(pSysTray, QString(), tr("Stopped"));
 
     EnableAllControlsForSet();
+#ifdef HAVE_DRTV_TX
+    videoPanel->reset();
+    updateVideoControls();
+#endif
     updateOutput();
 }
 
@@ -746,6 +759,18 @@ void TransmDialog::initModeE()
     GroupBoxBandwidth->layout()->addWidget(bandwidth);
     auto audio = new QGroupBox(tr("Audio and data"));
     horizontalLayout_5->addWidget(audio,1);
+#ifdef HAVE_DRTV_TX
+    modeEAudioBox = audio;
+    serviceType = new QComboBox;
+    serviceType->setObjectName("serviceType");
+    serviceType->setAccessibleName(tr("Service content"));
+    serviceType->addItems({tr("Audio / data"),tr("Audio + Video")});
+    verticalLayout_6->insertWidget(1,serviceType);
+    videoPanel = new VideoTxPanel(options.video);
+    horizontalLayout_5->addWidget(videoPanel,1);
+    serviceType->setCurrentIndex(options.video.enabled() ? 1 : 0);
+    connect(serviceType,&QComboBox::currentIndexChanged,this,&TransmDialog::updateVideoControls);
+#endif
     auto form = new QFormLayout(audio);
     modeEInput = new QComboBox;
     modeEInput->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -886,6 +911,9 @@ void TransmDialog::initModeE()
             }
             updateModeEProfile();
         }
+#ifdef HAVE_DRTV_TX
+        updateVideoControls();
+#endif
         updateOutput();
         if (!isMaximized() && !isFullScreen()) {
             if (enabled) {
@@ -923,6 +951,27 @@ modee::AudioOptions TransmDialog::modeEAudio() const
     return {modee::Profile(modeECodec->currentData().toInt()),
             modeEChannels->currentIndex()+1,modeEBitrate->value(),tx.modeEOptions().audio.loudness};
 }
+
+#ifdef HAVE_DRTV_TX
+void TransmDialog::updateVideoControls()
+{
+    const bool video = serviceType->currentIndex()==1;
+    const bool wide = tx.isModeE();
+    GroupBoxAudio->setVisible(!wide && !video);
+    GroupBoxData->setVisible(!wide && !video);
+    modeEAudioBox->setVisible(wide && !video);
+    videoPanel->setVisible(video);
+    videoPanel->setMode(wide);
+    ButtonCodec->setVisible(!video && (wide || iButtonCodecState == 0));
+    soundMenu->menuAction()->setVisible(!wide);
+    TextLabelCurPict->setVisible(!wide && !video);
+    ProgressBarCurPict->setVisible(!wide && !video);
+    if (video) {
+        if (pAACCodecDlg) pAACCodecDlg->hide();
+        if (pOpusCodecDlg) pOpusCodecDlg->hide();
+    }
+}
+#endif
 
 void TransmDialog::updateModeEProfile()
 {
@@ -1015,25 +1064,36 @@ bool TransmDialog::prepareModeE()
     service.qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
     service.protection = ComboBoxMSCProtLev->currentIndex();
     service.robustSDC = ComboBoxSDCConstellation->currentIndex() == 1;
-    if (!modeECodec->count()) {
-        QMessageBox::warning(this,tr("Audio codec"),tr("No DRM audio encoder available"));
-        return false;
-    }
-    if (modeEInput->currentIndex() < 0) {
-        QMessageBox::warning(this,tr("Audio input"),tr("Select a live input or an audio file."));
-        return false;
-    }
-    const bool file = modeEInput->currentData(Qt::UserRole+1).toBool();
-    const auto source = modeEInput->currentData().toString().toStdString();
-    options.file = file ? source : "";
-    options.input = file ? "" : source;
-    options.slide = modeESlide->text().toStdString();
-    options.audio = modeEAudio();
-    service.slideshow = !options.slide.empty();
-    const auto plan = modee::planAudio(service,options.audio);
-    if (!plan.error.empty()) {
-        QMessageBox::warning(this,tr("Audio bitrate"),QString::fromStdString(plan.error));
-        return false;
+#ifdef HAVE_DRTV_TX
+    if (options.video.enabled()) {
+        options.file.clear();
+        options.input.clear();
+        options.slide.clear();
+        options.audio = {};
+        service.slideshow = false;
+    } else
+#endif
+    {
+        if (!modeECodec->count()) {
+            QMessageBox::warning(this,tr("Audio codec"),tr("No DRM audio encoder available"));
+            return false;
+        }
+        if (modeEInput->currentIndex() < 0) {
+            QMessageBox::warning(this,tr("Audio input"),tr("Select a live input or an audio file."));
+            return false;
+        }
+        const bool file = modeEInput->currentData(Qt::UserRole+1).toBool();
+        const auto source = modeEInput->currentData().toString().toStdString();
+        options.file = file ? source : "";
+        options.input = file ? "" : source;
+        options.slide = modeESlide->text().toStdString();
+        options.audio = modeEAudio();
+        service.slideshow = !options.slide.empty();
+        const auto plan = modee::planAudio(service,options.audio);
+        if (!plan.error.empty()) {
+            QMessageBox::warning(this,tr("Audio bitrate"),QString::fromStdString(plan.error));
+            return false;
+        }
     }
     options.iqFile.clear();
 #ifdef HAVE_SDR_TX
@@ -1099,10 +1159,18 @@ void TransmDialog::OnButtonStartStop()
 		}
 		else
 		{
+#ifdef HAVE_DRTV_TX
+            auto& video = tx.modeEOptions().video;
+            video = {};
+            if (serviceType->currentIndex()==1 && !videoPanel->prepare(video)) return;
+#endif
             if (tx.isModeE()) {
                 if (!prepareModeE()) return;
             } else {
-                prepareNarrowband();
+#ifdef HAVE_DRTV_TX
+                if (!video.enabled())
+#endif
+                    prepareNarrowband();
             }
 
             /* Start transmitter */
@@ -1923,6 +1991,17 @@ void TransmDialog::DisableAllControlsForSet()
     }
 	TabWidgetEnableTabs(TabWidgetParam, false);
 	TabWidgetEnableTabs(TabWidgetServices, false);
+#ifdef HAVE_DRTV_TX
+    if (tx.modeEOptions().video.enabled()) {
+        // Keep the source preview in colour and the live statistics readable.
+        TabWidgetServices->widget(0)->setEnabled(true);
+        serviceType->setEnabled(false);
+        ComboBoxLanguage->setEnabled(false);
+        LineEditServiceLabel->setReadOnly(true);
+        LineEditServiceID->setReadOnly(true);
+        videoPanel->setRunning(true);
+    }
+#endif
 
 	GroupInput->setEnabled(true); /* For run-mode */
 }
@@ -1936,6 +2015,15 @@ void TransmDialog::EnableAllControlsForSet()
     ButtonCodec->setEnabled(!tx.isModeE() || modeECodec->count());
 	TabWidgetEnableTabs(TabWidgetParam, true);
 	TabWidgetEnableTabs(TabWidgetServices, true);
+#ifdef HAVE_DRTV_TX
+    if (!serviceType->isEnabled()) {
+        serviceType->setEnabled(true);
+        ComboBoxLanguage->setEnabled(true);
+        LineEditServiceLabel->setReadOnly(false);
+        LineEditServiceID->setReadOnly(false);
+        videoPanel->setRunning(false);
+    }
+#endif
 
 	GroupInput->setEnabled(false); /* For run-mode */
 

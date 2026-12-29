@@ -181,11 +181,24 @@ void CDRMTransmitter::process() {
       DRM-parameters are fed to the function
   */
   /* MSC ****************************************************************/
-  /* Read the source signal */
-  ReadData.ReadData(Parameters, DataBuf);
-
-  /* Audio source encoder */
-  AudioSourceEncoder.ProcessData(Parameters, DataBuf, AudSrcBuf);
+#ifdef HAVE_DRTV_TX
+  if (programme) {
+    if (AudSrcBuf.GetRequestFlag()) {
+      const auto bytes = programme->next();
+      auto* bits = AudSrcBuf.QueryWriteBuffer();
+      bits->ResetBitAccess();
+      for (auto b : bytes) bits->Enqueue(b, 8);
+      const int count = MSCMLCEncoder.GetInputBits();
+      if (count % 8) bits->Enqueue(0, count % 8);
+      AudSrcBuf.Put(count);
+      AudSrcBuf.SetRequestFlag(false);
+    }
+  } else
+#endif
+  {
+    ReadData.ReadData(Parameters, DataBuf);
+    AudioSourceEncoder.ProcessData(Parameters, DataBuf, AudSrcBuf);
+  }
 
   /* MLC-encoder */
   MSCMLCEncoder.ProcessData(Parameters, AudSrcBuf, MLCEncBuf);
@@ -349,7 +362,16 @@ std::string CDRMTransmitter::MDIChannel() {
 }
 
 void CDRMTransmitter::Init() {
-  if (!IsMDIInput() && soundinfactory.InvalidAudioInput())
+#ifdef HAVE_DRTV_TX
+  const bool videoInput = video.enabled();
+  if (videoInput && IsMDIInput()) throw CGenErr("Choose video or MDI input");
+  if (videoInput && (Parameters.GetWaveMode() > RM_ROBUSTNESS_MODE_B ||
+      (Parameters.eMSCCodingScheme != CS_2_SM && Parameters.eMSCCodingScheme != CS_3_SM)))
+    throw CGenErr("DRTV needs mode A or B and standard MSC mapping");
+#else
+  constexpr bool videoInput = false;
+#endif
+  if (!videoInput && !IsMDIInput() && soundinfactory.InvalidAudioInput())
     throw CGenErr("An SDR receiver cannot supply transmitter audio. Select an audio input and configure the radio under SDR output.");
 
   /* Fetch new sample rate if any */
@@ -357,19 +379,19 @@ void CDRMTransmitter::Init() {
 
 #ifdef HAVE_SDR_TX
   // Only live PCM has a second sample clock. MDI measures packet age instead.
-  const bool live = !IsMDIInput() && !TransmitData.sdrConfig.device.empty() &&
+  const bool live = !videoInput && !IsMDIInput() && !TransmitData.sdrConfig.device.empty() &&
       soundinfactory.IsSoundCard() && GetInputDevice() != "-" && GetInputDevice() != "-mono" &&
       Parameters.Service[0].eAudDataFlag == CService::SF_AUDIO;
   ReadData.SetAudioClock(live ? TransmitData.sdrConfig.levels : nullptr);
 #endif
   if (IsMDIInput())
     InitMDI();
-  else
+  else if (!videoInput)
     ReadData.SetSoundInterface(soundinfactory.GetItem());
 
   /* The xHE-AAC audio entity (SDC type 9) does not fit in the 4-QAM SDC of
      the narrow channels and of robustness mode D: use the 16-QAM SDC then */
-  if (!IsMDIInput() && Parameters.eSDCCodingScheme == CS_1_SM &&
+  if (!videoInput && !IsMDIInput() && Parameters.eSDCCodingScheme == CS_1_SM &&
       Parameters.Service[0].AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC) {
     std::cerr << "xHE-AAC needs the 16-QAM SDC: using sdc=CS_2_SM" << std::endl;
     Parameters.eSDCCodingScheme = CS_2_SM;
@@ -398,10 +420,23 @@ void CDRMTransmitter::Init() {
     MDIMSCSource.SetBits(MSCMLCEncoder.GetInputBits());
     MDIMSCSource.Init(Parameters, AudSrcBuf);
   } else {
+#ifdef HAVE_DRTV_TX
+    if (videoInput) {
+      // Type 0 with two streams, type 9 HE-AAC and type 5 application.
+      if ((Parameters.iNumSDCBitsPerSFrame - 20)/8 < 8+4+6)
+        throw CGenErr("Select 16-QAM SDC to signal both audio and video");
+      const auto count = MSCMLCEncoder.GetInputBits();
+      programme = std::make_unique<video_tx::Programme>(video,false,count/8,stopVideo);
+      programme->configure(Parameters);
+      AudSrcBuf.Init(count);
+    }
+#endif
     GenerateFACData.Init(Parameters, GenFACDataBuf);
     GenerateSDCData.Init(Parameters, GenSDCDataBuf);
-    AudioSourceEncoder.Init(Parameters, AudSrcBuf);
-    ReadData.Init(Parameters, DataBuf);
+    if (!videoInput) {
+      AudioSourceEncoder.Init(Parameters, AudSrcBuf);
+      ReadData.Init(Parameters, DataBuf);
+    }
   }
   if (IsMDIInput()) {
     /* follow the clock of the content server (jitter buffer and rate lock, see CMDIFeeder) */
@@ -420,6 +455,9 @@ void CDRMTransmitter::Init() {
     TransmitData.SetPaceInput(nullptr); // SDR hardware provides the clock
 #endif
   TransmitData.Init(Parameters);
+#ifdef HAVE_DRTV_TX
+  if (programme) programme->start();
+#endif
 
   /* (Re)Initialization of the buffers */
   CarMapBuf.Clear();

@@ -1,9 +1,15 @@
-# DRTV H.266 video receiver
+# DRTV H.266 video in Dream
 
 Dream can play the [DRTV format](https://github.com/rafael2k/DRTV)
 in the Qt receiver for DRM30 and DRM+ (Mode E). The profile uses DRM-domain
 packet data units, a 121-byte packet data field and the reserved identifier
 `0xffff`. This identifier has no public assignment. Use it only in lab tests.
+
+For background on associating data applications with an audio service, see
+[the Ginga transport paper](https://arxiv.org/abs/1811.04193). DRTV uses a separate packet format
+and a 90 kHz presentation clock.
+The [Ginga and DRTV proposal](GINGA-VIDEO.md) describes the planned
+application identifiers and optional interactive overlay.
 
 ## Build and test
 
@@ -13,8 +19,8 @@ package. Use `-DENABLE_VVC_VIDEO=OFF` to omit the viewer, or
 `-DENABLE_VVC_VIDEO=AUTO` to restore detection in an existing build directory.
 
 On Debian 13 (trixie) with the [Hermes repository](https://debian.hermes.radio/hermes/)
-configured, install the decoder development package. Dream uses only
-the decoder. The encoder runs on the content server.
+configured, install the decoder development package for playback.
+The optional transmitter has separate dependencies.
 
 ```sh
 sudo apt install libvvdec-dev
@@ -43,6 +49,66 @@ To reproduce the pinned upstream builds, run
 `bash ../DRTV/scripts/build-vvc.sh "$PWD/build/vvc"` and pass
 `-DCMAKE_PREFIX_PATH="$PWD/build/vvc"` to CMake in a fresh build directory.
 Check which library the resulting executable uses with `ldd build/video/dream`.
+
+## Transmit from Dream
+
+The Qt 6 transmitter can encode a programme directly. Enable
+`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.2 with VVenC,
+DRM-capable FDK AAC, the libavformat (59 or later), libavcodec and
+libavutil development packages, and `ffmpeg` on PATH. With the DRTV
+checkout next to Dream and the vendored FDK source available, run
+
+```sh
+cmake -S ../DRTV -B build/drtv -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$PWD/build/drtv-prefix"
+cmake --build build/drtv --target install
+cmake -S . -B build/video -DUSE_QT=ON -DENABLE_VENDORED_FDK=ON \
+    -DENABLE_DRTV_TX=ON -DENABLE_MODE_E_TESTS=ON \
+    -DCMAKE_PREFIX_PATH="$PWD/build/drtv-prefix"
+cmake --build build/video
+ctest --test-dir build/video -R '^video_tx$' --output-on-failure
+build/video/dream -t
+```
+
+In **Service 1** select **Audio + Video**, choose a source with audio,
+then select the output and press **Start**. The thumbnail shows the input.
+The counters report encoded two-second intervals, current frame rate, QP,
+packet usage and dropped intervals. Mode E provides separate I/Q file and
+SDR outputs. DRM30 uses the usual transmitter output. For a file-only
+Mode E test without RF, use
+
+```sh
+build/video/dream -n -t --mode-e --mode-e-qam 16 --mode-e-protection 1 \
+    --video "$PWD/programme.mkv" --video-size 336x188 --video-fps 15 \
+    --video-dar 16:9 --video-buffer 2 --iq-out "$PWD/bearer.iq192"
+```
+
+Use `--video-loop` to repeat a file. Substitute `--video-stream URL`
+for `--video FILE` for HTTP, HTTPS, RTSP or RTMP input. On Linux use
+`--video-camera /dev/video0 --video-mic default` for V4L2 and ALSA.
+FFmpeg supplies timestamped video and mono PCM. Dream encodes HE-AAC
+and sends VVC through libdrtv. This path supplies both components of
+one service. MDI remains available for a prebuilt multiplex.
+
+| Starting settings | Display | Rate | Initial QP |
+|---|---|---|---|
+| DRM30 A/B, 160×120 | 4:3 | 8 fps | 50 |
+| DRM+ E, 336×188 | 16:9 | 15 fps | 43 |
+
+Capacity depends on the MSC configuration. Mode B at 10 kHz, 64-QAM,
+protection 1 has 1,048 bytes per 400 ms. The encoder uses 411 bytes for
+8 kbit/s HE-AAC with overhead, five 124-byte video packets and 17 bytes
+of fill. Use 16-QAM SDC when the signalling cannot fit. A wider DRM30
+channel or a more efficient MSC configuration permits more video packets.
+Mode E uses a 100 kHz channel.
+
+The encoder adapts QP and cadence every two seconds. An oversized
+interval is dropped and the next interval uses revised settings. Choose
+smaller pictures or increase `--video-qp` if this persists. The programme
+delay is six seconds plus `--video-buffer` (0 to 60 in even seconds,
+default 10). Additional buffering absorbs encoding jitter. It cannot
+increase the bearer capacity. Allow time for the final interval to drain
+when using a finite file.
 
 ## Playback
 

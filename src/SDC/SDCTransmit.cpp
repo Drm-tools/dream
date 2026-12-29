@@ -29,6 +29,12 @@
 #include "SDC.h"
 #include <iostream>
 
+// A packet component can share the short ID of the audio service.
+static bool associatedPackets(const CParameter& p)
+{
+    return p.iNumAudioService == 1 && p.Service[0].DataParam.iStreamID == 1;
+}
+
 CSDCTransmit::~CSDCTransmit()
 {
 
@@ -43,14 +49,14 @@ void CSDCTransmit::SDCParam(CVector<_BINARY>* pbiData, CParameter& Parameter)
         DataEntityType0(vecbiData, Parameter);
         CommitFlush();
 
-        // Only working for either one audio or data service!
+        // The associated data stream does not add a second FAC service.
         if (Parameter.iNumAudioService == 1)
         {
             /* Type 9 */
             DataEntityType9(vecbiData, 0, Parameter);
             CommitFlush();
         }
-        else
+        if (Parameter.iNumAudioService != 1 || associatedPackets(Parameter))
         {
             /* Type 5 */
             DataEntityType5(vecbiData, 0, Parameter);
@@ -231,7 +237,8 @@ void CSDCTransmit::DataEntityType0(CVector<_BINARY>& vecbiData,
                                    CParameter& Parameter)
 {
     /* 24 bits for each stream description + 4 bits for protection levels */
-    const int iNumBitsTotal = 4 + Parameter.GetTotNumServices() * 24;
+    const size_t streams = associatedPackets(Parameter) ? 2 : Parameter.GetTotNumServices();
+    const int iNumBitsTotal = 4 + int(streams) * 24;
 
     /* Init return vector (storing this data block) */
     vecbiData.Init(iNumBitsTotal + NUM_BITS_HEADER_SDC);
@@ -256,7 +263,7 @@ void CSDCTransmit::DataEntityType0(CVector<_BINARY>& vecbiData,
     /* Protection level for part B */
     vecbiData.Enqueue((uint32_t) Parameter.MSCPrLe.iPartB, 2);
 
-    for (size_t i = 0; i < Parameter.GetTotNumServices(); i++)
+    for (size_t i = 0; i < streams; i++)
     {
         /* In case of hirachical modulation stream 0 describes the protection
            level and length of hirarchical data */
@@ -433,17 +440,10 @@ void CSDCTransmit::DataEntityType5(CVector<_BINARY>& vecbiData, int ServiceID,
         break;
     }
 
-    /* Application data */
-// Not used
-
-// TEST
-    /* Fixed implementation for MOTSlideshow application which is the one and
-       only supported application right now. TODO */
-    /* rfu */
-    vecbiData.Enqueue((uint32_t) 0, 5);
-
-    /* User application identifier. SlideShow = 2 */
-    vecbiData.Enqueue((uint32_t) 2, 11);
+    // DAB slideshow uses five reserved bits followed by application ID 2.
+    const auto& data = Parameter.Service[ServiceID].DataParam;
+    vecbiData.Enqueue(data.eAppDomain == CDataParam::AD_DRM_SPEC_APP ?
+                      uint32_t(data.iUserAppIdent) : 2u, 16);
 }
 
 

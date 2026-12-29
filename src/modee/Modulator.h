@@ -14,8 +14,9 @@ struct Programme {
     // One MOT packet per 100 ms logical frame, including header and CRC.
     static constexpr int SlideBytes = 64;
     bool slideshow = false;
+    int videoBytes = 0; // Dedicated packet stream in bytes per logical frame
     int audioBytes = 0; // signalled stream size per logical frame, excluding MSC fill
-    int availableBytes() const { return muxBytes(qam16,protection) - (slideshow ? SlideBytes : 0); }
+    int availableBytes() const { return muxBytes(qam16,protection) - (slideshow ? SlideBytes : videoBytes); }
     std::vector<uint8_t> type9;
 };
 

@@ -52,18 +52,21 @@ SymbolsIQ sdc(const Programme& p)
         append(bits,type,4);
         append(bits,initial,4);
     };
-    entity(0,p.slideshow ? 6 : 3,p.protection);
+    const bool video = p.videoBytes > 0;
+    if (video && (p.slideshow || p.videoBytes%124))
+        throw std::invalid_argument("Invalid video packet stream");
+    entity(0,p.slideshow || video ? 6 : 3,p.protection);
     append(bits,0,12);
     append(bits,p.audioBytes,12);
-    if (p.slideshow) {
+    if (p.slideshow || video) {
         append(bits,0,12);
-        append(bits,Programme::SlideBytes,12);
+        append(bits,video ? p.videoBytes : Programme::SlideBytes,12);
         entity(5,4,1); // audio service 0, stream 1 (§6.4.3.6)
         append(bits,3,2); // packet mode, data units
         append(bits,0,2); // packet ID
-        append(bits,1,4); // no enhancement, DAB application
-        append(bits,Programme::SlideBytes-3,8);
-        append(bits,2,16); // reserved bits and MOT Slideshow application ID
+        append(bits,video ? 0 : 1,4); // DRM or DAB application domain
+        append(bits,video ? 121 : Programme::SlideBytes-3,8);
+        append(bits,video ? 0xffff : 2,16); // DRTV lab marker or MOT slideshow
     }
     entity(9,p.type9.size(),0);
     for (auto byte : p.type9) append(bits,byte,8);

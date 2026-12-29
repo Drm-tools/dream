@@ -2,6 +2,9 @@
 #pragma once
 #include "Modulator.h"
 #include "AudioOptions.h"
+#ifdef HAVE_DRTV_TX
+#include "../drtv/VideoTx.h"
+#endif
 #include <atomic>
 #include <functional>
 #ifdef HAVE_SDR_TX
@@ -23,6 +26,9 @@ AudioPlan planAudio(const Programme&, const AudioOptions&);
 struct TxOptions {
     explicit TxOptions(const CSettings&);
     Programme service;
+#ifdef HAVE_DRTV_TX
+    video_tx::Options video;
+#endif
     AudioOptions audio;
     std::string file, input, iqFile, slide, mdi;
 #ifdef HAVE_SDR_TX
