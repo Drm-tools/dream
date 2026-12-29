@@ -45,7 +45,7 @@
 #include <QTimer>
 #include <QAction>
 
-#include <qwt_thermo.h> /* S-Meter */
+#include <qwt/qwt_thermo.h> /* S-Meter */
 
 class CRig;
 typedef uint32_t rig_model_t;

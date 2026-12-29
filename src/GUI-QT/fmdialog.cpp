@@ -38,7 +38,7 @@
 #include <QHideEvent>
 #include <QCloseEvent>
 #include <QEvent>
-#include <qwt_thermo.h>
+#include <qwt/qwt_thermo.h>
 #include "SoundCardSelMenu.h"
 #include "SettingsFileDlg.h"
 
