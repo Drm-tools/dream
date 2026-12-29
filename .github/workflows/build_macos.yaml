@@ -65,7 +65,7 @@ jobs:
           & "$env:VCPKG_ROOT/vcpkg" install
           --x-manifest-root=.
           --x-install-root=${{ github.workspace }}/i
-          --triplet=arm64-darwin
+          --triplet=arm64-osx
           --x-buildtrees-root=${{ github.workspace }}/b
 
       - if: always()
@@ -125,14 +125,14 @@ jobs:
           cmake -B build
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_MANIFEST_DIR="$GITHUB_WORKSPACE"
-          -DVCPKG_TARGET_TRIPLET=arm64-darwin
+          -DVCPKG_TARGET_TRIPLET=arm64-osx
           -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=${{ github.workspace }}/b"
     
       - name: Build Qt 6 GUI
         env:
-          QTBIN: ${{ env.VCPKG_INSTALLATION_ROOT }}/installed/arm64-darwin/bin")
+          QTBIN: ${{ env.VCPKG_INSTALLATION_ROOT }}/installed/arm64-osx/bin")
         run: |
-          $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/arm64-darwin/include"
+          $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/arm64-osx/include"
           options = \
             '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',\
             "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$QT_ROOT_DIR",\
@@ -144,7 +144,7 @@ jobs:
 
       - name: Build standalone console
         run: |
-          $vcpkg = "$VCPKG_INSTALLATION_ROOT/installed/arm64-darwin/include"
+          $vcpkg = "$VCPKG_INSTALLATION_ROOT/installed/arm64-osx/include"
           options = \
             '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', \
             "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg", \
@@ -160,7 +160,7 @@ jobs:
           cp gui/dream release/dream
           cp cli/dream release/cdream
           macdeployqt --release --dir release release/dream
-          cp $Env:VCPKG_INSTALLATION_ROOT/installed/arm64-darwin/bin/*.dll release
+          cp $Env:VCPKG_INSTALLATION_ROOT/installed/arm64-osx/bin/*.dll release
           cp COPYING release/COPYING.txt
           cp libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
 
