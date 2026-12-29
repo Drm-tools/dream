@@ -103,6 +103,9 @@ jobs:
         with:
           repository: microsoft/vcpkg
           path: vcpkg
+          ref: 5b16b55b2d45d8db0433a00bedbccefbee4aeff1
+
+          fetch-depth: 0
 
       - name: Bootstrap vcpkg
         run: .\bootstrap-vcpkg.bat -disableMetrics
