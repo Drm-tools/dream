@@ -45,6 +45,7 @@ option(ENABLE_SPEEXDSP "Enable SpeexDSP resampling" OFF)
 option(ENABLE_GPS "Enable gpsd" OFF)
 option(ENABLE_HAMLIB "Enable Hamlib" OFF)
 option(ENABLE_LIBPCAP "Enable pcap input" OFF)
+option(ENABLE_FAAC3 "Use native DRM AAC in FAAC and FAAD3" OFF)
 option(ENABLE_FAAD2 "Link to system FAAD2 instead of loading it at runtime" OFF)
 option(ENABLE_HARDENING "Enable compiler and linker hardening flags" ON)
 
