@@ -15,8 +15,78 @@ on:
 
 jobs:
 
+  qtwebengine:
+    runs-on: windows-2025
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+      VCPKG_BINARY_SOURCES: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'clear' || format('clear;nuget,https://nuget.pkg.github.com/{0}/index.json,readwrite', github.repository_owner) }}
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
+      CCACHE_DIR: D:\ccache
+      CCACHE_MAXSIZE: 8G
+      CCACHE_BASEDIR: D:\b
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          path: vcpkg
+          ref: 5b16b55b2d45d8db0433a00bedbccefbee4aeff1
+
+          fetch-depth: 0
+
+      - run: .\bootstrap-vcpkg.bat -disableMetrics
+        working-directory: vcpkg
+        shell: pwsh
+
+      - name: Configure NuGet cache
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $nuget = & "$env:VCPKG_ROOT\vcpkg.exe" fetch nuget
+          & $nuget sources add -Source "$env:FEED_URL" -Name GitHubPackages -UserName "$env:GITHUB_ACTOR" -Password "$env:GITHUB_TOKEN" -StorePasswordInClearText
+          & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: D:\ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-
+
+      - name: Install ccache
+        shell: pwsh
+        run: |
+          choco install ccache -y
+          $exe = (Get-ChildItem C:\ProgramData\chocolatey\lib\ccache -Recurse -Filter ccache.exe | Select-Object -First 1).FullName
+          "CCACHE_EXE=$($exe -replace '\\','/')" >> $env:GITHUB_ENV
+          Get-PSDrive -PSProvider FileSystem
+
+      - name: Build qtwebengine
+        timeout-minutes: 300
+        shell: pwsh
+        run: >-
+          & "$env:VCPKG_ROOT\vcpkg.exe" install
+          --x-manifest-root=webengine
+          --x-install-root=D:/i
+          --triplet=x64-windows
+          --x-buildtrees-root=D:/b
+
+      - if: always()
+        shell: pwsh
+        run: '& $env:CCACHE_EXE -s'
+
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: D:\ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+
   build-windows:
     runs-on: windows-2025
+    needs: qtwebengine
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_INSTALLATION_ROOT: ${{ github.workspace }}/vcpkg
