@@ -252,7 +252,7 @@ void CSoundCardSelMenu::UpdateDeviceMenu(QMenu* menu, const vector<string>& name
         QString t = name;
         if(desc.size()>0) t += " [" + desc + "]";
         QAction* m = menu->addAction(t);
-        m->setData(name);
+        m->setData(QString::fromStdString(names[i])); /* not the "[default]" which is shown */
         m->setCheckable(true);
         if (names[i] == selected)
             m->setChecked(true);
