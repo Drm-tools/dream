@@ -32,6 +32,10 @@ decode or `-O -` for raw stereo PCM. The `-w` option directs decoded audio
 to a stereo WAV file instead of the sound device. Gaps in reception are
 skipped in the file.
 
+The main receiver shows DRM text messages from the selected audio service.
+The message area clears when the signal is lost or the new service has no
+text. Open **View → Evaluation Dialog** (Alt+E) for frame and error counts.
+
 ## Data applications
 
 Dream shows the application beside the service label. Click the numbered

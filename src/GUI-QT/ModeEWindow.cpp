@@ -345,7 +345,5 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
             LabelBitrate->setText(tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
         }
     }
-    TextTextMessage->setEnabled(true);
-    TextTextMessage->setText(tr("<center>FAC %1 · SDC %2 · MSC %3<br>Audio %4 frames<br>%5 errors · %6 Hz</center>")
-        .arg(p.fac).arg(p.sdc).arg(p.msc).arg(p.audio).arg(p.errors).arg(p.rate));
+    showTextMessage(p.audioParams);
 }

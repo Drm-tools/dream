@@ -526,10 +526,14 @@ void FDRMDialog::OnTimer()
     }
 }
 
-void FDRMDialog::showTextMessage(const QString& textMessage)
+void FDRMDialog::showTextMessage(const CAudioParam& audio)
 {
-    /* Activate text window */
-    TextTextMessage->setEnabled(true);
+    TextTextMessage->setEnabled(audio.bTextflag);
+    if (!audio.bTextflag) {
+        TextTextMessage->clear();
+        return;
+    }
+    const QString textMessage = QString::fromUtf8(audio.strTextMessage.c_str());
 
     QString formattedMessage = "";
     for (int i = 0; i < (int)textMessage.length(); i++)
@@ -827,21 +831,7 @@ void FDRMDialog::UpdateDisplay()
 
         pButtonGroup->button(iCurSelAudioServ)->setChecked(true);
 
-        /* If we have text messages */
-        if (audioService.AudioParam.bTextflag)
-        {
-            // Text message of current selected audio service (UTF-8 decoding)
-            QString TextMessage(QString::fromUtf8(audioService.AudioParam.strTextMessage.c_str()));
-            showTextMessage(TextMessage);
-        }
-        else
-        {
-            /* Deactivate text window */
-            TextTextMessage->setEnabled(false);
-
-            /* Clear Text */
-            TextTextMessage->setText("");
-        }
+        showTextMessage(audioService.AudioParam);
 
         /* Check whether service parameters were not transmitted yet */
         if (audioService.IsActive())

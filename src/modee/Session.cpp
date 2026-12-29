@@ -1,5 +1,6 @@
 #include "Session.h"
 #include "../DataIO.h"
+#include "../TextMessage.h"
 #include "../datadecoding/DataDecoder.h"
 #include "../MSC/aacsuperframe.h"
 #include "../MSC/xheaacsuperframe.h"
@@ -154,6 +155,8 @@ class Audio {
     int rate = 0, playbackRate = 0, bufferSize = 0, waveRate = 0, partA = 0, partB = 0;
     int selected = -1, serviceId = -1;
     CAudioParam params;
+    CTextMessageDecoder text{false};
+    CVector<_BINARY> textBits{SIZEOF__BYTE * NUM_BYTES_TEXT_MESS_IN_AUD_STR};
 
     void play(const CVector<_REAL>& l, const CVector<_REAL>& r)
     {
@@ -204,7 +207,7 @@ class Audio {
         bits.ResetBitAccess();
         if (params.setFromType9Bits(bits,unsigned(bits.Size()/8))) return false;
         partA = stream.high;
-        partB = stream.low - (params.bTextflag ? 4 : 0);
+        partB = stream.low - (params.bTextflag ? NUM_BYTES_TEXT_MESS_IN_AUD_STR : 0);
         const int size = 2*(partA+partB);
         if (partB < 0 || size < 4) return false;
         if (params.eAudioCoding == CAudioParam::AC_AAC) {
@@ -230,6 +233,7 @@ class Audio {
             return false;
         }
         progress.audioParams = params;
+        if (params.bTextflag) text.Init(&progress.audioParams.strTextMessage);
         config = service.audioParams;
         serviceId = service.id;
         return true;
@@ -252,6 +256,7 @@ public:
         if (codec) codec->DecClose();
         codec = nullptr;
         selected = progress.selected = -1;
+        progress.audioParams = CAudioParam();
         if (options.evaluate) progress.rate = 0;
         progress.audioOK = false;
     }
@@ -267,18 +272,22 @@ public:
         if (svc.stream < 0 || svc.audioParams.empty()) { reset(); return; }
         const auto stream = mux.streams[svc.stream];
         if (choice != selected || config != svc.audioParams || svc.id != serviceId ||
-            partA != stream.high || partB != stream.low-(params.bTextflag ? 4 : 0)) {
+            partA != stream.high || partB != stream.low-(params.bTextflag ? NUM_BYTES_TEXT_MESS_IN_AUD_STR : 0)) {
             reset();
             if ((frame&1) || !configure(svc,stream)) return;
             selected = progress.selected = choice;
         }
 
-        // Sections 5.2 and 6.5. Remove text from EACH logical frame and
-        // combine the two high-protection regions before either low region.
+        // Each 100 ms logical frame has its own text field. Feed it to
+        // the shared decoder before combining the two audio halves.
         if (!(frame&1)) { high.clear(); low.clear(); }
         else if (high.empty() && low.empty()) return;
         const Positions pos(mux,svc.stream);
         const int a = pos.a, b = pos.b;
+        if (params.bTextflag) {
+            std::copy_n(data.begin()+8*(b+partB),textBits.Size(),textBits.begin());
+            text.Decode(textBits);
+        }
         high.insert(high.end(),data.begin()+8*a,data.begin()+8*(a+partA));
         low.insert(low.end(),data.begin()+8*b,data.begin()+8*(b+partB));
         if (!(frame&1)) return;
