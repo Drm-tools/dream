@@ -86,7 +86,7 @@ Mode E test without RF, use
 ```sh
 build/video/dream -n -t --mode-e --mode-e-qam 16 --mode-e-protection 1 \
     --video "$PWD/programme.mkv" --video-size 336x188 --video-fps 15 \
-    --video-dar 16:9 --video-buffer 2 --iq-out "$PWD/bearer.iq192"
+    --video-dar 16:9 --iq-out "$PWD/bearer.iq192"
 ```
 
 Use `--video-loop` to repeat a file. Substitute `--video-stream URL`
@@ -117,14 +117,37 @@ framing. At 16-QAM protection level 1, each 1,530-byte logical frame also carrie
 eleven 124-byte video packets and 35 bytes of fill. Two guard frames
 leave 198 video packets per two-second interval.
 
-The encoder adapts QP and cadence every two seconds. An oversized
-interval is dropped and the next interval uses revised settings. Choose
+To use xHE-AAC with the vendored FDK build, select **xHE-AAC mono** in
+the DRTV panel or add `--video-audio xhe-aac`. The default `aac` uses the
+mode-specific settings above. USAC takes 48 kHz mono PCM. Its access
+units can span superframes. Each superframe has a CRC-protected header
+and a reverse directory of frame borders. Each access unit has a 16-bit
+CRC. Dream signals the USAC configuration in SDC type 9.
+
+| Mode | Logical audio allocation | Superframe | USAC target |
+|---|---:|---:|---:|
+| E | 140 bytes per 100 ms | 280 bytes per 200 ms | 10 kbit/s |
+| DRM30 with at least 1,180 MSC bytes | 560 bytes per 400 ms | 560 bytes per 400 ms | 10 kbit/s |
+| Smaller DRM30 multiplexes with room for five video packets | 411 bytes per 400 ms | 411 bytes per 400 ms | 6 kbit/s |
+
+The receiver shows the gross audio allocation, including framing and
+padding. For example, 280 bytes every 200 ms correspond to 11.2 kbit/s.
+USAC encoder lookahead is buffered internally. Only decoded priming samples
+advance the programme audio. See **Local timer** below for playback timing.
+
+The encoder adapts QP and cadence every two seconds. With the updated
+libdrtv HEVC encoder, a capacity overrun preserves the longest prefix of
+complete pictures that fits. The sender sets trailing directory lengths
+to zero and recomputes the CRC over the shortened payload. Dream holds the
+last picture until the next interval. Earlier receivers discard intervals
+with zero lengths. VVC and intervals whose initial IDR cannot fit still
+require dropping the entire interval. Choose
 smaller pictures or increase `--video-qp` if this persists. The programme
 delay is six seconds plus `--video-buffer` (0 to 60 in even seconds,
-default 2 for HEVC and 10 for VVC). This gives nominal programme delays
-of 8 and 16 seconds respectively. The fixed six seconds cover capture,
-encoding and transmission, two seconds each. `--video-buffer 0` removes
-the extra reserve. Additional buffering absorbs encoding jitter. It cannot
+default 0 for HEVC and 10 for VVC). This gives nominal programme delays
+of 6 and 16 seconds respectively. The fixed six seconds cover capture,
+encoding and transmission, two seconds each. Use `--video-buffer 2` for
+an eight-second delay. Additional buffering absorbs encoding jitter. It cannot
 increase the bearer capacity. Allow time for the final interval to drain
 when using a finite file.
 

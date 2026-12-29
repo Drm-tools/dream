@@ -122,19 +122,27 @@ void Stream::push(const std::vector<uint8_t>& du, uint64_t frame)
             h.delta!=180000 || 2*n>=partial.size()) return lost();
         // Validate the entire directory before publishing even the IDR.
         size_t endOfData = 2*n;
+        unsigned coded = 0;
         for (unsigned i=0; i<n; ++i) {
             const unsigned length = get16(partial.data()+2*i);
-            if (!length) return lost();
+            // A compact HEVC interval can end with held picture positions.
+            // Never accept an absent IDR or a hole in a prediction chain.
+            if (!length) {
+                if (!i || h.flags!=0x2b) return lost();
+                continue;
+            }
+            if (i!=coded) return lost();
+            ++coded;
             endOfData += length;
         }
         if (endOfData!=partial.size()) return lost();
-        if (pending.units.size()+n>maxQueuedUnits) {
+        if (pending.units.size()+coded>maxQueuedUnits) {
             pending.units.clear();
             ++pending.generation;
         }
         const Codec codec = h.flags==0x2b ? Codec::HEVC : Codec::VVC;
         auto it = partial.begin()+2*n;
-        for (unsigned i=0; i<n; ++i) {
+        for (unsigned i=0; i<coded; ++i) {
             const auto next = it+get16(partial.data()+2*i);
             enqueue({first,h.delta+i*(180000/n),i==0,{it,next},codec});
             it = next;

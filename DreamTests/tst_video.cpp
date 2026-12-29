@@ -118,6 +118,25 @@ static void packed()
         }
         for (int i=0; i<10; ++i) s.beginFrame();
         check(s.bitrateKbps(false)==0.,"expire compact rate");
+        // Two omitted positions still leave the original 10 fps cadence.
+        data.resize(1840);
+        data[37]=data[39]=0;
+        auto corrupt=fragment(data,952,20,flags);
+        corrupt.back()^=1;
+        s.push(fragment(data,0,20,flags),5);
+        s.push(corrupt,6);
+        check(s.take(6).units.empty(),"reject corrupted shortened payload");
+        std::swap(data[35],data[39]);
+        send(20);
+        check(s.take(7).units.empty(),"reject interior hole with valid CRC");
+        std::swap(data[35],data[39]);
+        send(20);
+        batch=s.take(7);
+        if (flags==0x2b) {
+            check(batch.units.size()==18 && batch.units.back().delta==180000+17*9000 &&
+                  s.bitrateKbps(false)==7.2 && s.frameRate(false)==10.,
+                  "HEVC prefix preserves timing and payload rate");
+        } else check(batch.units.empty(),"VVC requires all pictures");
     }
 }
 
