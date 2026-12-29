@@ -578,23 +578,21 @@ void FDRMDialog::showTextMessage(const CAudioParam& audio)
 
 }
 
-void FDRMDialog::showBitrate(const CService& service, const QString& streamRate)
+QString FDRMDialog::videoInfo(uint32_t serviceId)
 {
 #ifdef HAVE_VVDEC
-    if (auto* decoder = rx.GetDataDecoder();
-        decoder && CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO) {
-        const auto rate = decoder->VideoBitrateKbps(service.iServiceID, rx.isModeE());
-        if (rate) {
-            const auto label = service.eAudDataFlag == CService::SF_AUDIO
-                ? tr("Audio %1  ·  Video %2 kbps") : tr("Data %1  ·  Video %2 kbps");
-            LabelBitrate->setText(label.arg(streamRate).arg(*rate, 0, 'f', 1));
-            return;
-        }
+    if (auto* decoder = rx.GetDataDecoder()) {
+        const auto rate = decoder->VideoRates(serviceId, rx.isModeE());
+        QStringList fields;
+        if (rate.kbps) fields << tr("%1 kbps").arg(*rate.kbps, 0, 'f', 1);
+        if (rate.fps && (!rate.kbps || *rate.kbps > 0))
+            fields << tr("%1 fps").arg(rate.fps, 0, 'g', 3);
+        if (!fields.isEmpty()) return " (" + fields.join(" · ") + ")";
     }
 #else
-    Q_UNUSED(service);
+    Q_UNUSED(serviceId);
 #endif
-    LabelBitrate->setText(streamRate);
+    return {};
 }
 
 void FDRMDialog::showServiceInfo(const CService& service)
@@ -703,7 +701,10 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
 			text += "  |   " + strCodec + " " + strType;
 
         /* Bit-rate (only show if greater than 0) */
-        if (rAudioBitRate > (_REAL) 0.0)
+        const bool video = CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO;
+        if (video && service.eAudDataFlag == CService::SF_DATA)
+            text += videoInfo(service.iServiceID);
+        else if (rAudioBitRate > (_REAL) 0.0)
         {
             text += " (" + QString().setNum(rAudioBitRate, 'f', 2) + " kbps)";
         }
@@ -718,7 +719,6 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
             /* Show, if a multimedia stream is connected to this service */
             if (service.DataParam.iStreamID != STREAM_ID_NOT_USED)
             {
-                const bool video = CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO;
                 if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP &&
                     service.DataParam.iUserAppIdent == DAB_AT_EPG)
                     text += tr(" + EPG"); /* EPG service */
@@ -730,7 +730,7 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
                 }
 
                 /* Bit-rate of connected data stream */
-                text += (video ? tr(" (%1 kbps allocated)") : tr(" (%1 kbps)")).arg(rDataBitRate, 0, 'f', 2);
+                text += video ? videoInfo(service.iServiceID) : tr(" (%1 kbps)").arg(rDataBitRate, 0, 'f', 2);
             }
         }
         /* Data service */
@@ -881,7 +881,7 @@ void FDRMDialog::UpdateDisplay()
                 /* If part A is zero, equal error protection (EEP) is used */
                 strBitrate += " EEP";
             }
-            showBitrate(audioService, strBitrate);
+            LabelBitrate->setText(strBitrate);
 
         }
         else
@@ -1477,8 +1477,8 @@ void FDRMDialog::AddWhatsThisHelp()
            "transmitted in a different logical channel of a DRM stream. On the "
            "right, the ID number connected with this service is shown.<br>"
            "For video services, the video bitrate counts complete, CRC-checked pictures "
-           "received over the last two seconds. The allocated data rate in the service "
-           "list also includes headers and padding.");
+           "received over the last two seconds, excluding headers and padding. "
+           "The frame rate follows the picture presentation timestamps.");
 
 
     /* Service Selectors */

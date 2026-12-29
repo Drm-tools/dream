@@ -18,6 +18,11 @@ constexpr unsigned maxQueuedUnits = 75;
 // Free space for one more unit while preserving a decodable sequence.
 void trimBacklog(std::deque<AccessUnit>& units, bool incomingRAP);
 
+struct Rates {
+    std::optional<double> kbps;
+    double fps = 0;
+};
+
 struct Batch {
     uint64_t generation = 0;
     uint64_t frame = 0;
@@ -33,6 +38,7 @@ public:
     void reset();
     void beginFrame();
     std::optional<double> bitrateKbps(bool modeE) const;
+    double frameRate(bool modeE) const;
     void push(const std::vector<uint8_t>& du, uint64_t frame);
     void lost();
     Batch take(uint64_t frame);
@@ -46,6 +52,8 @@ private:
     } header{};
     uint64_t first = 0;
     bool synced = false;
+    struct Timestamp { uint64_t frame; uint32_t delta; };
+    std::optional<Timestamp> previous, latest;
     std::array<uint32_t,20> payloadBytes{};
     size_t framesSeen = 0;
     std::vector<uint8_t> partial;

@@ -311,10 +311,8 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
             description.DataParam = packetParams(svc.packet);
             if (!text.isEmpty()) text += " · ";
             text += GetTypeString(description);
-            if (CDataDecoder::GetAppType(description.DataParam) == CDataDecoder::AT_VIDEO) {
-                const auto& stream = p.mux.streams[svc.packet.stream];
-                text += tr(" (%1 kbps allocated)").arg((stream.high+stream.low)*0.08,0,'f',2);
-            }
+            if (CDataDecoder::GetAppType(description.DataParam) == CDataDecoder::AT_VIDEO)
+                text += videoInfo(svc.id);
             bool multimedia = !svc.packet.domain || svc.packet.application != DAB_AT_EPG;
 #ifndef QT_WEBENGINEWIDGETS_LIB
             if (svc.packet.domain && svc.packet.application == DAB_AT_BROADCASTWEBSITE) {
@@ -339,7 +337,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         showServiceInfo(service);
         pButtonGroup->button(p.dataService)->setChecked(true);
         const auto& stream = p.mux.streams[svc.packet.stream];
-        showBitrate(service, tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
+        LabelBitrate->setText(tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
     } else if (p.selected < 0) LabelServiceLabel->setText(tr("DRM+"));
     if (p.selected >= 0) {
         const auto& svc = p.mux.services[p.selected];
@@ -350,11 +348,9 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
             service.iServiceID = svc.id;
             service.eAudDataFlag = CService::SF_AUDIO;
             service.AudioParam = p.audioParams;
-            if (p.selected == p.dataService)
-                service.DataParam = packetParams(svc.packet);
             showServiceInfo(service);
             const auto& stream = p.mux.streams[svc.stream];
-            showBitrate(service, tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
+            LabelBitrate->setText(tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
         }
     }
     showTextMessage(p.audioParams);

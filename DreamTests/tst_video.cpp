@@ -69,6 +69,14 @@ static void bitrate()
         check(stream.bitrateKbps(modeE)==0.0,"idle frames must age out old pictures");
         stream.reset();
         check(!stream.bitrateKbps(modeE),"clear bitrate on service change");
+        stream.push(fragment({7},0),1);
+        auto second=fragment({8},0,1,16);
+        const unsigned delta=180000+7200-(modeE ? 9000 : 36000);
+        for (int j=0;j<4;++j) second[4+j]=uint8_t(delta>>(24-8*j));
+        stream.push(second,2);
+        check(stream.frameRate(modeE)==12.5,"presentation cadence across logical frames");
+        stream.lost();
+        check(!stream.frameRate(modeE),"discard cadence across a lost picture");
     }
 }
 

@@ -51,12 +51,12 @@ drmvideo::Batch CDataDecoder::TakeVideo(uint32_t service)
     return batch;
 }
 
-std::optional<double> CDataDecoder::VideoBitrateKbps(uint32_t service, bool modeE)
+drmvideo::Rates CDataDecoder::VideoRates(uint32_t service, bool modeE)
 {
     Lock();
-    std::optional<double> rate;
+    drmvideo::Rates rate;
     if (videoService != SERV_ID_NOT_USED && service == videoService)
-        rate = video.bitrateKbps(modeE);
+        rate = {video.bitrateKbps(modeE), video.frameRate(modeE)};
     Unlock();
     return rate;
 }

@@ -51,10 +51,23 @@ std::optional<double> Stream::bitrateKbps(bool modeE) const
     return bytes * 8.0 / 2000;
 }
 
+double Stream::frameRate(bool modeE) const
+{
+    // Use consecutive presentation times. Several pictures can arrive in a
+    // single MSC frame and the last logical frame may contain only padding.
+    if (!previous || !latest || latest->frame < previous->frame) return 0;
+    const auto frames = latest->frame - previous->frame;
+    const int64_t ticks = int64_t(frames) * (modeE ? 9000 : 36000)
+                        + latest->delta - previous->delta;
+    return ticks >= 3000 && ticks <= 11250 ? 90000.0 / double(ticks) : 0;
+}
+
 void Stream::lost()
 {
     partial.clear();
     synced = false;
+    previous.reset();
+    latest.reset();
 }
 
 Batch Stream::take(uint64_t frame)
@@ -97,6 +110,8 @@ void Stream::push(const std::vector<uint8_t>& du, uint64_t frame)
     if (end<h.size) return;
     if (crc32(0,partial.data(),header.size)!=header.crc) return lost();
     payloadBytes.front() += header.size;
+    previous = latest;
+    latest = Timestamp{first, header.delta};
 
     // Do not block reception when the viewer is closed or falling behind.
     if (pending.units.size()>=maxQueuedUnits) {
