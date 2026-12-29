@@ -1,6 +1,7 @@
 {
   "name": "dream",
   "version-string": "2.4.0",
+  "builtin-baseline": "5b16b55b2d45d8db0433a00bedbccefbee4aeff1",
   "dependencies": [
     {
       "name": "qtbase",
