@@ -52,7 +52,7 @@
 # include <pcap.h>
 #endif
 #ifdef QT_GUI_LIB
-# include <qwt_global.h>
+# include <qwt/qwt_global.h>
 #endif
 #ifdef USE_OPUS_LIBRARY
 # include "sourcedecoders/opus_codec.h"
