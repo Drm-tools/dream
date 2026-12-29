@@ -1268,6 +1268,55 @@ Institute for Communication Technology</string>
             </layout>
            </item>
            <item>
+            <widget class="QWidget" name="WidgetAudioFile" native="true">
+             <layout class="QHBoxLayout" name="horizontalLayoutAudioFile">
+              <property name="spacing">
+               <number>6</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QCheckBox" name="CheckBoxAudioFile">
+                <property name="text">
+                 <string>Audio from file:</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="LineEditAudioFile">
+                <property name="readOnly">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="PushButtonBrowseAudioFile">
+                <property name="text">
+                 <string>Browse...</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QCheckBox" name="CheckBoxAudioFileLoop">
+                <property name="text">
+                 <string>Repeat</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </item>
+           <item>
             <widget class="QGroupBox" name="GroupBoxCodec">
              <property name="title">
               <string>Codec</string>
@@ -1680,6 +1729,10 @@ Institute for Communication Technology</string>
   <tabstop>ComboBoxLanguage</tabstop>
   <tabstop>CheckBoxEnableAudio</tabstop>
   <tabstop>ComboBoxProgramType</tabstop>
+  <tabstop>CheckBoxAudioFile</tabstop>
+  <tabstop>LineEditAudioFile</tabstop>
+  <tabstop>PushButtonBrowseAudioFile</tabstop>
+  <tabstop>CheckBoxAudioFileLoop</tabstop>
   <tabstop>RadioButtonAAC</tabstop>
   <tabstop>RadioButtonOPUS</tabstop>
   <tabstop>CheckBoxEnableTextMessage</tabstop>
