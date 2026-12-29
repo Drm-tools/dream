@@ -1014,6 +1014,23 @@ CDRMReceiver::process()
     {
         if (WriteData.WriteData(Parameters, AudSoDecBuf))
         {
+#ifdef HAVE_VVDEC
+            if (eReceiverMode == RM_DRM && iDataStreamID != STREAM_ID_NOT_USED) {
+                Parameters.Lock();
+                const auto audio = Parameters.GetCurSelAudioService();
+                const auto& svc = Parameters.Service[audio];
+                const auto id = svc.iServiceID;
+                const auto rate = Parameters.GetAudSampleRate();
+                const bool paired = audio == Parameters.GetCurSelDataService() &&
+                    svc.AudioParam.eAudioCoding == CAudioParam::AC_AAC &&
+                    CDataDecoder::GetAppType(svc.DataParam) == CDataDecoder::AT_VIDEO;
+                Parameters.Unlock();
+                if (paired && rate > 0) {
+                    if (const auto end = WriteData.PlaybackEnd())
+                        DataDecoder.AnchorAudio(id,36000,*end,AudioSourceDecoder.AacPlayoutDelay(),unsigned(rate));
+                }
+            }
+#endif
             bEnoughData = true;
         }
     }

@@ -44,6 +44,10 @@ public:
     virtual bool DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate);
     virtual EDecError Decode(const std::vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVector<_REAL>& left,  CVector<_REAL>& right);
     virtual void DecClose();
+    unsigned DecoderDelaySamples() const override {
+        auto* info = hDecoder ? aacDecoder_GetStreamInfo(hDecoder) : nullptr;
+        return info ? info->outputDelay : 0;
+    }
 	virtual void DecUpdate(CAudioParam& AudioParam);
     /* Encoder */
 	virtual std::string EncGetVersion();

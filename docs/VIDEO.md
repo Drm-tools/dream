@@ -37,4 +37,20 @@ replaying I/Q recordings. Fast replay can skip entire sequences.
 The implementation supports two-second closed VVC sequences with 8-bit
 or 10-bit 4:2:0 pictures up to 960 × 576. It schedules pictures using
 the DRM logical frame number and the transmitted 90 kHz timestamp offset.
-It does not yet track the audio device clock. AV2 playback is unavailable.
+AV2 playback is unavailable.
+
+The status line identifies the current time reference.
+
+* **Audio clock** uses the estimated playback position of the same service's
+  AAC audio. The ALSA output reports software and device queue lengths.
+  Dream accounts for the decoder delay reported by FDK and the extra
+  concealment block in DRM30. The reference is updated after a 400 ms
+  superframe in modes A and B or a pair of 100 ms logical frames in mode E.
+  The viewer waits if audio stalls.
+* **Local timer** uses a monotonic timer when there is no matching audio
+  reference. This includes PCM piped to an external player, audio outputs
+  without queue timing and xHE-AAC. External buffering can affect lip sync.
+
+The sender must allow for encoder priming. See the [DRTV timing experiment](https://github.com/rafael2k/DRTV/blob/main/README.md#audio-and-video-timing)
+for a file-based measurement. Physical display and loudspeaker delay remain
+unmeasured.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "../sound/Playout.h"
 #include <cstdint>
 #include <deque>
 #include <vector>
@@ -20,6 +21,7 @@ struct Batch {
     uint64_t generation = 0;
     uint64_t frame = 0;
     bool unsupported = false;
+    std::optional<playout::Anchor> audio;
     std::deque<AccessUnit> units;
 };
 

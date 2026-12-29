@@ -72,6 +72,9 @@ void CSoundOutAlsa::CPlayThread::run()
 
             SoundBuf.lock();
             p = SoundBuf.Get( FRAGSIZE * NUM_OUT_CHANNELS );
+#ifdef HAVE_VVDEC
+            inFlight = FRAGSIZE;
+#endif
 
             for (int i=0; i < FRAGSIZE * NUM_OUT_CHANNELS; i++)
                 tmpplaybuf[i] = (*p)[i];
@@ -79,6 +82,19 @@ void CSoundOutAlsa::CPlayThread::run()
             SoundBuf.unlock();
 
             pSoundOut->write_HW( tmpplaybuf, FRAGSIZE );
+#ifdef HAVE_VVDEC
+            // Only the playback thread touches ALSA. Publish a coherent
+            // handoff from the software queue to the device queue.
+            snd_pcm_sframes_t delay = 0;
+            const bool valid = snd_pcm_delay(pSoundOut->handle,&delay) == 0 && delay > 0;
+            const auto stamp = playout::Clock::now();
+            SoundBuf.lock();
+            inFlight = 0;
+            deviceEnd.reset();
+            if (valid && pSoundOut->iSampleRate > 0)
+                deviceEnd = stamp + std::chrono::microseconds(delay*1000000LL/pSoundOut->iSampleRate);
+            SoundBuf.unlock();
+#endif
 
         } else {
 
@@ -99,10 +115,9 @@ bool CSoundOutAlsa::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
 {
     qDebug("initplay %d", iNewBufferSize);
 
-    this->iSampleRate = iSampleRate;
-
-    /* Save buffer size */
+    /* Update the queue parameters used by the playback thread. */
     PlayThread.SoundBuf.lock();
+    this->iSampleRate = iSampleRate;
     iBufferSize = iNewBufferSize;
     bBlockingPlay = bNewBlocking;
     PlayThread.SoundBuf.unlock();
@@ -120,6 +135,11 @@ bool CSoundOutAlsa::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
     if ( PlayThread.isRunning() == false ) {
         PlayThread.SoundBuf.lock();
         PlayThread.SoundBuf.restart(SOUNDBUFLEN);
+#ifdef HAVE_VVDEC
+        PlayThread.deviceEnd.reset();
+        PlayThread.inFlight = 0;
+        PlayThread.accepted = false;
+#endif
         PlayThread.SoundBuf.unlock();
         PlayThread.start();
     }
@@ -152,6 +172,9 @@ bool CSoundOutAlsa::Write(CVector< _SAMPLE >& psData)
     }
 
     PlayThread.SoundBuf.lock(); // we need exclusive access
+#ifdef HAVE_VVDEC
+    PlayThread.accepted = false;
+#endif
 
     if ( ( SOUNDBUFLEN - PlayThread.SoundBuf.GetFillLevel() ) > iBufferSize) {
 
@@ -165,12 +188,30 @@ bool CSoundOutAlsa::Write(CVector< _SAMPLE >& psData)
         }
 
         PlayThread.SoundBuf.Put( iBufferSize );
+#ifdef HAVE_VVDEC
+        PlayThread.accepted = true;
+#endif
     }
 
     PlayThread.SoundBuf.unlock();
 
     return false;
 }
+
+#ifdef HAVE_VVDEC
+std::optional<playout::Time> CSoundOutAlsa::queuedUntil()
+{
+    std::optional<playout::Time> result;
+    PlayThread.SoundBuf.lock();
+    if (PlayThread.accepted && PlayThread.deviceEnd && iSampleRate > 0) {
+        const auto frames = PlayThread.inFlight + PlayThread.SoundBuf.GetFillLevel()/NUM_OUT_CHANNELS;
+        const auto end = *PlayThread.deviceEnd + std::chrono::microseconds(frames*1000000LL/iSampleRate);
+        if (end > playout::Clock::now()) result = end;
+    }
+    PlayThread.SoundBuf.unlock();
+    return result;
+}
+#endif
 
 void CSoundOutAlsa::Close()
 {

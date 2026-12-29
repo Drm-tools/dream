@@ -78,6 +78,8 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 
 #ifdef HAVE_VVDEC
     drmvideo::Batch TakeVideo(uint32_t service);
+    void AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
+                     unsigned delaySamples, unsigned rate);
 #endif
     static bool IsGinga(const CDataParam&);
     GingaApplication GetGingaApplication(uint32_t service, bool includeFiles = false);
@@ -122,6 +124,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     std::unique_ptr<CGingaCarousel> ginga;
 #ifdef HAVE_VVDEC
     drmvideo::Stream video;
+    std::optional<playout::Anchor> audioAnchor;
     uint64_t videoFrame = 0, videoStart = 0;
     uint32_t videoService = SERV_ID_NOT_USED;
 #endif

@@ -57,6 +57,7 @@ public:
     virtual bool DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate) = 0;
     virtual EDecError Decode(const std::vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVector<_REAL>& left,  CVector<_REAL>& right) = 0;
     virtual void DecClose() = 0;
+    virtual unsigned DecoderDelaySamples() const { return 0; }
 	virtual void DecUpdate(CAudioParam& AudioParam) = 0;
     virtual void Init(const CAudioParam& AudioParam, int iInputBlockSize);
     /* Encoder */

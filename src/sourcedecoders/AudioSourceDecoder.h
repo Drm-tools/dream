@@ -65,6 +65,14 @@ public:
         //return false;
     }
     int GetNumCorDecAudio();
+#ifdef HAVE_VVDEC
+    // Reverb::apply retains one decoded block even with the effect off.
+    unsigned AacPlayoutDelay() const {
+        return codec && inputSampleRate > 0 && outputSampleRate > 0
+            ? unsigned(uint64_t(codec->DecoderDelaySamples())*outputSampleRate/inputSampleRate)
+                + unsigned(vecTempResBufOutCurLeft.Size()) : 0;
+    }
+#endif
     void SetReverbEffect(const bool bNER) {
         bUseReverbEffect = bNER;
     }

@@ -33,10 +33,20 @@
 #include <iostream>
 
 #ifdef HAVE_VVDEC
+void CDataDecoder::AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
+                               unsigned delaySamples, unsigned rate)
+{
+    Lock();
+    if (rate && videoFrame && service == videoService)
+        audioAnchor = playout::audioEnd(videoFrame,ticks,end,delaySamples,rate);
+    Unlock();
+}
+
 drmvideo::Batch CDataDecoder::TakeVideo(uint32_t service)
 {
     Lock();
     auto batch = service == videoService ? video.take(videoFrame) : drmvideo::Batch{};
+    if (service == videoService) batch.audio = audioAnchor;
     Unlock();
     return batch;
 }
@@ -410,6 +420,7 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 	ginga.reset();
 #ifdef HAVE_VVDEC
     video.reset();
+    audioAnchor.reset();
     videoFrame = videoStart = 0;
     videoService = SERV_ID_NOT_USED;
 #endif

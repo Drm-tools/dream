@@ -24,6 +24,23 @@ static Bytes fragment(const Bytes& data, size_t offset, uint16_t seq=0, uint8_t 
     return du;
 }
 
+static void timing()
+{
+    using namespace std::chrono;
+    const auto end=playout::Time{}+seconds(10);
+    auto wide=playout::audioEnd(22,9000,end,3602,48000);
+    check(wide.endPts==200246,"FDK delay in the PCM clock");
+    check(wide.position(end-milliseconds(150))==186746,"software and device buffering");
+    check(wide.position(end+seconds(1))==wide.endPts,"audio stall");
+    check(wide.position(end-seconds(7))==0,"early join underflow");
+    auto narrow=playout::audioEnd(5,36000,end,1920,48000);
+    check(narrow.position(end)==212400,"DRM30 concealment block");
+    // A device clock 100 ppm slower than the nominal sample rate.
+    const auto later=playout::audioEnd(36022,9000,end+milliseconds(3600360),3602,48000);
+    check(later.position(end+seconds(3600))==wide.endPts+324000000-32400,
+          "refreshing the audio reference must track drift");
+}
+
 static void transport()
 {
     Stream stream;
@@ -99,6 +116,7 @@ static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, 
 
 int main(int argc,char** argv)
 {
+    timing();
     transport();
     if (argc==2) {
         const std::string dir=argv[1];

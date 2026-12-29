@@ -75,6 +75,7 @@ void VideoViewer::poll()
     const auto& selected=params.Service[params.GetCurSelDataService()];
     const bool active=CDataDecoder::GetAppType(selected.DataParam)==CDataDecoder::AT_VIDEO;
     const auto id=selected.iServiceID;
+    const bool paired=params.GetCurSelDataService()==params.GetCurSelAudioService();
     const auto label=QString::fromStdString(selected.strLabel);
     params.Unlock();
 
@@ -85,6 +86,7 @@ void VideoViewer::poll()
         return;
     }
     auto batch=source->TakeVideo(id);
+    if (!paired) batch.audio.reset();
     if (service!=id || generation!=batch.generation) {
         clear(tr("Waiting for a complete video sequence"));
         service=id;
@@ -112,7 +114,9 @@ void VideoViewer::poll()
         if (restarting) {
             restarting=false;
             clock.start();
-            base=std::min(batch.frame*ticks,au.frame*ticks+au.delta);
+            // Join at the current programme position. A queued key picture
+            // can be several seconds old when opening the viewer mid-service.
+            base=batch.frame*ticks;
         }
         encoded.push_back(std::move(au));
     }
@@ -145,7 +149,13 @@ void VideoViewer::poll()
     }
 
     if (!clock.isValid()) return;
-    const auto now=base+uint64_t(clock.elapsed())*90;
+    const auto instant=playout::Clock::now();
+    if (batch.audio && instant>batch.audio->endTime+std::chrono::seconds(2)) {
+        clear(tr("Waiting for audio playback"));
+        return;
+    }
+    const auto now=batch.audio ? batch.audio->position(instant)
+                               : base+uint64_t(clock.elapsed())*90;
     bool update=false;
     while (!ready.empty() && ready.front().pts<=now) {
         current=std::move(ready.front());
@@ -155,7 +165,8 @@ void VideoViewer::poll()
     if (update) {
         display();
         status->setText(tr("%1   ·   H.266 / VVC   ·   %2 × %3")
-                        .arg(label).arg(current.image.width()).arg(current.image.height()));
+                        .arg(label).arg(current.image.width()).arg(current.image.height())
+                        + (batch.audio ? tr("   ·   Audio clock") : tr("   ·   Local timer")));
     } else if (ready.empty() && encoded.empty() && !busy &&
                now>(current.image.isNull() ? base+450000 : current.pts+180000)) {
         clear(tr("Waiting for video"));

@@ -33,6 +33,9 @@
 #include "../sound/selectioninterface.h"
 #include "../util/Buffer.h"
 #include "alsacommon.h"
+#ifdef HAVE_VVDEC
+#include "../sound/Playout.h"
+#endif
 
 /* Definitions ****************************************************************/
 #define SOUNDBUFLEN 102400
@@ -41,6 +44,9 @@
 
 /* Classes ********************************************************************/
 class CSoundOutAlsa : public CSoundOutInterface
+#ifdef HAVE_VVDEC
+    , public playout::TimedOutput
+#endif
 {
 public:
     CSoundOutAlsa();
@@ -56,6 +62,9 @@ public:
     bool Write(CVector<short>& psData);
 
     void Close();
+#ifdef HAVE_VVDEC
+    std::optional<playout::Time> queuedUntil() override;
+#endif
 	virtual std::string		GetVersion() { return "alsa audio output"; }
     virtual CSoundOutInterface* GetItem() override { return this; }
 
@@ -73,6 +82,11 @@ protected:
         }
         virtual void run();
         CSoundBuf SoundBuf;
+#ifdef HAVE_VVDEC
+        std::optional<playout::Time> deviceEnd;
+        int inFlight = 0;
+        bool accepted = false;
+#endif
         CSoundOutAlsa*  pSoundOut;
     protected:
         _SAMPLE tmpplaybuf[NUM_OUT_CHANNELS * FRAGSIZE];

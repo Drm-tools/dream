@@ -33,6 +33,9 @@
 #define DATA_H__3B0BA660_CA63_4344_BB2B_23E7A0D31912__INCLUDED_
 
 #include "sound/soundinterface.h"
+#ifdef HAVE_VVDEC
+#include "sound/Playout.h"
+#endif
 #ifdef HAVE_SDR_TX
 #include "sound/TxAudioCapture.h"
 #endif
@@ -155,6 +158,12 @@ public:
     }
     void SetSoundInterface(CSoundOutInterface* device) { pSound = device; }
     bool WriteAudio(const CVector<_SAMPLE>& samples, int size);
+#ifdef HAVE_VVDEC
+    std::optional<playout::Time> PlaybackEnd() {
+        auto* output = dynamic_cast<playout::TimedOutput*>(pSound);
+        return output ? output->queuedUntil() : std::nullopt;
+    }
+#endif
     void OpenPlayback(int rate, int samples) {
         if (!pSound) throw CGenErr("No sound output available");
         pSound->Init(rate, samples, true);
