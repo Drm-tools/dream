@@ -936,9 +936,9 @@ void CDRMPlot::SetupFACConst()
 	/* Set fixed scale */
 	SetQAMGrid(CS_1_SM);
 
-	/* Set marker symbol */
+	/* Set marker symbol, same color as in the combined chart */
 	plot->SetupCloud(CGraphWidget::CLOUD_1, CGraphWidget::SYM_ELLIPSE,
-		FAC_SYMBOL_SIZE, MainPenColorConst);
+		FAC_SYMBOL_SIZE, SpecLine2ColorPlot);
 }
 
 void CDRMPlot::SetupSDCConst(const ECodScheme eNewCoSc)
@@ -953,9 +953,9 @@ void CDRMPlot::SetupSDCConst(const ECodScheme eNewCoSc)
 	/* Set fixed scale */
 	SetQAMGrid(eNewCoSc);
 
-	/* Set marker symbol */
+	/* Set marker symbol, same color as in the combined chart */
 	plot->SetupCloud(CGraphWidget::CLOUD_1, CGraphWidget::SYM_ELLIPSE,
-		SDC_SYMBOL_SIZE, MainPenColorConst);
+		SDC_SYMBOL_SIZE, SpecLine1ColorPlot);
 }
 
 void CDRMPlot::SetupMSCConst(const ECodScheme eNewCoSc)
