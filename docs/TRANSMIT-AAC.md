@@ -35,8 +35,14 @@ first. A DRM-capable FDK remains the default. When FDK is absent or only
 has a standard AAC encoder, Dream can use native FAAC for transmission.
 xHE-AAC still requires the FDK fork.
 
-Use [DRM-enabled FAAC and FAAD3](https://github.com/FreewareAdvancedAudio/faac/pull/196)
-with the 960-sample transform and SBR enabled. The FAAC headers must include
+Use the [DRM Tools branch of FAAC and FAAD3](https://github.com/Drm-tools/faac/tree/drm-aac)
+while [upstream PR #196](https://github.com/FreewareAdvancedAudio/faac/pull/196)
+is under review. To get a fresh checkout from the Dream source directory, run
+
+    git clone --branch drm-aac https://github.com/Drm-tools/faac.git ../faac
+
+Build both libraries from the same revision as their headers. Keep the
+960-sample transform and SBR enabled. The FAAC headers must include
 `faac_encoder_info.drm_sbr_bits`. Enable the optional PS encoder for HE-AAC v2.
 From the Dream source directory, with the FAAC source tree in `../faac`, run
 

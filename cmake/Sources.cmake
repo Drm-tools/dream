@@ -137,6 +137,7 @@ if(USE_QT)
         src/GUI-QT/EPGDlg.cpp
         src/GUI-QT/EvaluationDlg.cpp
         src/GUI-QT/GeneralSettingsDlg.cpp
+        src/GUI-QT/GingaViewer.cpp
         src/GUI-QT/JLViewer.cpp
         src/GUI-QT/LiveScheduleDlg.cpp
         src/GUI-QT/MDITxDlg.cpp
@@ -144,6 +145,7 @@ if(USE_QT)
         src/GUI-QT/MultSettingsDlg.cpp
         src/GUI-QT/OpusCodecParams.cpp
         src/GUI-QT/Schedule.cpp
+        src/GUI-QT/SettingsFileDlg.cpp
         src/GUI-QT/SlideShowViewer.cpp
         src/GUI-QT/SoundCardSelMenu.cpp
         src/GUI-QT/StationsDlg.cpp

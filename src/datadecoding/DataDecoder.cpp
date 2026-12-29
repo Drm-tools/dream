@@ -32,6 +32,26 @@
 #include "Experiment.h"
 #include <iostream>
 
+// The PUC-Rio radio prototype uses the DRM domain, not DAB user application 1.
+bool CDataDecoder::IsGinga(const CDataParam& data)
+{
+    return data.ePacketModInd == CDataParam::PM_PACKET_MODE &&
+           data.eDataUnitInd == CDataParam::DU_DATA_UNITS &&
+           data.eAppDomain == CDataParam::AD_DRM_SPEC_APP && data.iUserAppIdent == 1;
+}
+
+GingaApplication CDataDecoder::GetGingaApplication(uint32_t service, bool includeFiles)
+{
+    GingaApplication app;
+    Lock();
+    if (!DoNotProcessData && ginga && ginga->service == service &&
+        eAppType[iServPacketID] == AT_GINGA)
+        app = ginga->snapshot(includeFiles);
+    Unlock();
+    return app;
+}
+
+
 CDataDecoder::CDataDecoder ():iServPacketID (0), DoNotProcessData (true),
 	Journaline(*new CJournaline()),
 	Experiment(*new CExperiment()),
@@ -228,6 +248,11 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 
 				switch (eAppType[iPacketID])
 				{
+				case AT_GINGA:
+					if (ginga && iPacketID == iServPacketID)
+						ginga->AddDataUnit(DataUnit[iPacketID].vecbiData);
+					break;
+
 				case AT_MOTSLIDESHOW:	/* MOTSlideshow */
 					/* Packet unit decoding */
 					MOTObject[iPacketID].
@@ -343,6 +368,7 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 
 	/* Init error flag */
 	DoNotProcessData = false;
+	ginga.reset();
 
 	/* Get current selected data service */
 	iCurSelDataServ = Parameters.GetCurSelDataService();
@@ -392,6 +418,9 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 			iNumDataPackets = iTotalNumInputBytes / iTotalPacketSize;
 
 			eAppType[iServPacketID] = GetAppType(Parameters.Service[iCurSelDataServ].DataParam);
+
+			if (eAppType[iServPacketID] == AT_GINGA)
+				ginga = std::make_unique<CGingaCarousel>(Parameters.Service[iCurSelDataServ].iServiceID);
 
 			/* Check, if service ID of Journaline application has
 			   changed, that indicates that a new transmission is
@@ -520,7 +549,9 @@ CDataDecoder::EAppType CDataDecoder::GetAppType(const CDataParam& DataParam)
 {
 	EAppType eAppType = AT_NOT_SUP;
 
-		/* Only DAB application supported */
+	if (IsGinga(DataParam))
+		return AT_GINGA;
+
 	if (DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
 	{
 		/* Get application identifier of current selected service, only

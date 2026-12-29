@@ -43,7 +43,7 @@
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QCloseEvent>
-#include <qwt_thermo.h>
+#include <qwt/qwt_thermo.h>
 #include "ui_DRMMainWindow.h"
 
 #include "CWindow.h"
@@ -67,6 +67,7 @@
 /* Classes ********************************************************************/
 class BWSViewer;
 class JLViewer;
+class GingaViewer;
 class SlideShowViewer;
 class CScheduler;
 
@@ -94,6 +95,7 @@ protected:
     CLogging*			pLogging;
     systemevalDlg*		pSysEvalDlg;
     BWSViewer*			pBWSDlg;
+    GingaViewer* pGingaDlg;
     JLViewer*			pJLDlg;
     SlideShowViewer*	pSlideShowDlg;
     MultSettingsDlg*	pMultSettingsDlg;

@@ -29,6 +29,8 @@ Open **Gain** to adjust the stages reported by the radio. If the driver offers
 automatic gain, turn it off to use manual gain. These controls apply to the
 open stream. Changing input or sample rate can reset them to the radio defaults.
 
+See [Ginga and NCLua](docs/GINGA.md) for interactive radio applications sent by WSCS.
+
 Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).
 
 Digital Radio Mondiale (DRM) is the digital radio standard for the long-,
@@ -113,6 +115,16 @@ To run the AAC and xHE-AAC round-trip tests, add
 For a Debian package, install the build dependencies from `debian/control`
 with `sudo apt build-dep .`, prepare the submodule and Qwt as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
+
+### Transmitting an audio file
+
+Tick **Audio from file** in the transmitter window and choose a WAV, FLAC, Ogg
+or other mono or stereo file which libsndfile can read (configure with
+`-DENABLE_SNDFILE=ON`; without it only raw 16-bit files such as `.pcm` work).
+Each start begins at the start of the file. With **Repeat** the file is played
+again and again, without it the transmitter stops at the end of the file. On the
+command line use `dream -t -I music.wav`; `audiofileloop=0` in the
+`[Transmitter]` section of `Dream.ini` turns the repetition off.
 
 ### macOS
 

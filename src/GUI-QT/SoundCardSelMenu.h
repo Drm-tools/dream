@@ -52,6 +52,8 @@ public:
         CTRx& ntrx,
         CFileMenu* pFileMenu,
         QWidget* parent = 0);
+    /* the worker thread is reading from the device while transmitting */
+    void SetInputDeviceEnabled(bool b) { menuInputDev->setEnabled(b); }
 
     void setModeE(bool wide) {
         // The Mode E input selector owns the SDR. Playback follows the codec.

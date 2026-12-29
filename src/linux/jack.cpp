@@ -26,6 +26,8 @@
  */
 
 #include <ctime>
+#include <chrono>
+#include <thread>
 #include "jack.h"
 #include <iostream>
 #include <cstdlib>
@@ -513,6 +515,10 @@ bool CSoundOutJack::Write(CVector<short> &psData) {
     Init(iSampleRate, iBufferSize, bBlocking);
 
   size_t bytes = psData.Size() * sizeof(short);
+  /* Blocking mode (transmitter): wait for room, the sound card sets the pace when the
+     input is an audio file. Give up when nothing is played. */
+  for (int i = 0; bBlocking && i < 500 && jack_ringbuffer_write_space(play_data.buff) < bytes; i++)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
   if (jack_ringbuffer_write(play_data.buff, (char *)&psData[0], bytes) <
       bytes) {
     play_data.overruns++;
@@ -522,6 +528,9 @@ bool CSoundOutJack::Write(CVector<short> &psData) {
 }
 
 void CSoundOutJack::Close() {
+  /* Transmitter: play what is still in the buffer, it is the end of the transmission */
+  for (int i = 0; bBlocking && !device_changed && i < 500 && jack_ringbuffer_read_space(play_data.buff) > 0; i++)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
   jack_port_disconnect(common_data.client, play_data.left);
   jack_port_disconnect(common_data.client, play_data.right);
   device_changed = true;
