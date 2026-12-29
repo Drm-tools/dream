@@ -83,9 +83,6 @@ jobs:
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
           libjack-jackd2-dev libasound2-dev
 
-    - name: Fetch pinned Qwt sources for Qt 6
-      run: cmake -P cmake/FetchQwt.cmake
-
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
       run: |
