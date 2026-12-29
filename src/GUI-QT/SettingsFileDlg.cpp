@@ -314,6 +314,11 @@ public:
         if (kind == Choice || kind == InputDevice || kind == OutputDevice)
         {
             QComboBox* combo = new QComboBox(parent);
+#ifdef Q_OS_MACOS
+            // The native editor is translucent. Cover the tree's display text
+            // while the editor remains open after dismissing its popup.
+            combo->setAutoFillBackground(true);
+#endif
             if (kind == Choice)
             {
                 for (const auto& choice : choices(options[i]))
