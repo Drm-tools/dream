@@ -47,6 +47,8 @@ class EPG
 	/* assignment operator to help MSVC8 */
 	EPG& operator=(const EPG&);
 
+    /* use the current data directory: it can change after construction */
+    void updateDirectory ();
     void loadChannels (const QString & fileName);
     void saveChannels (const QString & fileName);
     void addChannel (const std::string& label, uint32_t sid);
