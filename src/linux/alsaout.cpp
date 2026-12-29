@@ -57,6 +57,10 @@ void CSoundOutAlsa::Enumerate(vector<string>& choices, vector<string>& descripti
 
 void CSoundOutAlsa::CPlayThread::run()
 {
+    // Prime once. A live MSC burst may empty the software queue while
+    // ALSA still has audio. Waiting for another half-buffer at that point
+    // can starve the device before the next 400 ms burst arrives.
+    int threshold = SOUNDBUFLEN/2;
     while ( SoundBuf.keep_running ) {
         int fill;
 
@@ -64,7 +68,8 @@ void CSoundOutAlsa::CPlayThread::run()
         fill = SoundBuf.GetFillLevel();
         SoundBuf.unlock();
 
-        if ( fill > (FRAGSIZE * NUM_OUT_CHANNELS) ) {
+        if (fill >= threshold) {
+            threshold = FRAGSIZE * NUM_OUT_CHANNELS;
 
             // enough data in the buffer
 
@@ -98,14 +103,7 @@ void CSoundOutAlsa::CPlayThread::run()
 
         } else {
 
-            do {
-                msleep( 1 );
-
-                SoundBuf.lock();
-                fill = SoundBuf.GetFillLevel();
-                SoundBuf.unlock();
-
-            } while ((SoundBuf.keep_running) && ( fill < SOUNDBUFLEN/2 ));  // wait until buffer is at least half full
+            msleep(1);
         }
     }
     qDebug("Play Thread stopped");
