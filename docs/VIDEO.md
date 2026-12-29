@@ -1,19 +1,24 @@
-# Experimental H.266 video receiver
+# DRTV H.266 video receiver
 
-Dream can play the [DRTV trial format](https://github.com/rafael2k/DRTV)
-in the Qt receiver for DRM30 and DRM+ (Mode E). The trial uses DRM-domain
+Dream can play the [DRTV format](https://github.com/rafael2k/DRTV)
+in the Qt receiver for DRM30 and DRM+ (Mode E). The profile uses DRM-domain
 packet data units, a 121-byte packet data field and the reserved identifier
 `0xffff`. This identifier has no public assignment. Use it only in lab tests.
 
 ## Build and test
 
-The viewer is disabled by default. It requires Qt 6 and VVdeC. The DRTV
-repository includes the report, test captures and a script that builds
+New Qt 6 builds enable the viewer automatically when CMake finds the VVdeC 3
+package. Use `-DENABLE_VVC_VIDEO=OFF` to omit the viewer, or
+`-DENABLE_VVC_VIDEO=ON` to require VVdeC headers and a library. Set
+`-DENABLE_VVC_VIDEO=AUTO` to restore detection in an existing build directory.
+
+The DRTV repository includes the report, test captures and a script that builds
 the tested VVdeC and VVenC revisions in a local directory. Only the decoder
 is linked into Dream.
 
 With DRTV checked out next to Dream, run these commands from Dream's root.
-Include your usual build options for the Qt receiver.
+Include your usual Qwt and audio options. On Linux, add `-DENABLE_ALSA=ON`
+and `-DENABLE_VENDORED_FDK=ON` for the AAC playback example below.
 
 ```sh
 bash ../DRTV/build-vvc.sh "$PWD/build/vvc"
@@ -28,6 +33,17 @@ The transport test runs without captures. Setting `DRTV_VECTORS` adds a
 test that decodes 380 pictures across Mode A, B and E packet captures.
 
 ## Playback
+
+For a Mode E recording generated with [av.sh](https://github.com/rafael2k/DRTV/blob/main/av.sh),
+use the Qt receiver with AAC and an ALSA playback device on Linux.
+
+```sh
+build/video/dream --mode-e -f /absolute/path/to/bearer.iq192 -O default
+```
+
+Dream demodulates the recording, reassembles the H.266 access units and
+decodes them through the linked VVdeC library. The same receiver handles
+live SDR input. Audio and video play in Dream.
 
 Select the service marked **Video** and open **Multimedia** (Alt+U).
 The viewer starts decoding at a complete random access picture. After a
