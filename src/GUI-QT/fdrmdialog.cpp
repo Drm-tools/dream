@@ -38,6 +38,7 @@
 #include <QShowEvent>
 #include <QCloseEvent>
 #include <QObject>
+#include "SettingsFileDlg.h"
 #include "SlideShowViewer.h"
 #include "JLViewer.h"
 #ifdef QT_WEBENGINEWIDGETS_LIB
@@ -87,6 +88,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     pFileMenu = new CFileMenu(rx, this, menu_View);
     pSoundCardMenu = new CSoundCardSelMenu(rx, pFileMenu, this);
     menu_Settings->addMenu(pSoundCardMenu);
+    SettingsFileDlg::addToMenu(menu_Settings, rx, Settings, this);
     connect(&rx, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
     connect(&rx, SIGNAL(finished()), this, SLOT(OnWorkingThreadFinished()));
 
