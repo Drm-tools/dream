@@ -34,6 +34,10 @@ ctest --test-dir build/video -R '^video_' --output-on-failure
 
 The transport test runs without captures. Setting `DRTV_VECTORS` adds a
 test that decodes 380 pictures across Mode A, B and E packet captures.
+DRTV 001 V0.4.0 also supplies two full-rate progressive SD vectors. The
+`video_sd` test checks all 110 presentation times, the 720×576 and 720×480
+rasters and their respective 4:3 and 16:9 display aspect ratios. Reconfigure
+CMake after adding these vectors to an existing checkout.
 
 To reproduce the pinned upstream builds, run
 `bash ../DRTV/scripts/build-vvc.sh "$PWD/build/vvc"` and pass

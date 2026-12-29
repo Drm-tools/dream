@@ -2,6 +2,7 @@
 #include "datadecoding/VideoStream.h"
 #include "GUI-QT/VideoDecoder.h"
 #include <zlib.h>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -81,7 +82,8 @@ static void transport()
 
 // Drive the native video stages with the same demodulated captures as DRTV.
 // The outer packet CRC and service signalling are covered by Dream's receiver.
-static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, int expected)
+static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, int expected,
+                    int height=0, double aspect=0.)
 {
     std::ifstream input(path,std::ios::binary);
     check(bool(input),"missing capture");
@@ -104,7 +106,11 @@ static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, 
         for (auto& au : batch.units) {
             for (const auto& pic : decoder.decode(au,ticks)) {
                 check(!pic.image.isNull(),"null picture");
-                if (count) check(pic.pts>prev && pic.pts-prev<=9000,"picture timing");
+                if (height) {
+                    check(pic.image.size()==QSize(720,height),"SD raster");
+                    check(std::abs(pic.displayAspect-aspect)<1e-6,"SD display aspect");
+                    check(pic.pts==180000u+uint64_t(count)*(180000u/expected),"SD picture cadence");
+                } else if (count) check(pic.pts>prev && pic.pts-prev<=11250,"picture timing");
                 prev=pic.pts;
                 ++count;
             }
@@ -118,7 +124,11 @@ int main(int argc,char** argv)
 {
     timing();
     transport();
-    if (argc==2) {
+    if (argc==3 && std::string(argv[2])=="--sd") {
+        const std::string dir=argv[1];
+        capture(dir+"/sd-720x576-25.pkt",10,9000,50,576,4./3);
+        capture(dir+"/sd-720x480-30.pkt",10,9000,60,480,16./9);
+    } else if (argc==2) {
         const std::string dir=argv[1];
         capture(dir+"/airspy-a.pkt",16,36000,40);
         capture(dir+"/file-b.pkt",12,36000,40);

@@ -2,6 +2,7 @@
 #include "VideoDecoder.h"
 #include <vvdec/vvdec.h>
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace drmvideo {
@@ -61,7 +62,7 @@ Picture convert(const vvdecFrame& frame)
 
 struct Decoder::State {
     vvdecDecoder* handle;
-    uint64_t first, previous;
+    uint64_t first, previous, cadence = 0;
     explicit State(uint64_t pts) : first(pts), previous(pts)
     {
         vvdecParams params;
@@ -89,8 +90,16 @@ std::vector<Picture> Decoder::decode(AccessUnit& au, uint64_t frameTicks)
     }
     if (!state) return out;
     const auto step=pts-state->previous;
-    if (!au.randomAccess && (pts<=state->previous || step<6000 || pts-state->first>=180000))
-        throw std::runtime_error("Invalid picture timestamp");
+    if (!au.randomAccess) {
+        // DRTV 001 table A.1. Compare programme times after applying the
+        // packet anchor, which may change between successive pictures.
+        static constexpr uint64_t intervals[] = {11250,9000,7200,6000,3600,3000};
+        if (pts <= state->previous || pts-state->first >= 180000 ||
+            (state->cadence && step != state->cadence) ||
+            std::find(std::begin(intervals),std::end(intervals),step) == std::end(intervals))
+            throw std::runtime_error("Invalid picture timestamp");
+        state->cadence=step;
+    }
     state->previous=pts;
     vvdecAccessUnit input;
     vvdec_accessUnit_default(&input);
@@ -100,9 +109,9 @@ std::vector<Picture> Decoder::decode(AccessUnit& au, uint64_t frameTicks)
     input.ctsValid=true;
 
     // Drain the tail even when the file ends before the next random access
-    // point. The trial profile has constant cadence and two-second sequences.
+    // point. Each two-second sequence contains at most 60 pictures.
     const bool last=pts-state->first+step==180000;
-    for (int attempt=0; attempt<32; ++attempt) {
+    for (int attempt=0; attempt<=60; ++attempt) {
         vvdecFrame* raw=nullptr;
         const int result=attempt ? vvdec_flush(state->handle,&raw)
                                  : vvdec_decode(state->handle,&input,&raw);
