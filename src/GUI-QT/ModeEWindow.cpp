@@ -311,6 +311,10 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
             description.DataParam = packetParams(svc.packet);
             if (!text.isEmpty()) text += " · ";
             text += GetTypeString(description);
+            if (CDataDecoder::GetAppType(description.DataParam) == CDataDecoder::AT_VIDEO) {
+                const auto& stream = p.mux.streams[svc.packet.stream];
+                text += tr(" (%1 kbps allocated)").arg((stream.high+stream.low)*0.08,0,'f',2);
+            }
             bool multimedia = !svc.packet.domain || svc.packet.application != DAB_AT_EPG;
 #ifndef QT_WEBENGINEWIDGETS_LIB
             if (svc.packet.domain && svc.packet.application == DAB_AT_BROADCASTWEBSITE) {

@@ -718,19 +718,19 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
             /* Show, if a multimedia stream is connected to this service */
             if (service.DataParam.iStreamID != STREAM_ID_NOT_USED)
             {
+                const bool video = CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO;
                 if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP &&
                     service.DataParam.iUserAppIdent == DAB_AT_EPG)
                     text += tr(" + EPG"); /* EPG service */
                 else
                 {
-                    text += CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO
-                        ? tr(" + Video") : CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM");
+                    text += video ? tr(" + Video") : CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM");
                     /* Set multimedia service bit */
                     iMultimediaServiceBit |= 1 << i;
                 }
 
                 /* Bit-rate of connected data stream */
-                text += " (" + QString().setNum(rDataBitRate, 'f', 2) + " kbps)";
+                text += (video ? tr(" (%1 kbps allocated)") : tr(" (%1 kbps)")).arg(rDataBitRate, 0, 'f', 2);
             }
         }
         /* Data service */
@@ -1475,7 +1475,10 @@ void FDRMDialog::AddWhatsThisHelp()
            "turquoise text in the middle is the station label. This label may "
            "appear later than the magenta text since this information is "
            "transmitted in a different logical channel of a DRM stream. On the "
-           "right, the ID number connected with this service is shown.");
+           "right, the ID number connected with this service is shown.<br>"
+           "For video services, the video bitrate counts complete, CRC-checked pictures "
+           "received over the last two seconds. The allocated data rate in the service "
+           "list also includes headers and padding.");
 
 
     /* Service Selectors */
