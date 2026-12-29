@@ -1,0 +1,176 @@
+name: Build Macos
+
+permissions:
+  contents: write # draft release with the packages
+  packages: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'windows-tooling' ]
+    # A release: push its tag (git tag 2.4.0 && git push <remote> 2.4.0). The packages are
+    # attached to a draft release, to be checked and published by hand. Published releases
+    # are immutable in this repository: nothing can be attached to them.
+    tags: [ '[0-9]*' ]
+
+jobs:
+
+  build_deps:
+    runs-on: macos-15 # macos-26
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+      VCPKG_BINARY_SOURCES: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'clear' || format('clear;nuget,https://nuget.pkg.github.com/{0}/index.json,readwrite', github.repository_owner) }}
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
+      CCACHE_DIR: ${{ github.workspace }}/ccache
+      CCACHE_MAXSIZE: 8G
+      CCACHE_BASEDIR: ${{ github.workspace }}/b
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          path: vcpkg
+          ref: 5b16b55b2d45d8db0433a00bedbccefbee4aeff1
+
+          fetch-depth: 0
+
+      - run: ./bootstrap-vcpkg.bat -disableMetrics
+        working-directory: vcpkg
+
+      - name: Configure NuGet cache
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $nuget = & "$env:VCPKG_ROOT/vcpkg" fetch nuget
+          & $nuget sources add -Source "$env:FEED_URL" -Name GitHubPackages -UserName "$env:GITHUB_ACTOR" -Password "$env:GITHUB_TOKEN" -StorePasswordInClearText
+          & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-
+
+      - name: Install ccache
+        run: |
+          choco install ccache -y
+          $exe = (Get-ChildItem C:\ProgramData\chocolatey\lib\ccache -Recurse -Filter ccache.exe | Select-Object -First 1).FullName
+          "CCACHE_EXE=$($exe -replace '\\','/')" >> $env:GITHUB_ENV
+          Get-PSDrive -PSProvider FileSystem
+
+      - name: Build qtwebengine
+        timeout-minutes: 300
+        run: >-
+          & "$env:VCPKG_ROOT/vcpkg" install
+          --x-manifest-root=.
+          --x-install-root=${{ github.workspace }}/i
+          --triplet=arm64-darwin
+          --x-buildtrees-root=${{ github.workspace }}/b
+
+      - if: always()
+        run: '& $env:CCACHE_EXE -s'
+
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+
+  build:
+    runs-on: macos-15
+    needs: build_deps
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_INSTALLATION_ROOT: ${{ github.workspace }}/vcpkg
+      FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+      VCPKG_BINARY_SOURCES: "clear;nuget,https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json,readwrite"
+      CMAKE_TOOLCHAIN_FILE: ${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
+
+    steps:
+      - name: checkout project
+        uses: actions/checkout@v4
+
+      - name: checkout vcpkg
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          path: vcpkg
+          ref: 5b16b55b2d45d8db0433a00bedbccefbee4aeff1
+
+          fetch-depth: 0
+
+      - name: Bootstrap vcpkg
+        run: ./bootstrap-vcpkg.bat -disableMetrics
+        working-directory: vcpkg
+
+      - name: Configure GitHub Packages NuGet cache
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          $nuget = & "$env:VCPKG_ROOT\vcpkg.exe" fetch nuget
+          & $nuget sources add `
+            -Source "$env:FEED_URL" `
+            -StorePasswordInClearText `
+            -Name GitHubPackages `
+            -UserName "$env:GITHUB_ACTOR" `
+            -Password "$env:GITHUB_TOKEN"
+          & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
+
+      # cmake -B uses vcpkg to fetch or build dependencies 
+      - name: Configure CMake and fetch or make dependencies 
+        run: >-
+          cmake -B build
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_MANIFEST_DIR="$GITHUB_WORKSPACE"
+          -DVCPKG_TARGET_TRIPLET=arm64-darwin
+          -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=${{ github.workspace }}/b"
+        shell: pwsh
+    
+      - name: Build Qt 6 GUI
+        env:
+          QTBIN: ${{ env.VCPKG_INSTALLATION_ROOT }}/installed/arm64-darwin/bin")
+        shell: pwsh
+        run: |
+          $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/arm64-darwin/include"
+          options = \
+            '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',\
+            "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$QT_ROOT_DIR",\
+            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',\
+            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',\
+            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON', '-DENABLE_BWS=ON'
+          cmake -S . -B gui "$options"
+          cmake --build gui --parallel 4
+
+      - name: Build standalone console
+        run: |
+          $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/arm64-darwin/include"
+          options = \
+            '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', \
+            "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg", \
+            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON', \
+            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON', \
+            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON', '-DENABLE_BWS=ON'
+          cmake -S . -B cli "$options" -DUSE_QT=OFF
+          cmake --build cli --parallel 4
+
+      - name: Copy executables and DLLs to release folder
+        run: |
+          mkdir release
+          cp gui/dream release/dream
+          cp cli/dream release/cdream
+          macdeployqt --release --dir release release/dream
+          cp $Env:VCPKG_INSTALLATION_ROOT/installed/arm64-darwin/bin/*.dll release
+          cp COPYING release/COPYING.txt
+          cp libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dream-macos-15
+          path: bundle/*
