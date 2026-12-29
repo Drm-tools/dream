@@ -144,16 +144,19 @@ void CWindow::contextMenuEvent(QContextMenuEvent *event)
 	}
 }
 #if QT_VERSION >= 0x050000
-	/* On Qt 5 hideEvent is not generated on window minimize,
-	   so instead we force an hide event, this also have a
-	   side effect: the button is removed from the task bar.
-	   TODO behave like Qt 4 */
 bool CWindow::event(QEvent* pEvent)
 {
+#ifdef Q_OS_MACOS
+	// Cocoa owns minimization. A queued hide leaves the widget explicitly
+	// hidden when the Dock restores its native window, preventing repaints.
+	return QMainWindow::event(pEvent);
+#else
+	// Preserve the existing minimize-to-tray behaviour on other platforms.
 	bool result = QWidget::event(pEvent);
 	if(pEvent->type() == QEvent::WindowStateChange && isMinimized())
 		QTimer::singleShot(0, this, SLOT(hide()));
 	return result;
+#endif
 }
 #endif
 
@@ -239,6 +242,11 @@ void CWindow::OnDeleteWindow(QWidget* window)
 
 void CWindow::setVisible(bool visible)
 {
+#ifdef Q_OS_MACOS
+	// A View menu action calls show() even for an already minimized window.
+	if (visible && isMinimized())
+		setWindowState(windowState() & ~Qt::WindowMinimized);
+#endif
 	QMainWindow::setVisible(visible);
 	if (visible)
 	{
