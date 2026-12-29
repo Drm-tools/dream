@@ -181,7 +181,12 @@ void SoapyTxButton::configure()
     gainRow->addWidget(gain);
     gainRow->addWidget(range, 1);
     gainRow->addWidget(retry);
-    form->addRow(tr("Gain (dB)"), gainRow);
+    auto gainLabel = new QLabel(tr("Gain (dB)"));
+    form->addRow(gainLabel, gainRow);
+    auto amp = new QCheckBox;
+    amp->setToolTip(tr("The RF amplifier is independent of the IF gain. Leave it off unless needed."));
+    form->addRow(amp);
+    double ampDb = 0;
     auto gains = field(tr("Stage gains (dB)"), cfg.gains, tr("stage=value,stage=value"));
     auto bandwidth = field(tr("Filter bandwidth (Hz)"), cfg.bandwidth, tr("Device default"));
     auto antenna = field(tr("Antenna port"), cfg.antenna, tr("Device default"));
@@ -201,6 +206,11 @@ void SoapyTxButton::configure()
     auto refreshGain = [&] {
         debounce.stop();
         rate->setPlaceholderText(tr("Automatic"));
+        ampDb = 0;
+        amp->setChecked(false);
+        amp->hide();
+        gainLabel->setText(tr("Gain (dB)"));
+        form->setRowVisible(gains, true);
         gain->setEnabled(false);
         gain->setRange(0, 0);
         gain->setSpecialValueText(tr("N/A"));
@@ -242,7 +252,27 @@ void SoapyTxButton::configure()
             const auto& limits = probe->result;
             rate->setPlaceholderText(tr("Auto (%1)").arg(limits.defaultRate));
             const bool same = selection.device == cfg.device && selection.channel == cfg.channel;
-            if (limits.adjustable()) {
+            if (limits.separateAmp()) {
+                ampDb = limits.ampDb;
+                gainLabel->setText(tr("IF gain (VGA, dB)"));
+                gain->setSpecialValueText(QString());
+                gain->setDecimals(0);
+                gain->setRange(0, limits.vgaMax);
+                gain->setSingleStep(1);
+                gain->setEnabled(true);
+                gain->setValue(0);
+                range->setText(tr("0 to %1 dB").arg(limits.vgaMax));
+                amp->setText(tr("Enable RF amplifier (+%1 dB)").arg(ampDb));
+                amp->show();
+                form->setRowVisible(gains, false);
+                if (same) {
+                    const auto stages = QString::fromStdString(cfg.gains).split(',');
+                    for (const auto& pair : stages) {
+                        if (pair.startsWith("VGA=")) gain->setValue(pair.mid(4).toDouble());
+                        if (pair.startsWith("AMP=")) amp->setChecked(pair.mid(4).toDouble() == ampDb);
+                    }
+                }
+            } else if (limits.adjustable()) {
                 gain->setSpecialValueText(QString());
                 gain->setDecimals(limits.step > 0 && limits.step < 0.01 ? 4 : 2);
                 gain->setRange(limits.minimum, limits.maximum);
@@ -256,7 +286,7 @@ void SoapyTxButton::configure()
             } else {
                 range->setText(tr("No adjustable TX gain"));
             }
-            if (!limits.stages.empty()) {
+            if (!limits.separateAmp() && !limits.stages.empty()) {
                 QStringList names;
                 for (const auto& name : limits.stages)
                     names << QString::fromStdString(name);
@@ -295,9 +325,11 @@ void SoapyTxButton::configure()
     cfg.frequency = frequency->text().trimmed().toStdString();
     cfg.rate = rate->text().trimmed().toStdString();
     cfg.channel = channel->text().trimmed().toStdString();
-    cfg.gain = gain->isEnabled() ? QString::number(gain->value(), 'f', gain->decimals()).toStdString()
+    cfg.gain = !ampDb && gain->isEnabled() ? QString::number(gain->value(), 'f', gain->decimals()).toStdString()
                                  : std::string();
-    cfg.gains = gains->text().trimmed().toStdString();
+    cfg.gains = ampDb ? QString("AMP=%1,VGA=%2").arg(amp->isChecked() ? ampDb : 0)
+                                 .arg(gain->value()).toStdString()
+                      : gains->text().trimmed().toStdString();
     cfg.bandwidth = bandwidth->text().trimmed().toStdString();
     cfg.antenna = antenna->text().trimmed().toStdString();
     cfg.clock = clock->text().trimmed().toStdString();

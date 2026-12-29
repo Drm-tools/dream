@@ -32,6 +32,7 @@ CSoapySDRIn::~CSoapySDRIn()
 // CSoundInInterface methods
 bool CSoapySDRIn::Init(int iNewSampleRate, int iNewBufferSize, bool)
 {
+    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
     iBufferSize = iNewBufferSize;
     if (pStream && iNewSampleRate == iSampleRate)
         return false;
@@ -51,6 +52,7 @@ bool CSoapySDRIn::Init(int iNewSampleRate, int iNewBufferSize, bool)
         pStream = pDevice->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16);
         if (!pStream || pDevice->activateStream(pStream) != 0)
             throw std::runtime_error("Could not activate receiver stream");
+        controls.open(*pDevice);
         std::cerr << "SoapySDR RX: " << currentDev << " at " << iFrequency
                   << " Hz, " << iSampleRate << " S/s" << std::endl;
     } catch (const std::exception& e) {
@@ -108,7 +110,9 @@ void CSoapySDRIn::SaveSettings(CSettings& settings)
 
 bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
 {
+    std::unique_lock<std::recursive_mutex> lock(deviceMutex);
     if (!pStream) {
+        lock.unlock();
         // Keep the receiver responsive for another input selection after a failed open.
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return true;
@@ -131,6 +135,7 @@ bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
         Close();
         return true;
     }
+    lock.unlock();
     Parameter.Lock();
     r += Parameter.rSigStrengthCorrection;
     Parameter.SigStrstat.addSample(r);
@@ -142,6 +147,8 @@ bool CSoapySDRIn::Read(CVector<short>& psData, CParameter &Parameter)
 
 void CSoapySDRIn::Close()
 {
+    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
+    controls.close();
     if (pStream) {
         try { pDevice->deactivateStream(pStream); } catch (...) {}
         try { pDevice->closeStream(pStream); } catch (...) {}
@@ -183,6 +190,7 @@ std::string	CSoapySDRIn::GetItemName()
 
 void CSoapySDRIn::SetItem(std::string sNewDev)
 {
+    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
     // Retain the selected radio across stream restarts and later enumerations.
     const auto it = devices.find(sNewDev);
     const auto args = it == devices.end() ? SoapySDR::Kwargs() : it->second;
@@ -194,6 +202,7 @@ void CSoapySDRIn::SetItem(std::string sNewDev)
 
 void CSoapySDRIn::GetTunedFrequency(int &freq, bool)
 {
+    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
     if (pDevice)
         freq = int(pDevice->getFrequency(SOAPY_SDR_RX, 0) / 1000.0);
     else
@@ -202,8 +211,10 @@ void CSoapySDRIn::GetTunedFrequency(int &freq, bool)
 
 void CSoapySDRIn::SetFrequency(int freq, bool)
 {
-    iFrequency = freq * 1000;
-    fprintf(stderr, "CSoapySDRIn::SetFrequency(%d)\n", iFrequency);
+    std::lock_guard<std::recursive_mutex> lock(deviceMutex);
+    const long long hz = freq * 1000LL;
     if (pDevice)
-        pDevice->setFrequency(SOAPY_SDR_RX, 0, iFrequency);
+        pDevice->setFrequency(SOAPY_SDR_RX, 0, hz);
+    iFrequency = hz;
+    fprintf(stderr, "CSoapySDRIn::SetFrequency(%lld)\n", iFrequency);
 }

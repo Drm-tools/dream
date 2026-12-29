@@ -31,3 +31,10 @@ SOURCES += tst_drmaac.cpp \
     ../src/SDC/audioparam.cpp \
     ../src/util/CRC.cpp
 HEADERS += ../src/sourcedecoders/fdk_aac_codec.h ../src/sourcedecoders/fdk_aac_enc_codec.h
+
+# Cross-check native FAAC/FAAD3 with the independent FDK implementation.
+faac3 {
+    PKGCONFIG += faac faad3
+    DEFINES += USE_FAAC3
+    SOURCES += ../src/sourcedecoders/faac3_codec.cpp
+}
