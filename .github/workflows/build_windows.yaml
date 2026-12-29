@@ -69,7 +69,7 @@ jobs:
         shell: pwsh
         run: >-
           & "$env:VCPKG_ROOT\vcpkg.exe" install
-          --x-manifest-root=webengine
+          --x-manifest-root=.
           --x-install-root=D:/i
           --triplet=x64-windows
           --x-buildtrees-root=D:/b
