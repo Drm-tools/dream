@@ -245,6 +245,15 @@ if(ENABLE_MODE_E_TESTS)
         add_test(NAME modee_mdi COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_mdi.py" $<TARGET_FILE:dream>)
         if(ENABLE_VENDORED_FDK)
+            if(USE_QT)
+                add_executable(aac_stream_fixture DreamTests/aac_stream_fixture.cpp)
+                target_include_directories(aac_stream_fixture PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include")
+                target_link_libraries(aac_stream_fixture PRIVATE fdk-aac)
+                add_test(NAME icecast_aac COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/icecast_aac.py"
+                    $<TARGET_FILE:dream> $<TARGET_FILE:aac_stream_fixture>)
+                set_tests_properties(icecast_aac PROPERTIES TIMEOUT 65)
+            endif()
             if(ENABLE_DRTV_TX)
                 add_test(NAME video_tx COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/video_tx.py" $<TARGET_FILE:dream>)

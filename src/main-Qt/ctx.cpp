@@ -3,6 +3,7 @@
 #include <ctime>
 #include <exception>
 #include "ctx.h"
+#include "../sound/AacStream.h"
 #include "../DrmTransmitter.h"
 
 CTx::CTx(CDRMTransmitter& nTx, CTRx *parent): CTRx(parent), tx(nTx), eRunState(STOPPED), bWaitForStart(false), bQuit(false),
@@ -52,6 +53,10 @@ CTx::run()
 #ifdef HAVE_DRTV_TX
                 tx.video = wideband.video;
 #endif
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+                if (!wideband.audioStream.empty())
+                    tx.streamInput = makeAacStream(wideband.audioStream,modeEControl.stop);
+#endif
                 tx.Init();
                 /* Set run flag */
                 if (eRunState == STOP_REQUESTED || bQuit)
@@ -59,10 +64,16 @@ CTx::run()
                 eRunState = RUNNING;
 
                 /* Start the transmitter run routine */
+                int drainUntil = -1;
                 time_t tLastStatus = time(nullptr);
                 do
                 {
                     tx.process();
+                    if (tx.streamInput && tx.streamInput->IsEof()) {
+                        const int written = tx.GetTransData()->GetFramesWritten();
+                        if (drainUntil < 0) drainUntil = written + 7;
+                        if (written >= drainUntil) break;
+                    }
 #ifdef HAVE_DRTV_TX
                     if (tx.videoFinished()) break;
 #endif
@@ -162,6 +173,7 @@ void CTx::Restart()
 #ifdef HAVE_DRTV_TX
     tx.stopVideo = false;
 #endif
+    modeEControl.stop = false;
     if (modeE) {
 #ifdef HAVE_SDR_TX
         wideband.radio = sdrConfig();
@@ -169,7 +181,6 @@ void CTx::Restart()
         modeEControl.left = modeEControl.right = -100;
         modeEControl.underruns = 0;
         modeEControl.mdiFrames = 0;
-        modeEControl.stop = false;
     }
     eRunState = RESTART;
 }

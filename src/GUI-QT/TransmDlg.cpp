@@ -786,6 +786,22 @@ void TransmDialog::initModeE()
         if (!path.isEmpty()) selectAudioFile(path);
     });
 #endif
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+    icecast = new QCheckBox(tr("Icecast AAC"));
+    audioStream = new QLineEdit(QString::fromStdString(options.audioStream));
+    audioStream->setPlaceholderText(tr("https://server/live.aac"));
+    audioStream->setToolTip(tr("HTTP or HTTPS AAC stream (ADTS or LOAS)"));
+    audioStream->setClearButtonEnabled(true);
+    verticalLayout_6->insertWidget(2,icecast);
+    verticalLayout_6->insertWidget(3,audioStream);
+    connect(icecast,&QCheckBox::toggled,modeEInput,&QWidget::setDisabled);
+#ifdef HAVE_LIBSNDFILE
+    connect(icecast,&QCheckBox::toggled,browse,&QWidget::setDisabled);
+#endif
+    connect(icecast,&QCheckBox::toggled,audioStream,&QWidget::setVisible);
+    audioStream->hide();
+    icecast->setChecked(!options.audioStream.empty());
+#endif
     modeESlide = new QLineEdit(QString::fromStdString(options.slide));
     modeESlide->setPlaceholderText(tr("Optional PNG or JPEG"));
     modeESlide->setClearButtonEnabled(true);
@@ -961,6 +977,10 @@ void TransmDialog::updateVideoControls()
     GroupBoxData->setVisible(!wide && !video);
     modeEAudioBox->setVisible(wide && !video);
     videoPanel->setVisible(video);
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+    icecast->setVisible(!video);
+    audioStream->setVisible(!video && icecast->isChecked());
+#endif
     videoPanel->setMode(wide);
     ButtonCodec->setVisible(!video && (wide || iButtonCodecState == 0));
     soundMenu->menuAction()->setVisible(!wide);
@@ -1078,14 +1098,14 @@ bool TransmDialog::prepareModeE()
             QMessageBox::warning(this,tr("Audio codec"),tr("No DRM audio encoder available"));
             return false;
         }
-        if (modeEInput->currentIndex() < 0) {
+        if (options.audioStream.empty() && modeEInput->currentIndex() < 0) {
             QMessageBox::warning(this,tr("Audio input"),tr("Select a live input or an audio file."));
             return false;
         }
-        const bool file = modeEInput->currentData(Qt::UserRole+1).toBool();
+        const bool file = options.audioStream.empty() && modeEInput->currentData(Qt::UserRole+1).toBool();
         const auto source = modeEInput->currentData().toString().toStdString();
         options.file = file ? source : "";
-        options.input = file ? "" : source;
+        options.input = file || !options.audioStream.empty() ? "" : source;
         options.slide = modeESlide->text().toStdString();
         options.audio = modeEAudio();
         service.slideshow = !options.slide.empty();
@@ -1163,6 +1183,17 @@ void TransmDialog::OnButtonStartStop()
             auto& video = tx.modeEOptions().video;
             video = {};
             if (serviceType->currentIndex()==1 && !videoPanel->prepare(video)) return;
+#endif
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+            auto& stream = tx.modeEOptions().audioStream;
+            stream.clear();
+            if (!icecast->isHidden() && icecast->isChecked()) {
+                stream = audioStream->text().trimmed().toStdString();
+                if (stream.empty() || (!tx.isModeE() && !CheckBoxEnableAudio->isChecked())) {
+                    QMessageBox::warning(this,tr("Icecast AAC"),tr("Enable audio and enter an AAC mount URL."));
+                    return;
+                }
+            }
 #endif
             if (tx.isModeE()) {
                 if (!prepareModeE()) return;

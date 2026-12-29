@@ -709,6 +709,7 @@ SOURCES += \
     src/util/Utilities.cpp \
     src/Version.cpp \
     src/sound/soundnull.cpp \
+    src/sound/AacStream.cpp \
     src/sound/soundstdio.cpp \
     src/DrmTransceiver.cpp \
     src/MSC/logicalframe.cpp \

@@ -30,6 +30,7 @@ struct TxOptions {
     video_tx::Options video;
 #endif
     AudioOptions audio;
+    std::string audioStream; // transient HTTP(S) AAC source, never saved to Dream.ini
     std::string file, input, iqFile, slide, mdi;
 #ifdef HAVE_SDR_TX
     SoapyTxConfig radio;

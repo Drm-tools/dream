@@ -98,6 +98,7 @@ target_sources(dream PRIVATE
     src/sound/audiofilein.cpp
     src/sound/soundfactory.cpp
     src/sound/soundnull.cpp
+    src/sound/AacStream.cpp
     src/sound/soundstdio.cpp
     src/sourcedecoders/AudioCodec.cpp
     src/sourcedecoders/AudioSourceDecoder.cpp

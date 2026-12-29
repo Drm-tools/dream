@@ -269,6 +269,9 @@ CSettings::ParseArguments(int argc, char **argv)
         Put("command", "mode-e-robust-sdc", false);
     }
     Put("command", "mode-e", modeE);
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+    Put("command","audio-stream",string());
+#endif
     Put("command", "mode-e-service", -1);
 #ifdef HAVE_DRTV_TX
     Put("command","video",string());
@@ -283,6 +286,17 @@ CSettings::ParseArguments(int argc, char **argv)
 	for (int i = 1; i < argc; i++)
 	{
         if (string(argv[i]) == "--mode-e") continue;
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+        if (!bIsReceiver && string(argv[i]) == "--audio-stream") {
+            GetStringArgument(argc,argv,i,"--audio-stream","--audio-stream",strArgument);
+            if (strArgument.empty() || !Get("command","audio-stream").empty()) {
+                cerr << "Specify one Icecast AAC mount" << endl;
+                exit(1);
+            }
+            Put("command","audio-stream",strArgument);
+            continue;
+        }
+#endif
 #ifdef HAVE_DRTV_TX
         if (!bIsReceiver) {
             const string arg(argv[i]);
@@ -847,6 +861,9 @@ CSettings::UsageArguments()
         "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
         "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
         "  --video-qp <0..63>           initial VVC QP, --video-buffer <0..60> extra seconds (even)\n"
+#endif
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+        "  --audio-stream <URL>         transmit HTTP(S) Icecast AAC (ADTS or LOAS) with FDK\n"
 #endif
         "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"
         "  --mode-e-codec <name>       auto, aac (48 kHz), aac24, he-aac, he-aac-v2 or xhe-aac\n"

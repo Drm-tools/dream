@@ -135,7 +135,9 @@ dream -n -t --mode-e -f programme.wav --mode-e-label "Dream Test" --iq-out test.
 dream -n --mode-e -f test.iq192 -w decoded.wav
 ```
 
-The transmitter accepts a 48 kHz sound card (`-I device`), a mono or stereo
+Qt builds with FDK can take [Icecast AAC](TRANSMIT-AAC.md#icecast-aac-input)
+directly with `--audio-stream URL` or **Service 1 → Icecast AAC**.
+The transmitter also accepts a 48 kHz sound card (`-I device`), a mono or stereo
 file via libsndfile (`-f`), or interleaved 48 kHz stereo signed 16-bit PCM
 from standard input (`-n -I -`). Files at 44.1 or 48 kHz work with libsndfile.
 Builds with SpeexDSP also convert rates from 8 to 192 kHz divisible by 5,

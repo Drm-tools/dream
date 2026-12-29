@@ -44,6 +44,7 @@
 #include "MDI/MDISource.h"
 #include "Parameter.h"
 #include <atomic>
+#include <memory>
 #ifdef HAVE_DRTV_TX
 #include "drtv/VideoTx.h"
 #endif
@@ -107,6 +108,7 @@ public:
     std::atomic<bool> stopVideo{false};
     bool videoFinished() const { return programme && programme->finished(); }
 #endif
+    std::unique_ptr<CSoundInInterface> streamInput;
     void process();
     void Close()
     {
@@ -114,6 +116,10 @@ public:
         programme.reset();
 #endif
         ReadData.Stop();
+        if (streamInput) {
+            ReadData.SetSoundInterface(nullptr);
+            streamInput.reset();
+        }
         TransmitData.Stop();
         MDISource.Close();
     }

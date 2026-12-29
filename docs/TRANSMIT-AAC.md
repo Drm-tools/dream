@@ -3,6 +3,42 @@
 Dream can transmit DRM AAC, HE-AAC, HE-AAC v2 and xHE-AAC (ETSI ES 201 980 V4.3.1)
 through our fdk-aac fork, a git submodule in `libs/fdk-aac`.
 
+## Icecast AAC input
+
+The Qt 6 build with FDK accepts a mono or stereo AAC mount over HTTP
+or HTTPS in both DRM30 and DRM+. Select **Service 1 → Icecast AAC** in
+`dream -t`, enter the direct mount URL and choose the DRM output codec
+and bitrate as usual. The URL is held for the session only.
+
+Use `-DUSE_QT=ON -DENABLE_VENDORED_FDK=ON` to build this input.
+The same binary runs headless with `-n`. The following command records
+DRM+ I/Q to a file without using RF.
+
+```sh
+dream -n -t --mode-e --audio-stream http://127.0.0.1:8090/live.aac \
+    --iq-out radio.iq192
+```
+
+For DRM30, select the channel and audio parameters in Dream first.
+To write the modulated signal to a file, use
+
+```sh
+dream -n -t --audio-stream http://127.0.0.1:8090/live.aac -O - > radio.pcm
+```
+
+Qt Network requests the stream with ICY metadata disabled. Dream finds
+two consecutive ADTS or LOAS headers, so a connection can start inside
+a frame. For LOAS, repeat the mux configuration regularly to support
+late joins. FDK decodes to PCM and Dream converts the sample rate when
+needed. The transmitter encodes the audio again using the selected DRM
+profile and available MSC capacity. An SDR output uses the existing
+capture clock correction. This input needs neither FFmpeg nor DRTV.
+
+Use a direct AAC mount. WebM, MPEG-TS, playlists and interleaved ICY
+metadata are unsupported by this input. Network errors stop the
+transmitter. After restoring the source, start transmission again.
+See [DRTV transmission](VIDEO.md#transmit-from-dream) for video sources.
+
 ## Build
 
     git submodule update --init       # or clone with --recurse-submodules

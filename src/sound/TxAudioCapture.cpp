@@ -37,7 +37,7 @@ void CTxAudioCapture::Capture(CParameter& parameters)
         unsigned errors = 0;
         while (!input.Interrupted()) {
             const bool bad = input.Read(chunk, parameters);
-            if (input.Interrupted())
+            if (input.Interrupted() || input.IsEof())
                 return;
             if (bad) {
                 if (++errors >= 25)

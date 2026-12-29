@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "TxSession.h"
+#include "../sound/AacStream.h"
 #include "MdiInput.h"
 #include "../resample/TxClock.h"
 #include "../datadecoding/DataEncoder.h"
@@ -38,6 +39,11 @@ TxOptions::TxOptions(const CSettings& s)
 {
 #ifdef HAVE_DRTV_TX
     video = video_tx::fromSettings(s);
+#endif
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+    audioStream = s.Get("command","audio-stream");
+    if (!audioStream.empty() && (!file.empty() || !mdi.empty() || !s.Get("command","video").empty()))
+        throw std::invalid_argument("Choose one programme source (AAC stream, MDI, file or video)");
 #endif
     const auto name = s.Get("command","mode-e-codec",std::string("auto"));
     if (name == "aac") audio.codec = Profile::AAC48;
@@ -353,11 +359,12 @@ class Source {
     std::unique_ptr<ProgrammeFile> audio;
 #endif
     std::unique_ptr<CSoundFactoryIn> devices;
+    std::unique_ptr<CSoundInInterface> stream;
     CParameter parameters;
     CReadData input;
     bool pipe = false;
 public:
-    explicit Source(const TxOptions& options)
+    Source(const TxOptions& options, const std::atomic<bool>& stop)
     {
         parameters.SetNewAudSampleRate(AudioRate);
         parameters.FetchNewSampleRate();
@@ -369,30 +376,40 @@ public:
             throw std::runtime_error("Audio file input requires libsndfile. Use -I - for stereo PCM");
 #endif
         }
-        if (options.input == "-") {
+        if (options.input == "-" && options.audioStream.empty()) {
             pipe = true;
 #ifdef _WIN32
             _setmode(_fileno(stdin),_O_BINARY);
 #endif
             return;
         }
-        devices = std::make_unique<CSoundFactoryIn>(CSoundFactoryIn::Mode::Transmitter);
-        std::string name = options.input;
-        if (name.empty()) {
-            std::vector<std::string> names, descriptions;
-            devices->Enumerate(names,descriptions,name);
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+        if (!options.audioStream.empty()) {
+            stream = makeAacStream(options.audioStream,stop);
+            input.SetSoundInterface(stream.get());
+        } else
+#else
+        (void)stop;
+#endif
+        {
+            devices = std::make_unique<CSoundFactoryIn>(CSoundFactoryIn::Mode::Transmitter);
+            std::string name = options.input;
+            if (name.empty()) {
+                std::vector<std::string> names, descriptions;
+                devices->Enumerate(names,descriptions,name);
+            }
+            devices->SetItem(name);
+            if (devices->InvalidAudioInput() || !devices->IsSoundCard() || !devices->GetItem())
+                throw std::runtime_error("Select a sound card with -I or an audio file with -f");
+            input.SetSoundInterface(devices->GetItem());
         }
-        devices->SetItem(name);
-        if (devices->InvalidAudioInput() || !devices->IsSoundCard() || !devices->GetItem())
-            throw std::runtime_error("Select a sound card with -I or an audio file with -f");
-        input.SetSoundInterface(devices->GetItem());
 #ifdef HAVE_SDR_TX
         if (!options.radio.device.empty()) input.SetAudioClock(options.radio.levels);
 #endif
         input.OpenAudio(AudioRate,true);
     }
     ~Source() { input.Stop(); }
-    bool live() const { return bool(devices); }
+    bool live() const { return devices || stream; }
 
     void updateLevels(const CVector<short>& samples, TxControl& control)
     {
@@ -413,8 +430,8 @@ public:
                 throw std::runtime_error("Expected interleaved stereo PCM16 on standard input");
             return std::cin.gcount() > 0;
         }
-        if (!input.ReadAudio(parameters,samples)) throw std::runtime_error("Sound card capture failed");
-        return true;
+        if (!input.ReadAudio(parameters,samples)) throw std::runtime_error("Audio capture failed");
+        return !stream || !input.InputEnded();
     }
 };
 
@@ -587,7 +604,7 @@ void transmit(TxOptions options, TxControl& control)
     ProgrammeEncoder encoder;
     encoder.open(options);
     Modulator modulator(options.service);
-    Source source(options);
+    Source source(options,control.stop);
     Output output;
     CVector<short> audio(Block);
     // SDR setup can take several seconds. Finish it before starting the

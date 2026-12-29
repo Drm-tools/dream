@@ -371,7 +371,7 @@ void CDRMTransmitter::Init() {
 #else
   constexpr bool videoInput = false;
 #endif
-  if (!videoInput && !IsMDIInput() && soundinfactory.InvalidAudioInput())
+  if (!streamInput && !videoInput && !IsMDIInput() && soundinfactory.InvalidAudioInput())
     throw CGenErr("An SDR receiver cannot supply transmitter audio. Select an audio input and configure the radio under SDR output.");
 
   /* Fetch new sample rate if any */
@@ -380,12 +380,14 @@ void CDRMTransmitter::Init() {
 #ifdef HAVE_SDR_TX
   // Only live PCM has a second sample clock. MDI measures packet age instead.
   const bool live = !videoInput && !IsMDIInput() && !TransmitData.sdrConfig.device.empty() &&
-      soundinfactory.IsSoundCard() && GetInputDevice() != "-" && GetInputDevice() != "-mono" &&
+      (streamInput || (soundinfactory.IsSoundCard() && GetInputDevice() != "-" && GetInputDevice() != "-mono")) &&
       Parameters.Service[0].eAudDataFlag == CService::SF_AUDIO;
   ReadData.SetAudioClock(live ? TransmitData.sdrConfig.levels : nullptr);
 #endif
   if (IsMDIInput())
     InitMDI();
+  else if (streamInput)
+    ReadData.SetSoundInterface(streamInput.get());
   else if (!videoInput)
     ReadData.SetSoundInterface(soundinfactory.GetItem());
 

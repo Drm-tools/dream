@@ -91,6 +91,10 @@ protected:
     void chooseIQFile();
     void updateOutput();
     QComboBox* modeEInput;
+#if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
+    QCheckBox* icecast;
+    QLineEdit* audioStream;
+#endif
     QWidget* fileOutput;
     QLineEdit* iqPath;
     QLineEdit* modeESlide;
