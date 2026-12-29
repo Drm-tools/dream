@@ -62,9 +62,11 @@ playbackCallback(const void *inputBuffer, void *outputBuffer,
 {
     CPaCommon *This = (CPaCommon *) userData;
     (void) inputBuffer;			/* Prevent unused variable warning. */
-    long bytes = framesPerBuffer*2*sizeof(short);
-    long avail = PaUtil_GetRingBufferReadAvailable(&This->ringBuffer);
-    PaUtil_ReadRingBuffer(&This->ringBuffer, outputBuffer, (avail<bytes)?avail:bytes);
+    const long bytes = framesPerBuffer * 2 * sizeof(short);
+    const long copied = PaUtil_ReadRingBuffer(&This->ringBuffer, outputBuffer, bytes);
+    // The host can reuse this buffer while DRM sync is lost. Always fill it.
+    if (copied < bytes)
+        std::memset(static_cast<char*>(outputBuffer) + copied, 0, bytes - copied);
     if (statusFlags&paOutputUnderflow)
         This->xruns++;
     return 0;
@@ -109,10 +111,10 @@ CPaCommon::~CPaCommon()
 void
 CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions, string& defaultDevice)
 {
-    vector < string > tmp;
-
     names.clear();
+    devices.clear();
     descriptions.clear();
+    const PaDeviceIndex defaultIndex = is_capture ? Pa_GetDefaultInputDevice() : Pa_GetDefaultOutputDevice();
     int numDevices = Pa_GetDeviceCount();
     if (numDevices < 0)
         throw string("PortAudio error: ") + Pa_GetErrorText(numDevices);
@@ -133,6 +135,8 @@ CPaCommon::Enumerate(vector < string > &choices, vector < string > &descriptions
             }
             cerr<< api+deviceInfo->name << endl;
             names.push_back(api+deviceInfo->name);
+            if (i == defaultIndex)
+                defaultDevice = names.back();
             descriptions.push_back("");
             devices.push_back(i);
         }
@@ -172,7 +176,7 @@ CPaCommon::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
     else
         framesPerBuffer = 256;
 
-    blocking = bNewBlocking; /* TODO honour this */
+    blocking = bNewBlocking; /* honoured by Write() */
     iBufferSize = iNewBufferSize;
 
     ReInit();
@@ -299,7 +303,11 @@ CPaCommon::Close()
 {
     if (stream)
     {
-        int err = Pa_AbortStream(stream);
+        /* Transmitter: play what is still in the buffer, it is the end of the transmission */
+        const bool bDrain = !is_capture && blocking && Pa_IsStreamActive(stream) == 1;
+        for (int i = 0; bDrain && i < 500 && PaUtil_GetRingBufferReadAvailable(&ringBuffer) > 0; i++)
+            Pa_Sleep(10);
+        int err = bDrain ? Pa_StopStream(stream) : Pa_AbortStream(stream);
         if (err != paNoError)
         {
             cerr << "PortAudio error: " << Pa_GetErrorText(err) << endl;
@@ -358,6 +366,11 @@ CPaCommon::Write(CVector < short >&psData)
     size_t bytes = psData.Size() * sizeof(short);
 
     //cerr << "Write: got " << bytes << " can put " << PaUtil_GetRingBufferWriteAvailable(&ringBuffer) << endl;
+    /* Blocking mode (transmitter): wait for room, the sound card sets the pace when the input
+       is an audio file. Give up when nothing is played. */
+    for (int i = 0; blocking && i < 500 && Pa_IsStreamActive(stream) == 1
+             && PaUtil_GetRingBufferWriteAvailable(&ringBuffer) < int(bytes); i++)
+        Pa_Sleep(10);
     if (PaUtil_GetRingBufferWriteAvailable(&ringBuffer) < int(bytes))
         return false;			/* TODO use newer data in preference to draining old */
 

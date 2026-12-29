@@ -36,6 +36,7 @@
 #include "util/Settings.h"
 #include "util/FileTyper.h"
 #include "tuner.h"
+#include <algorithm>
 
 const int
 CDRMReceiver::MAX_UNLOCKED_COUNT = 2;
@@ -160,7 +161,13 @@ CDRMReceiver::SetInputDevice(string s)
         soundinfactory.Enumerate(names, descriptions, def);
         if (names.size() > 0) {
             if (device == "" || device == "default") {
-                device = def;
+                // Close File requests an empty input. Restore the device used
+                // before playback, even after switching between recordings.
+                if (device.empty() && !lastLiveInput.empty() &&
+                    std::find(names.begin(), names.end(), lastLiveInput) != names.end())
+                    device = lastLiveInput;
+                else
+                    device = def;
                 t = FileTyper::pcm;
             }
             else {
@@ -185,6 +192,8 @@ CDRMReceiver::SetInputDevice(string s)
         CSoundInInterface* pSound = soundinfactory.GetItem();
         ReceiveData.SetSoundInterface(pSound);
         CTuner *pTuner = dynamic_cast<CTuner*>(pSound);
+        if (soundinfactory.IsSoundCard() || pTuner)
+            lastLiveInput = device;
         fprintf(stderr, "Read pTuner = %p\n", pTuner);
         if (pTuner)
         {
@@ -1309,12 +1318,38 @@ CDRMReceiver::InitsForDataParam()
 
 void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
 {
-    if (pTuner != nullptr)
+    freq = -1;
+    if (pTuner != nullptr) {
         pTuner->GetTunedFrequency(freq, useOffset);
+        // Undo the front-end offset added in SetFrequency. Hamlib already
+        // accounts for its own mode-specific offset on a successful read.
+        if (freq > 0)
+            freq -= int(Parameters.FrontEndParameters.rTunerFrequencyOffset);
+    }
+}
+
+bool CDRMReceiver::InputIsTuner()
+{
+	return dynamic_cast<CTuner*>(soundinfactory.GetItem()) != nullptr;
+}
+
+void CDRMReceiver::FreqChanged(int iNewFreqkHz)
+{
+    Parameters.Lock();
+    Parameters.SetFrequency(iNewFreqkHz);
+    /* clear out AMSS data and re-initialise AMSS acquisition */
+    if (Parameters.eReceiverMode == RM_AM)
+        Parameters.ResetServicesStreams();
+    Parameters.Unlock();
+    WriteIQFile.NewFrequency(Parameters);
 }
 
 void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
+    // A tuner may reject the request. Only publish a successful change.
+    if(pTuner)
+        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
+
     Parameters.Lock();
     Parameters.SetFrequency(iNewFreqkHz);
     /* clear out AMSS data and re-initialise AMSS acquisition */
@@ -1327,8 +1362,6 @@ void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
         pUpstreamRSCI->SetFrequency(iNewFreqkHz, useOffset);
     }
 
-    if(pTuner)
-        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
 #if 0
     {
         FCD_MODE_ENUM fme;

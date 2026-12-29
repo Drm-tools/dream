@@ -28,7 +28,11 @@
 
 #include "TransmDlg.h"
 #include "SoundCardSelMenu.h"
+#include "SettingsFileDlg.h"
 #include <QCloseEvent>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QSpinBox>
 #include <QTreeWidget>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -36,6 +40,7 @@
 #include <QTextEdit>
 #include <QProgressBar>
 #include <QHeaderView>
+#include <QScrollArea>
 #include <QWhatsThis>
 #include "../main-Qt/ctx.h"
 #ifdef HAVE_SDR_TX
@@ -51,9 +56,15 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     pAACCodecDlg(nullptr),pOpusCodecDlg(nullptr), pSysTray(nullptr),
 	pActionStartStop(nullptr), bIsStarted(false),
 	iIDCurrentText(0), iServiceDescr(0),
-	bCloseRequested(false), iButtonCodecState(0)
+	bCloseRequested(false), iButtonCodecState(0), pSoundCardMenu(nullptr)
 {
 	setupUi(this);
+    // Keep service controls reachable on short screens and at high DPI.
+    auto *scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(takeCentralWidget());
+    setCentralWidget(scroll);
 #if QWT_VERSION < 0x060100
     ProgrInputLevel->setScalePosition(QwtThermo::BottomScale);
     ProgrInputLevelR->setScalePosition(QwtThermo::BottomScale);
@@ -342,7 +353,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 		RadioButtonXHEAAC->setChecked(true);
 		CheckBoxXHEStereo->setEnabled(true);
 		CheckBoxXHEStereo->setChecked(Service.AudioParam.eAudioMode != CAudioParam::AM_MONO);
-		ShowButtonCodec(false, 1);
+		ShowButtonCodec(true, 1);
 		break;
 
 	default:
@@ -419,6 +430,18 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
     menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+    QAction* settingsFileAction = SettingsFileDlg::addToMenu(menu_Settings, tx, Settings, this);
+    connect(menu_Settings, &QMenu::aboutToShow, this, [this, settingsFileAction] {
+        settingsFileAction->setEnabled(!tx.isRunning());
+    });
+    pSoundCardMenu = new CSoundCardSelMenu(tx, pFileMenu, this);
+    menu_Settings->addMenu(pSoundCardMenu);
+
+	/* Audio from a file */
+// 	strLiveInput = getSetting("liveinput", QString());
+// 	LineEditAudioFile->setText(getSetting("audiofile", QString()));
+// 	CheckBoxAudioFileLoop->setChecked(tx.GetAudioFileLoop());
+// 	OnInputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
 #ifdef HAVE_SDR_TX
     sdrButton = new SoapyTxButton(tx, this);
     statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
@@ -426,6 +449,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 
     // Route all entry points through the same dialog and TX interlock.
     auto sdrAction = menu_Settings->addAction(tr("SDR output…"));
+    menu_Settings->addAction(tr("TX spectrum…"), sdrButton, &SoapyTxButton::showSpectrum);
     connect(sdrAction, &QAction::triggered, sdrButton, &QPushButton::click);
     connect(menu_Settings, &QMenu::aboutToShow, this, [this, sdrAction] {
         sdrAction->setEnabled(!tx.isRunning());
@@ -478,6 +502,19 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	/* Check boxes */
 	connect(CheckBoxXHEStereo, &QCheckBox::toggled,
 			this, &TransmDialog::OnCheckBoxXHEStereo);
+
+	connect(CheckBoxAudioFile, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxAudioFile);
+
+	connect(CheckBoxAudioFileLoop, &QCheckBox::toggled,
+			this, &TransmDialog::OnToggleCheckBoxAudioFileLoop);
+
+	connect(PushButtonBrowseAudioFile, &QPushButton::clicked,
+			this, &TransmDialog::OnButtonBrowseAudioFile);
+
+	/* The file or a sound card can also be chosen in the menu */
+	connect(&tx, &CTx::InputDeviceChanged,
+			this, &TransmDialog::OnInputDeviceChanged);
 
 	connect(CheckBoxHighQualityIQ, &QCheckBox::toggled,
 			this, &TransmDialog::OnToggleCheckBoxHighQualityIQ);
@@ -764,6 +801,81 @@ void TransmDialog::OnButtonStartStop()
 	}
 }
 
+void TransmDialog::OnInputDeviceChanged(const QString& strDevice)
+{
+	const bool bIsFile = tx.IsAudioFileInput() && !strDevice.isEmpty();
+
+	if (bIsFile)
+	{
+		LineEditAudioFile->setText(strDevice);
+		putSetting("audiofile", strDevice);
+	}
+	else
+	{
+		strLiveInput = strDevice;
+		putSetting("liveinput", strDevice);
+	}
+	LineEditAudioFile->setEnabled(bIsFile);
+	LineEditAudioFile->setToolTip(LineEditAudioFile->text());
+	CheckBoxAudioFileLoop->setEnabled(bIsFile);
+
+	/* Only show the state, don't select the input again */
+	const QSignalBlocker blocker(CheckBoxAudioFile);
+	CheckBoxAudioFile->setChecked(bIsFile);
+}
+
+void TransmDialog::OnToggleCheckBoxAudioFile(bool bState)
+{
+	if (!bState)
+	{
+		tx.SetInputDevice(strLiveInput);
+		if (!tx.GetLastError().empty())
+			QMessageBox::warning(this, tr("Audio input"), QString::fromStdString(tx.GetLastError()));
+	}
+	else if (QFileInfo(LineEditAudioFile->text()).isFile())
+		SelectAudioFile(LineEditAudioFile->text());
+	else
+		OnButtonBrowseAudioFile();
+}
+
+void TransmDialog::OnToggleCheckBoxAudioFileLoop(bool bState)
+{
+	tx.SetAudioFileLoop(bState);
+}
+
+void TransmDialog::OnButtonBrowseAudioFile()
+{
+	const QString strFileName = QFileDialog::getOpenFileName(this, tr("Open Audio File"),
+		QFileInfo(LineEditAudioFile->text()).path(),
+#ifdef HAVE_LIBSNDFILE
+		tr("Audio Files") + " (*.wav *.flac *.ogg *.oga *.opus *.mp3 *.aif *.aiff *.au *.pcm);;" +
+#else
+		tr("Raw Audio Files") + " (*.pcm);;" +
+#endif
+		tr("All Files") + " (*)");
+
+	if (strFileName.isEmpty())
+		/* cancelled: the check box goes back to what is in use */
+		OnInputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
+	else
+		SelectAudioFile(strFileName);
+}
+
+void TransmDialog::SelectAudioFile(const QString& strFileName)
+{
+	const string strPrevious = tx.GetInputDevice();
+	const QString strPreviousFile = LineEditAudioFile->text();
+
+	tx.SetInputDevice(strFileName);
+	const string strError = tx.GetLastError();
+	if (!strError.empty())
+	{
+		LineEditAudioFile->setText(strPreviousFile);
+		tx.SetInputDevice(strPrevious);
+		QMessageBox::warning(this, tr("Audio input"), QString::fromStdString(strError));
+	}
+}
+
 void TransmDialog::OnToggleCheckBoxHighQualityIQ(bool bState)
 {
     tx.SetHighQualityIQ(bState);
@@ -836,6 +948,7 @@ void TransmDialog::EnableAudio(const bool bFlag)
 	if (bFlag)
 	{
 		/* Enable audio controls */
+		WidgetAudioFile->setEnabled(true);
 		GroupBoxCodec->setEnabled(true);
 		GroupBoxTextMessage->setEnabled(true);
 		ComboBoxProgramType->setEnabled(true);
@@ -862,6 +975,7 @@ void TransmDialog::EnableAudio(const bool bFlag)
 	else
 	{
 		/* Disable audio controls */
+		WidgetAudioFile->setEnabled(false);
 		GroupBoxCodec->setEnabled(false);
 		GroupBoxTextMessage->setEnabled(false);
 		ComboBoxProgramType->setEnabled(false);
@@ -1047,7 +1161,42 @@ void TransmDialog::OnButtonCodec()
             pAACCodecDlg->Toggle();
         }
     }
-    else {
+    else if (RadioButtonXHEAAC->isChecked()) {
+        CParameter& parameters = *tx.GetParameters();
+        parameters.Lock();
+        const int target = parameters.Service[0].AudioParam.iXheLoudness;
+        parameters.Unlock();
+
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("xHE-AAC Codec Parameters"));
+        auto* form = new QFormLayout(&dialog);
+        auto* channels = new QComboBox(&dialog);
+        channels->addItems({tr("Mono"), tr("Stereo")});
+        channels->setCurrentIndex(CheckBoxXHEStereo->isChecked() ? 1 : 0);
+        form->addRow(tr("&Channels"), channels);
+        auto* loudness = new QSpinBox(&dialog);
+        loudness->setRange(CAudioParam::XHE_MIN_LUFS, CAudioParam::XHE_MAX_LUFS);
+        loudness->setValue(target);
+        loudness->setSuffix(tr(" LUFS"));
+        loudness->setToolTip(tr("Target for the live loudness leveler. Dream also signals this value to receivers."));
+        form->addRow(tr("&Loudness target"), loudness);
+        form->addRow(tr("Sample rate"), new QLabel(tr("48 kHz"), &dialog));
+        form->addRow(tr("Bit rate"), new QLabel(tr("Automatic (DRM capacity)"), &dialog));
+        auto* help = new QLabel(tr("Dream uses mono if stereo does not fit the available bit rate."), &dialog);
+        help->setWordWrap(true);
+        form->addRow(help);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        form->addRow(buttons);
+        if (dialog.exec() == QDialog::Accepted) {
+            parameters.Lock();
+            parameters.Service[0].AudioParam.iXheLoudness = loudness->value();
+            parameters.Unlock();
+            CheckBoxXHEStereo->setChecked(channels->currentIndex() == 1);
+        }
+    }
+    else if (RadioButtonOPUS->isChecked()) {
         if (!pOpusCodecDlg)
         {
             const int iShortID = 0; // TODO
@@ -1441,7 +1590,7 @@ void TransmDialog::OnRadioCodec(int iID)
 
 	case 2:
 		eNewAudioCoding = CAudioParam::AC_xHE_AAC;
-		ShowButtonCodec(false, 1);
+		ShowButtonCodec(true, 1);
 		break;
 	}
 	CheckBoxXHEStereo->setEnabled(eNewAudioCoding == CAudioParam::AC_xHE_AAC);
@@ -1485,18 +1634,26 @@ void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
 
 void TransmDialog::DisableAllControlsForSet()
 {
+    // xHE-AAC channel and loudness signalling are fixed at encoder startup.
+    if (RadioButtonXHEAAC->isChecked())
+        ButtonCodec->setEnabled(false);
 	TabWidgetEnableTabs(TabWidgetParam, false);
 	TabWidgetEnableTabs(TabWidgetServices, false);
 
 	GroupInput->setEnabled(true); /* For run-mode */
+	pSoundCardMenu->SetInputDeviceEnabled(false);
 }
 
 void TransmDialog::EnableAllControlsForSet()
 {
+    if (RadioButtonXHEAAC->isChecked())
+        ButtonCodec->setEnabled(true);
 	TabWidgetEnableTabs(TabWidgetParam, true);
 	TabWidgetEnableTabs(TabWidgetServices, true);
 
 	GroupInput->setEnabled(false); /* For run-mode */
+	if (pSoundCardMenu)
+		pSoundCardMenu->SetInputDeviceEnabled(true);
 
 	/* Reset status bars */
 	ProgrInputLevel->setValue(RET_VAL_LOG_0);
@@ -1658,6 +1815,18 @@ void TransmDialog::AddWhatsThisHelp()
 	RadioButtonCurTimeLocal->setWhatsThis(strCurrentTime);
 	RadioButtonCurTimeUTC->setWhatsThis(strCurrentTime);
 	RadioButtonCurTimeUTCOffset->setWhatsThis(strCurrentTime);
+
+	/* Audio from a file */
+	const QString strAudioFile =
+		tr("<b>Audio from file:</b> Transmit an audio file instead of the "
+		"live audio input. Each start begins at the start of the file. With "
+		"<i>Repeat</i> the file is played again and again, without it the "
+		"transmitter stops at the end of the file.");
+
+	CheckBoxAudioFile->setWhatsThis(strAudioFile);
+	LineEditAudioFile->setWhatsThis(strAudioFile);
+	PushButtonBrowseAudioFile->setWhatsThis(strAudioFile);
+	CheckBoxAudioFileLoop->setWhatsThis(strAudioFile);
 
 	/* TODO: Services... */
 

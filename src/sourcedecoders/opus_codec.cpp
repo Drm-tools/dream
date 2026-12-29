@@ -26,6 +26,7 @@
  *
 \******************************************************************************/
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -477,7 +478,7 @@ void *opusDecDecode(
 		for (i=0,pos=0,pcm_pos=0; i<frames_per_packet; i++, pos+=sub_frame_bytes, pcm_pos+=pcm_len*dec->channels)
 		{
 			pcm_len = opus_decode(dec->od, &buffer[frame_extra_bytes+pos], sub_frame_bytes, dec->out_pcm+pcm_pos, OPUS_MAX_PCM_FRAME, !crc_ok);
-			if (pcm_len < 0)
+			if (pcm_len != OPUS_PCM_FRAME_SIZE)
 			{
 //				EPRINTF("opusDecDecode: opus_decode returned: %s\n", opus_strerror(pcm_len));
 				pcm_len = 0;
@@ -593,69 +594,27 @@ OpusCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
 CAudioCodec::EDecError
 OpusCodec::Decode(const vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVector<_REAL>& left, CVector<_REAL>& right)
 {
-    EDecError eDecError;
-    int iDecChannels;
-    bool bCurBlockOK = true;
-    /* Prepare data vector with CRC at the beginning (the definition with faad2 DRM interface) */
-    CVector<uint8_t> vecbyPrepAudioFrame(int(audio_frame.size()+1));
-    vecbyPrepAudioFrame[0] = aac_crc_bits;
+    if (!hOpusDecoder || !hOpusDecoder->od || audio_frame.empty() ||
+        audio_frame.size() > OPUS_MAX_DATA_FRAME)
+        return DECODER_ERROR_CORRUPTED;
 
-    for (size_t i = 0; i < audio_frame.size(); i++)
-        vecbyPrepAudioFrame[int(i + 1)] = audio_frame[i];
-    _SAMPLE *psDecOutSampleBuf = nullptr;
-	if (hOpusDecoder != nullptr)
-    {
-        psDecOutSampleBuf = (_SAMPLE *)opusDecDecode(hOpusDecoder,
-			eDecError,
-            iDecChannels,
-            &vecbyPrepAudioFrame[0],
-            vecbyPrepAudioFrame.size()
-                );
-	}
+    vector<uint8_t> packet(audio_frame.size() + 1);
+    packet[0] = aac_crc_bits;
+    std::copy(audio_frame.begin(), audio_frame.end(), packet.begin() + 1);
+    EDecError error;
+    int channels;
+    const auto *pcm = static_cast<const opus_int16*>(opusDecDecode(
+        hOpusDecoder, error, channels, packet.data(), packet.size()));
+    if (error != DECODER_ERROR_OK)
+        return error;
 
-    //========= TODO
-    int bUseReverbEffect;
-    int bCurBlockFaulty;
-    int iLenDecOutPerChan;
-    //========= END TODO
-
-    if (!(eDecError == CAudioCodec::DECODER_ERROR_CRC && bUseReverbEffect == false) && eDecError != CAudioCodec::DECODER_ERROR_OK)
-    {
-        //cerr << "Opus decode error" << endl;
-        bCurBlockOK = false;	/* Set error flag */
+    if (left.Size() != OPUS_PCM_FRAME_SIZE) left.Init(OPUS_PCM_FRAME_SIZE);
+    if (right.Size() != OPUS_PCM_FRAME_SIZE) right.Init(OPUS_PCM_FRAME_SIZE);
+    for (int i = 0; i < OPUS_PCM_FRAME_SIZE; ++i) {
+        left[i] = pcm[i * channels];
+        right[i] = pcm[i * channels + channels - 1];
     }
-    else
-    {
-        bCurBlockOK = true;
-        /* Opus can have FEC embeded, thus the audio frame is always OK */
-        if (eDecError != CAudioCodec::DECODER_ERROR_OK)
-            bCurBlockFaulty = true;
-
-        if(psDecOutSampleBuf) // might be dummy decoder
-        {
-            /* Conversion from _SAMPLE vector to _REAL vector for
-               resampling. ATTENTION: We use a vector which was
-               allocated inside the decoder! */
-            if (iDecChannels == 1)
-            {
-                /* Change type of data (short -> real) */
-                for (size_t i = 0; i < size_t(iLenDecOutPerChan); i++) {
-                    left[int(i)] = psDecOutSampleBuf[i];
-                    right[int(i)] = psDecOutSampleBuf[i];
-                }
-            }
-            else
-            {
-                /* Stereo */
-                for (size_t i = 0; i < size_t(iLenDecOutPerChan); i++)
-                {
-                    left[int(i)] = psDecOutSampleBuf[i * 2];
-                    right[int(i)] = psDecOutSampleBuf[i * 2 + 1];
-                }
-            }
-        }
-    }
-    return eDecError;
+    return DECODER_ERROR_OK;
 }
 
 void

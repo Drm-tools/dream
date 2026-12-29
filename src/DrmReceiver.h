@@ -182,6 +182,8 @@ public:
         pTuner = t;
     }
     void SetFrequency(int, bool useOffset = false);
+    bool InputIsTuner();
+    void FreqChanged(int iNewFreqkHz);
     void GetTunedFrequency(int& freq, bool useOffset = false);
     int GetFrequency()
     {
@@ -341,6 +343,7 @@ public:
     void CloseSoundInterfaces();
 
 protected:
+    std::string lastLiveInput;
     void SetInTrackingMode();
     void SetInTrackingModeDelayed();
     void InitsForAllModules();

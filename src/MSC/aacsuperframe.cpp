@@ -41,6 +41,11 @@ void AACSuperFrame::init(const CAudioParam &audioParam, const ERobMode eRobMode,
     case ERobMode::RM_NO_MODE_DETECTED:
         break;
     }
+    // Dream's experimental Opus framing uses twenty 20 ms packets. Unlike
+    // AAC it signals the last border too, so any trailing padding is ignored.
+    explicitLastBorder = audioParam.eAudioCoding == CAudioParam::AC_OPUS;
+    if (explicitLastBorder)
+        numFrames = 20;
     audioFrame.resize(numFrames);
     aacCRC.resize(numFrames);
     this->lengthPartA = lengthPartA;
@@ -49,43 +54,27 @@ void AACSuperFrame::init(const CAudioParam &audioParam, const ERobMode eRobMode,
 
 bool AACSuperFrame::header(CVectorEx<_BINARY>& header)
 {
-    bool ok = true;
-    unsigned numBorders = audioFrame.size()-1;
-    unsigned headerBits = 12*numBorders;
-    if (numBorders == 9) {
-        headerBits += 4;
+    const unsigned numBorders = unsigned(audioFrame.size()) - (explicitLastBorder ? 0 : 1);
+    headerBytes = (12 * numBorders + 7) / 8;
+    const size_t total = size_t(lengthPartA) + lengthPartB;
+    const size_t overhead = headerBytes + aacCRC.size();
+    if (total < overhead || total > size_t(header.Size() / 8))
+        return false;
+    const size_t payload = total - overhead;
+    size_t previous = 0;
+    for (unsigned n = 0; n < numBorders; ++n) {
+        size_t border = header.Separate(12);
+        if (border < previous) border += 4096; // Table 11 Note 2
+        if (border < previous || border > payload || (!explicitLastBorder && border == payload))
+            return false;
+        audioFrame[n].resize(border - previous);
+        previous = border;
     }
-    headerBytes = headerBits / 8;
-    unsigned crcBytes = audioFrame.size();
-    size_t audioPayloadLength = lengthPartA + lengthPartB - headerBytes - crcBytes; // Table 11 Note 1
-    size_t previous_border = 0;
-    size_t sumOfFrameLengths = 0;
-    for (size_t n = 0; n < numBorders; n++) {
-        unsigned frameBorder = header.Separate(12);
-        if(frameBorder<previous_border) frameBorder += 4096; // Table 11 Note 2
-        size_t frameLength = frameBorder-previous_border; // frame border in bytes
-        sumOfFrameLengths += frameLength;
-        if(sumOfFrameLengths<audioPayloadLength) {
-            audioFrame[n].resize(frameLength);
-            previous_border = frameBorder;
-        }
-        else {
-            ok = false;
-        }
-    }
-    if (numBorders == 9) {
-        // reserved
+    if (numBorders % 2)
         header.Separate(4);
-    }
-    size_t frameLength = audioPayloadLength - previous_border;
-    if(ok) {
-        sumOfFrameLengths += frameLength;
-    }
-    if(sumOfFrameLengths == audioPayloadLength) {
-        audioFrame[numBorders].resize(frameLength);
-        return true;
-    }
-    return false;
+    if (!explicitLastBorder)
+        audioFrame.back().resize(payload - previous);
+    return true;
 }
 
 bool AACSuperFrame::parse(CVectorEx<_BINARY>& asf)
@@ -97,10 +86,11 @@ bool AACSuperFrame::parse(CVectorEx<_BINARY>& asf)
     }
     // higher protected part
     unsigned higherProtectedBytes = 0;
-    if(lengthPartA>0) {
+    if (lengthPartA > headerBytes + aacCRC.size()) {
         higherProtectedBytes =  (lengthPartA-headerBytes-aacCRC.size())/numFrames;
     }
     for(size_t f=0; f<numFrames; f++) {
+        if (higherProtectedBytes > audioFrame[f].size()) return false;
         for (size_t b = 0; b < higherProtectedBytes; b++) {
             audioFrame[f][b] = asf.Separate(8);
         }

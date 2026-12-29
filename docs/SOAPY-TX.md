@@ -45,7 +45,8 @@ are appropriate for your setup.
    Select **Use SDR output instead of the sound card**.
    Click **Find devices** or enter the SoapySDR device arguments. Use a serial
    number when several devices share a driver.
-3. Enter the DRM reference frequency in Hz and a sample rate the radio supports.
+3. Enter the DRM reference frequency in Hz. Leave **Sample rate** blank to
+   use the value shown for the selected radio, or enter a supported rate.
    Select the TX channel. Dream opens the radio to read its gain range without
    starting a stream. If the query fails, check the device and click **Retry**.
 4. Check **Gain (dB)** before transmitting. Dream selects −6 dB when supported
@@ -59,6 +60,49 @@ are appropriate for your setup.
 
 The SDR selection lasts for this session. Opening the application again
 defaults to sound output unless the command line explicitly requests SDR TX.
+
+### USRP B100 on USB 2.0
+
+Dream defaults to 1 MS/s on a B100 and 8 MS/s on other devices. Both the
+audio and MDI transmitters use this selection. An explicit rate stays in
+effect when switching devices. Clear the field to restore automatic selection.
+
+At 8 MS/s, 16-bit I and Q require 32 MB/s before packet headers, already
+the [B100 link budget in UHD](https://github.com/EttusResearch/uhd/blob/v4.10.0.0/host/lib/usrp/b100/b100_impl.hpp).
+At 1 MS/s the payload is 4 MB/s. This setting changes the transport rate
+without changing the DRM channel bandwidth.
+
+If the SDR underrun counter grows, hover over the SDR button to check the
+actual rate and the separate live audio counters. Compare 1 and 2 MS/s
+with the same audio source and gain settings. Record the change in each
+counter over the same time interval.
+
+### Checking the transmitted I/Q
+
+Open **Settings → TX spectrum…** or use **TX spectrum…** next to the I/Q
+meter in the audio or MDI transmitter. Opening the analyzer does not start
+transmission or open another radio. It samples the digital stream accepted
+by SoapySDR after resampling and I/Q gain. A separate RF receiver is needed
+to measure the radio, amplifier, propagation or received SNR.
+
+* Zero on the horizontal axis is the configured DRM frequency. Use **Span**
+  to zoom out and look for images. **Full rate** includes the entire sampled band.
+* The cyan trace shows a Hann-windowed FFT in dBFS per bin. A bin-centred
+  complex tone at full scale reads 0 dBFS. **Peak hold** keeps the highest
+  observed level in each bin in orange until reset or a new transmission.
+* **99% bandwidth** excludes 0.5% of the snapshot's power at each edge of
+  the sampled band. Zooming the plot does not change this estimate.
+* **I/Q peak** is the largest complex magnitude in the snapshot. The full-scale
+  warning stays on for the session, including if gain protection blocks a
+  sample between snapshots.
+
+### HackRF TX gain
+
+When the driver offers both VGA and AMP, the dialog shows IF gain and an
+independent RF amplifier checkbox. The amplifier defaults to off. Raising
+IF gain leaves it off, including above 23 dB. The equivalent console setting
+is `--sdr-gains AMP=0,VGA=30`. A complete pair takes precedence over
+`--sdr-gain`. Aggregate gain alone still lets the driver switch the amplifier.
 
 ### Digital I/Q gain and peak level
 
@@ -112,7 +156,7 @@ audio input options. The console build also accepts these SDR options.
 | --- | --- | --- |
 | `--sdr-tx` | SoapySDR device arguments including driver | Off |
 | `--sdr-frequency` | DRM reference frequency in Hz | Required for SDR TX |
-| `--sdr-rate` | Device sample rate in complex samples/s | 8000000 |
+| `--sdr-rate` | Device sample rate in complex samples/s | 1000000 on USRP B100, 8000000 otherwise |
 | `--sdr-channel` | Zero-based TX channel | 0 |
 | `--sdr-gain` | Overall gain in dB | −6 dB when supported, otherwise minimum. Omitted for fixed gain. |
 | `--sdr-gains` | Comma-separated stage overrides such as `VGA=4` | None |

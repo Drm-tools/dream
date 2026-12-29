@@ -80,7 +80,7 @@ protected:
     int iMaxNumBitsDataBlocks;
     int iLengthDataFieldBytes;
     int iUsefulBitsSDC;
-    int iLastMinuteTransmitted;
+    int iLastMinuteTransmitted = -1;
 };
 
 class CSDCReceive

@@ -145,7 +145,7 @@ CAudioSourceDecoder::ProcessDataInternal(CParameter & Parameters)
                 eDecError = codec->Decode(audio_frame, aac_crc_bits, vecTempResBufOutCurLeft, vecTempResBufOutCurRight);
             }
 
-            iResOutBlockSize = vecTempResBufOutCurLeft.Size();
+            iResOutBlockSize = std::min(vecTempResBufOutCurLeft.Size(), vecTempResBufOutCurRight.Size());
 
             bCurBlockOK = (eDecError == CAudioCodec::DECODER_ERROR_OK);
 
@@ -182,15 +182,6 @@ CAudioSourceDecoder::ProcessDataInternal(CParameter & Parameters)
         {
             /* Increment correctly decoded audio blocks counter */
             iNumCorDecAudio++;
-        }
-
-        {
-            double l = 0.0, r = 0.0;
-            for(int i=0; i<vecTempResBufOutCurLeft.Size(); i++) {
-                l += vecTempResBufOutCurLeft[i];
-                r += vecTempResBufOutCurRight[i];
-            }
-            //cerr << "energy after resampling and reverb left " << (l/vecTempResBufOutCurLeft.Size()) << " right " << (l/vecTempResBufOutCurRight.Size()) << endl;
         }
 
         Parameters.Lock();
@@ -255,9 +246,6 @@ CAudioSourceDecoder::InitInternal(CParameter & Parameters)
         /* Init counter for correctly decoded audio blocks */
         iNumCorDecAudio = 0;
 
-        /* Init "audio was ok" flag */
-        bAudioWasOK = true;
-
          /* Get number of total input bits for this module */
          iInputBlockSize = Parameters.iNumAudioDecoderBits;
 
@@ -301,8 +289,11 @@ CAudioSourceDecoder::InitInternal(CParameter & Parameters)
             pAudioSuperFrame = p;
         }
         else {
+            const int partA = Parameters.Stream[curAudioStreamID].iLenPartA;
+            if (partA < 0 || partA > iTotalFrameSize)
+                throw CInitErr(ET_AUDDECODER);
             AACSuperFrame *p = new AACSuperFrame();
-            p->init(service.AudioParam,  Parameters.GetWaveMode(), unsigned(Parameters.Stream[curAudioStreamID].iLenPartA), unsigned(Parameters.Stream[curAudioStreamID].iLenPartB));
+            p->init(service.AudioParam, Parameters.GetWaveMode(), unsigned(partA), unsigned(iTotalFrameSize - partA));
             pAudioSuperFrame = p;
         }
         /* Get decoder instance */

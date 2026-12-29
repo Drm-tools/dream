@@ -30,6 +30,7 @@
 
 #include <QMessageBox>
 #include <QMenuBar>
+#include "SettingsFileDlg.h"
 #include <QString>
 #include <QLabel>
 #include <QRadioButton>
@@ -68,6 +69,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	/* Add file and sound card menu */
 	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
 	menu_Settings->addMenu(pSoundCardMenu);
+	SettingsFileDlg::addToMenu(menu_Settings, rx, Settings, this);
 
 	connect(action_Stations_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewStationsDlg()));
 	connect(action_Live_Schedule_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewLiveScheduleDlg()));
@@ -129,9 +131,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	PhaseDial->scaleDraw()->enableComponent(QwtAbstractScaleDraw::Labels, false);
 #endif
 
-#ifdef HAVE_SPEEX
-    SpinBoxNoiRedLevel->setValue(rx.GetAMNoiseReductionLevel());
-#else
+#ifndef HAVE_SPEEX
 	RadioButtonNoiRedSpeex->hide();
 	SpinBoxNoiRedLevel->hide();
 #endif
@@ -358,6 +358,7 @@ void AnalogDemDlg::UpdateControls()
 #ifdef HAVE_SPEEX
 	/* Set speex spinbox enable state */
 	SpinBoxNoiRedLevel->setEnabled(RadioButtonNoiRedSpeex->isChecked());
+    SpinBoxNoiRedLevel->setValue(rx.GetAMNoiseReductionLevel());
 #endif
 
 	/* Set filter bandwidth */

@@ -5,6 +5,7 @@
 class CTx;
 class QLabel;
 class QSlider;
+class TxSpectrumDlg;
 
 // Shared by the audio transmitter and the MDI modulator.
 class SoapyTxButton : public QPushButton
@@ -12,11 +13,13 @@ class SoapyTxButton : public QPushButton
 public:
     SoapyTxButton(CTx& tx, QWidget* parent);
     void refresh();
+    void showSpectrum();
     QWidget* levelControls() const { return controls; }
 private:
     CTx& tx;
     QWidget* controls;
     QSlider* slider;
     QLabel* peak;
+    TxSpectrumDlg* spectrum = nullptr;
     void configure();
 };

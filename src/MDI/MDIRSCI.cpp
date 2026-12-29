@@ -555,7 +555,7 @@ void CDownstreamDI::poll()
 /******************************************************************************\
 * DI receive status, send control                                             *
 \******************************************************************************/
-CUpstreamDI::CUpstreamDI() : source(nullptr), sink(), bUseAFCRC(true), bMDIOutEnabled(true)
+CUpstreamDI::CUpstreamDI() : source(nullptr), sink(), bUseAFCRC(true), bMDIOutEnabled(false)
 {
 	/* Init constant tag */
 	TagItemGeneratorProTyRSCI.GenTag();

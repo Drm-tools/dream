@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "SoapyTxDlg.h"
+#include "TxSpectrumDlg.h"
 #include "../main-Qt/ctx.h"
 #include "../sound/SoapyTx.h"
 #include <QCheckBox>
@@ -19,17 +20,17 @@
 
 namespace {
 // Opening a USB or network radio can take seconds. Never start a stream here.
-class GainProbe : public QThread
+class DeviceProbe : public QThread
 {
 public:
     SoapyTxConfig selection;
-    SoapyTxGain result;
+    SoapyTxDeviceInfo result;
     QString error;
 
     void run() override
     {
         try {
-            result = selection.probeGain();
+            result = selection.probe();
         } catch (const std::exception& e) {
             error = QString::fromUtf8(e.what());
         } catch (...) {
@@ -63,6 +64,10 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     row->addWidget(gain);
     row->addWidget(slider, 1);
     row->addWidget(peak);
+    auto analyze = new QPushButton(tr("TX spectrum…"));
+    analyze->setToolTip(tr("Monitor the digital I/Q samples sent to the SDR"));
+    row->addWidget(analyze);
+    connect(analyze, &QPushButton::clicked, this, &SoapyTxButton::showSpectrum);
     auto showGain = [this, gain](int value) {
         gain->setText(tr("I/Q +%1 dB").arg(value / 10.0, 0, 'f', 1));
         this->tx.sdrConfig().levels->gainDb = value / 10.0f;
@@ -72,6 +77,15 @@ SoapyTxButton::SoapyTxButton(CTx& tx, QWidget* parent)
     connect(slider, &QSlider::valueChanged, this, showGain);
     refresh();
     connect(this, &QPushButton::clicked, this, &SoapyTxButton::configure);
+}
+
+void SoapyTxButton::showSpectrum()
+{
+    if (!spectrum)
+        spectrum = new TxSpectrumDlg(tx, parentWidget());
+    spectrum->showNormal();
+    spectrum->raise();
+    spectrum->activateWindow();
 }
 
 void SoapyTxButton::refresh()
@@ -93,6 +107,9 @@ void SoapyTxButton::refresh()
             ? tr("SDR TX · %1 Hz · %2 underruns").arg(frequency).arg(tx.sdrUnderruns())
             : tr("Configure SDR output… · %1 Hz").arg(frequency);
         QString detail = QString::fromStdString(cfg.device);
+        const double actual = cfg.levels->sampleRate.load();
+        if (tx.isRunning() && actual > 0)
+            detail += tr("\nSDR output: %1 S/s").arg(actual, 0, 'f', 0);
         if (tx.isRunning() && cfg.levels->audioClock) {
             label += tr(" · Audio %1 ppm").arg(cfg.levels->audioPpm.load(), 0, 'f', 1);
             detail += tr("\nAudio input: %1 underruns, %2 overruns")
@@ -150,7 +167,9 @@ void SoapyTxButton::configure()
         return edit;
     };
     auto frequency = field(tr("DRM frequency (Hz)"), cfg.frequency, tr("Required"));
-    auto rate = field(tr("Sample rate (S/s)"), cfg.rate, tr("Device sample rate"));
+    auto rate = field(tr("Sample rate (S/s)"), cfg.rate, tr("Automatic"));
+    rate->setClearButtonEnabled(true);
+    rate->setToolTip(tr("Clear to use the default for the selected radio."));
     auto channel = field(tr("TX channel"), cfg.channel, tr("Zero-based index"));
     auto gain = new QDoubleSpinBox;
     gain->setDecimals(2);
@@ -162,7 +181,12 @@ void SoapyTxButton::configure()
     gainRow->addWidget(gain);
     gainRow->addWidget(range, 1);
     gainRow->addWidget(retry);
-    form->addRow(tr("Gain (dB)"), gainRow);
+    auto gainLabel = new QLabel(tr("Gain (dB)"));
+    form->addRow(gainLabel, gainRow);
+    auto amp = new QCheckBox;
+    amp->setToolTip(tr("The RF amplifier is independent of the IF gain. Leave it off unless needed."));
+    form->addRow(amp);
+    double ampDb = 0;
     auto gains = field(tr("Stage gains (dB)"), cfg.gains, tr("stage=value,stage=value"));
     auto bandwidth = field(tr("Filter bandwidth (Hz)"), cfg.bandwidth, tr("Device default"));
     auto antenna = field(tr("Antenna port"), cfg.antenna, tr("Device default"));
@@ -181,6 +205,12 @@ void SoapyTxButton::configure()
     auto ok = buttons->button(QDialogButtonBox::Ok);
     auto refreshGain = [&] {
         debounce.stop();
+        rate->setPlaceholderText(tr("Automatic"));
+        ampDb = 0;
+        amp->setChecked(false);
+        amp->hide();
+        gainLabel->setText(tr("Gain (dB)"));
+        form->setRowVisible(gains, true);
         gain->setEnabled(false);
         gain->setRange(0, 0);
         gain->setSpecialValueText(tr("N/A"));
@@ -204,7 +234,7 @@ void SoapyTxButton::configure()
             return;
         }
         probing = true;
-        auto probe = new GainProbe;
+        auto probe = new DeviceProbe;
         probe->selection.device = device->currentText().trimmed().toStdString();
         probe->selection.channel = channel->text().trimmed().toStdString();
         connect(probe, &QThread::finished, &dialog, [&, probe] {
@@ -220,8 +250,29 @@ void SoapyTxButton::configure()
                 return;
             }
             const auto& limits = probe->result;
+            rate->setPlaceholderText(tr("Auto (%1)").arg(limits.defaultRate));
             const bool same = selection.device == cfg.device && selection.channel == cfg.channel;
-            if (limits.adjustable()) {
+            if (limits.separateAmp()) {
+                ampDb = limits.ampDb;
+                gainLabel->setText(tr("IF gain (VGA, dB)"));
+                gain->setSpecialValueText(QString());
+                gain->setDecimals(0);
+                gain->setRange(0, limits.vgaMax);
+                gain->setSingleStep(1);
+                gain->setEnabled(true);
+                gain->setValue(0);
+                range->setText(tr("0 to %1 dB").arg(limits.vgaMax));
+                amp->setText(tr("Enable RF amplifier (+%1 dB)").arg(ampDb));
+                amp->show();
+                form->setRowVisible(gains, false);
+                if (same) {
+                    const auto stages = QString::fromStdString(cfg.gains).split(',');
+                    for (const auto& pair : stages) {
+                        if (pair.startsWith("VGA=")) gain->setValue(pair.mid(4).toDouble());
+                        if (pair.startsWith("AMP=")) amp->setChecked(pair.mid(4).toDouble() == ampDb);
+                    }
+                }
+            } else if (limits.adjustable()) {
                 gain->setSpecialValueText(QString());
                 gain->setDecimals(limits.step > 0 && limits.step < 0.01 ? 4 : 2);
                 gain->setRange(limits.minimum, limits.maximum);
@@ -229,13 +280,13 @@ void SoapyTxButton::configure()
                 bool valid = false;
                 const double previous = QString::fromStdString(cfg.gain).toDouble(&valid);
                 gain->setValue(same && valid && previous >= limits.minimum && previous <= limits.maximum
-                               ? previous : limits.defaultValue());
+                               ? previous : limits.defaultGain());
                 gain->setEnabled(true);
                 range->setText(tr("%1 to %2 dB").arg(limits.minimum).arg(limits.maximum));
             } else {
                 range->setText(tr("No adjustable TX gain"));
             }
-            if (!limits.stages.empty()) {
+            if (!limits.separateAmp() && !limits.stages.empty()) {
                 QStringList names;
                 for (const auto& name : limits.stages)
                     names << QString::fromStdString(name);
@@ -258,8 +309,9 @@ void SoapyTxButton::configure()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         if (enabled->isChecked() && (device->currentText().trimmed().isEmpty() ||
-                !(frequency->text().toDouble() > 0) || !(rate->text().toDouble() > 0))) {
-            QMessageBox::warning(&dialog, tr("SoapySDR"), tr("Enter a device, frequency and sample rate."));
+                !(frequency->text().toDouble() > 0) ||
+                (!rate->text().trimmed().isEmpty() && !(rate->text().toDouble() > 0)))) {
+            QMessageBox::warning(&dialog, tr("SoapySDR"), tr("Enter a device and positive frequency. Use a positive sample rate or leave it blank for automatic selection."));
             return;
         }
         dialog.accept();
@@ -273,9 +325,11 @@ void SoapyTxButton::configure()
     cfg.frequency = frequency->text().trimmed().toStdString();
     cfg.rate = rate->text().trimmed().toStdString();
     cfg.channel = channel->text().trimmed().toStdString();
-    cfg.gain = gain->isEnabled() ? QString::number(gain->value(), 'f', gain->decimals()).toStdString()
+    cfg.gain = !ampDb && gain->isEnabled() ? QString::number(gain->value(), 'f', gain->decimals()).toStdString()
                                  : std::string();
-    cfg.gains = gains->text().trimmed().toStdString();
+    cfg.gains = ampDb ? QString("AMP=%1,VGA=%2").arg(amp->isChecked() ? ampDb : 0)
+                                 .arg(gain->value()).toStdString()
+                      : gains->text().trimmed().toStdString();
     cfg.bandwidth = bandwidth->text().trimmed().toStdString();
     cfg.antenna = antenna->text().trimmed().toStdString();
     cfg.clock = clock->text().trimmed().toStdString();

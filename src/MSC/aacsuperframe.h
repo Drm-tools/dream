@@ -15,6 +15,7 @@ public:
 private:
     unsigned lengthPartA, lengthPartB, superFrameDurationMilliseconds;
     unsigned headerBytes;
+    bool explicitLastBorder = false;
     std::vector<uint8_t> aacCRC;
     bool header(CVectorEx<_BINARY>&);
 };

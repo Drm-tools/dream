@@ -90,10 +90,20 @@ size_t txChannel(Device& radio, const std::string& value)
     return size_t(channel);
 }
 
-SoapyTxGain gainRange(Device& radio, size_t ch)
+unsigned defaultTxRate(Device& radio)
+{
+    // SoapyUHD exposes the UHD device type as its driver key. At 8 MS/s
+    // sc16 alone consumes the B100's 32 MB/s USB budget before framing.
+    const auto key = radio.getDriverKey();
+    if (key == "b100" || (key == "uhd" && radio.getHardwareKey() == "B100"))
+        return 1000000;
+    return 8000000;
+}
+
+SoapyTxDeviceInfo gainRange(Device& radio, size_t ch)
 {
     const auto range = radio.getGainRange(tx, ch);
-    SoapyTxGain info;
+    SoapyTxDeviceInfo info;
     info.minimum = range.minimum();
     info.maximum = range.maximum();
     info.step = range.step();
@@ -107,17 +117,18 @@ float sampleScale(float db)
     return std::pow(10.0f, db / 20.0f);
 }
 
-void storeSample(float& out, float value) { out = value; }
-void storeSample(short& out, float value)
+bool storeSample(float& out, float value) { out = value; return true; }
+bool storeSample(short& out, float value)
 {
     // Round only after checking the positive endpoint of signed 16-bit I/Q.
     if (value >= 32767.5f)
-        throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
+        return false;
     out = static_cast<short>(std::round(value));
+    return true;
 }
 }
 
-double SoapyTxGain::defaultValue() const
+double SoapyTxDeviceInfo::defaultGain() const
 {
     const double preferred = -6.0;
     if (preferred < minimum || preferred > maximum)
@@ -130,15 +141,22 @@ double SoapyTxGain::defaultValue() const
     return preferred;
 }
 
-SoapyTxGain SoapyTxConfig::probeGain() const
+SoapyTxDeviceInfo SoapyTxConfig::probe() const
 {
     auto radio = openRadio(device);
     const auto ch = txChannel(*radio, channel);
     auto info = gainRange(*radio, ch);
+    info.defaultRate = defaultTxRate(*radio);
     for (const auto& name : radio->listGains(tx, ch)) {
         const auto stage = radio->getGainRange(tx, ch, name);
         if (stage.maximum() > stage.minimum())
             info.stages.push_back(name);
+    }
+    if (radio->getDriverKey() == "HackRF") {
+        for (const auto& name : info.stages) {
+            if (name == "AMP") info.ampDb = radio->getGainRange(tx, ch, name).maximum();
+            if (name == "VGA") info.vgaMax = radio->getGainRange(tx, ch, name).maximum();
+        }
     }
     return info;
 }
@@ -200,16 +218,20 @@ struct SoapyTx::Session {
     {
         const double rf = number(c.frequency, "RF frequency");
         const double lo = rf - offset;
-        const double requested = number(c.rate, "sample rate");
+        const double overrideRate = c.rate.empty() ? 0 : number(c.rate, "sample rate");
         levels = c.levels;
+        levels->sampleRate = 0;
         levels->peakPower = 0;
         const float sampleDb = levels->gainDb.load();
         scale = target = sampleScale(sampleDb);
         if (!(rf > 0 && lo > 0 && std::isfinite(lo)) || inputRate <= 0 ||
-            requested < inputRate)
+            (!c.rate.empty() && overrideRate < inputRate))
             throw std::runtime_error("Invalid RF frequency, IF or sample rate");
 
         radio = openRadio(c.device);
+        const double requested = c.rate.empty() ? defaultTxRate(*radio) : overrideRate;
+        if (requested < inputRate)
+            throw std::runtime_error("SDR sample rate is below the modulator rate");
         const size_t ch = txChannel(*radio, c.channel);
         if (!c.clock.empty()) {
             checkChoice(radio->listClockSources(), c.clock);
@@ -239,15 +261,20 @@ struct SoapyTx::Session {
             throw std::runtime_error("Device did not accept the requested TX frequency");
         // Recheck after tuning, since the range can depend on the RF path.
         const auto range = gainRange(*radio, ch);
-        if (range.adjustable()) {
-            const double gain = c.gain.empty() ? range.defaultValue() : number(c.gain, "gain");
+        const auto stages = options(c.gains);
+        // Even a temporary aggregate write can enable the HackRF amplifier.
+        // Leave the CLI's aggregate gain behaviour intact for partial overrides.
+        const bool separate = radio->getDriverKey() == "HackRF" &&
+                              stages.count("AMP") && stages.count("VGA");
+        if (!separate && range.adjustable()) {
+            const double gain = c.gain.empty() ? range.defaultGain() : number(c.gain, "gain");
             if (gain < range.minimum || gain > range.maximum)
                 throw std::runtime_error("Gain outside device range: " + c.gain);
             radio->setGain(tx, ch, gain);
-        } else if (!c.gain.empty()) {
+        } else if (!separate && !c.gain.empty()) {
             throw std::runtime_error("No adjustable TX gain on this channel");
         }
-        for (const auto& stage : options(c.gains)) {
+        for (const auto& stage : stages) {
             checkChoice(radio->listGains(tx, ch), stage.first);
             const double value = number(stage.second, "stage gain");
             checkRange({radio->getGainRange(tx, ch, stage.first)}, value, "Stage gain");
@@ -266,12 +293,24 @@ struct SoapyTx::Session {
         converter = soxr_create(inputRate, actual, 2, &err, &io, nullptr, &runtime);
         if (err || !converter)
             throw std::runtime_error(soxr_strerror(err));
-        stream = radio->setupStream(tx, format, {ch});
+        SoapySDR::Kwargs streamArgs;
+        if (radio->getDriverKey() == "HackRF") {
+            // SoapyHackRF queues 15 transfers of 131072 complex samples by
+            // default. At 1 MS/s it can accept almost two seconds before
+            // applying backpressure, draining the live audio startup reserve.
+            // Aim for a quarter second, retaining at least two transfers.
+            const double buffers = std::max(2.0, std::floor(actual * 0.25 / 131072));
+            if (buffers < 15)
+                streamArgs["buffers"] = std::to_string(int(buffers));
+        }
+        stream = radio->setupStream(tx, format, {ch}, streamArgs);
         if (!stream)
             throw std::runtime_error("Cannot configure TX stream");
         mtu = std::min<size_t>(radio->getStreamMTU(stream), 16384);
         if (!mtu)
             throw std::runtime_error("Invalid TX stream MTU");
+        levels->sampleRate = actual;
+        levels->spectrum.begin(actual, tuned, rf);
         std::cerr << "SoapySDR TX: " << radio->getDriverKey() << " channel " << ch
                   << ", LO " << std::to_string(lo) << " Hz, " << actual << " S/s, " << format
                   << ", I/Q sample gain " << sampleDb << " dB" << std::endl;
@@ -306,13 +345,16 @@ struct SoapyTx::Session {
             const float power = i * i + q * q;
             peak = std::max(peak, power);
             if (scale != 1) {
-                if (power >= fullScale * fullScale)
+                if (power >= fullScale * fullScale ||
+                    !storeSample(iq[2 * n], i) || !storeSample(iq[2 * n + 1], q)) {
+                    levels->spectrum.fullScale = true;
                     throw std::runtime_error("I/Q peak reached full scale. Reduce I/Q sample gain.");
-                storeSample(iq[2 * n], i);
-                storeSample(iq[2 * n + 1], q);
+                }
             }
         }
         peak /= fullScale * fullScale;
+        if (peak >= 1)
+            levels->spectrum.fullScale = true;
         float old = levels->peakPower.load();
         while (peak > old && !levels->peakPower.compare_exchange_weak(old, peak)) {}
     }
@@ -410,6 +452,13 @@ struct SoapyTx::Session {
                     else
                         adjustLevel(shorts.data(), produced, 32768.0f);
                     send(output, produced);
+                    // Copy only accepted samples, once per block even on short writes.
+                    if (produced && !cancel) {
+                        if (shorts.empty())
+                            levels->spectrum.capture(floats.data(), produced, 1.0f);
+                        else
+                            levels->spectrum.capture(shorts.data(), produced, 1.0f / 32768);
+                    }
                 } while (!cancel && (frame.empty() || pos < frame.size() / 2));
                 if (frame.empty())
                     break;

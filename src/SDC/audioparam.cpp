@@ -9,6 +9,8 @@ CAudioParam::~CAudioParam()
 
 bool CAudioParam::setFromType9Bits(CVector<_BINARY>& biData, unsigned numBytes)
 {
+    if (numBytes < 2)
+        return true;
 
     /* Init error flag with "no error" */
     bool bError = false;
@@ -28,6 +30,12 @@ bool CAudioParam::setFromType9Bits(CVector<_BINARY>& biData, unsigned numBytes)
     bool bAudioSamplingRateValue7 = false;
 
     unsigned asr = biData.Separate(3);
+
+    // Early Dream Opus recordings used coding 11 and six zero bits
+    // before xHE-AAC was assigned that code. They have no USAC config.
+    if (eAudioCoding == AC_xHE_AAC && numBytes == 2 && eSBRFlag == SB_NOT_USED &&
+        eAudioMode == AM_MONO && asr == 0)
+        eAudioCoding = AC_OPUS;
 
     if(eAudioCoding == CAudioParam::AC_xHE_AAC) {
         switch (asr)
@@ -114,6 +122,7 @@ bool CAudioParam::setFromType9Bits(CVector<_BINARY>& biData, unsigned numBytes)
     /* rfa 1 bit */
     unsigned rfa1 = biData.Separate(1); (void)rfa1;
 
+    xHE_AAC_config.clear();
     if (eAudioCoding == CAudioParam::AC_xHE_AAC)
     {
         xHE_AAC_config.resize(numBytes-2);
@@ -132,6 +141,7 @@ void CAudioParam::setFromType9Bytes(const std::vector<uint8_t>& data)
     for(int i=0; i<int(data.size()); i++) {
         bits.Enqueue(uint32_t(data[unsigned(i)]), 8);
     }
+    bits.ResetBitAccess();
     setFromType9Bits(bits, unsigned(data.size()));
 }
 

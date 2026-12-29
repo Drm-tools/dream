@@ -74,11 +74,13 @@ contains(QT,gui) {
         src/GUI-QT/fmdialog.h \
         src/GUI-QT/GeneralSettingsDlg.h \
         src/GUI-QT/jlbrowser.h \
+        src/GUI-QT/GingaViewer.h \
         src/GUI-QT/JLViewer.h \
         src/GUI-QT/LiveScheduleDlg.h \
         src/GUI-QT/MultColorLED.h \
         src/GUI-QT/MultSettingsDlg.h \
         src/GUI-QT/Schedule.h \
+        src/GUI-QT/SettingsFileDlg.h \
         src/GUI-QT/SlideShowViewer.h \
         src/GUI-QT/SoundCardSelMenu.h \
         src/GUI-QT/StationsDlg.h \
@@ -97,11 +99,13 @@ contains(QT,gui) {
         src/GUI-QT/fmdialog.cpp \
         src/GUI-QT/GeneralSettingsDlg.cpp \
         src/GUI-QT/jlbrowser.cpp \
+        src/GUI-QT/GingaViewer.cpp \
         src/GUI-QT/JLViewer.cpp \
         src/GUI-QT/LiveScheduleDlg.cpp \
         src/GUI-QT/MultColorLED.cpp \
         src/GUI-QT/MultSettingsDlg.cpp \
         src/GUI-QT/Schedule.cpp \
+        src/GUI-QT/SettingsFileDlg.cpp \
         src/GUI-QT/SlideShowViewer.cpp \
         src/GUI-QT/SoundCardSelMenu.cpp \
         src/GUI-QT/StationsDlg.cpp \
@@ -309,10 +313,16 @@ fdk-aac {
      HEADERS += src/sourcedecoders/fdk_aac_codec.h src/sourcedecoders/fdk_aac_enc_codec.h
      SOURCES += src/sourcedecoders/fdk_aac_codec.cpp src/sourcedecoders/fdk_aac_enc_codec.cpp
      message("with fdk-aac")
-} else {
+} else:!faac3 {
      message("WITHOUT fdk-aac: no xHE-AAC and no AAC transmission. AAC is received with FAAD2, if its")
      message("DRM library (libfaad_drm, FAAD2 2.11.4 or older) is installed when Dream runs.")
      message("For all codecs: git submodule update --init, then qmake CONFIG+=vendored-fdk")
+}
+faac3 {
+    CONFIG += link_pkgconfig
+    PKGCONFIG += faac faad3
+    DEFINES += USE_FAAC3
+    SOURCES += src/sourcedecoders/faac3_codec.cpp
 }
 opus {
     DEFINES += HAVE_LIBOPUS USE_OPUS_LIBRARY
@@ -425,6 +435,11 @@ soapysdr {
     DEFINES += USE_SOAPYSDR
 	HEADERS += src/sound/drm_soapySDR.h
 	SOURCES += src/sound/drm_soapySDR.cpp
+    HEADERS += src/sound/SoapyRxControls.h
+    contains(QT,gui) {
+        SOURCES += src/GUI-QT/SoapyRxPanel.cpp
+        HEADERS += src/GUI-QT/SoapyRxPanel.h
+    }
     LIBS += -lSoapySDR
     message("with SoapySDR")
     !no-sdr-tx {
@@ -440,8 +455,10 @@ soapysdr {
             HEADERS += src/sound/SoapyTx.h src/sound/TxAudioCapture.h
             SOURCES += src/sound/SoapyTx.cpp src/sound/TxAudioCapture.cpp
             contains(QT,gui) {
-                HEADERS += src/GUI-QT/SoapyTxDlg.h
-                SOURCES += src/GUI-QT/SoapyTxDlg.cpp
+                HEADERS += src/GUI-QT/SoapyTxDlg.h src/GUI-QT/TxSpectrumDlg.h \
+                    src/sound/TxSpectrum.h src/sound/TxSpectrumTap.h
+                SOURCES += src/GUI-QT/SoapyTxDlg.cpp src/GUI-QT/TxSpectrumDlg.cpp \
+                    src/sound/TxSpectrum.cpp
             }
             message("with SoapySDR TX and libsoxr")
         }

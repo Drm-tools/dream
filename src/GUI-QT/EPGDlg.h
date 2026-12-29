@@ -79,6 +79,9 @@ protected:
     virtual void eventHide(QHideEvent*);
     void setActive(QTreeWidgetItem*);
     bool isActive(QTreeWidgetItem*);
+    QDateTime broadcastTime(); /* UTC, from the signal or else from the PC */
+    void followDate(const QDate&);
+    QString filesState(); /* changes when a guide file of the shown day does */
 
     virtual QString getFileName(const QDate& date, uint32_t sid, bool bAdvanced);
     virtual QString getFileName_etsi(const QDate& date, uint32_t sid, bool bAdvanced);
@@ -86,10 +89,12 @@ protected:
     virtual QDomDocument* getFile (const QDate& date, uint32_t sid, bool bAdvanced);
 
     bool    do_updates;
+    bool    date_chosen; /* by the user, do not follow the broadcast date */
+    qint64  last_minute;
+    QString loaded_files;
     EPG     epg;
     CRx&    rx;
     QTimer	Timer;
-    map<QString,uint32_t> sids;
     QIcon		greenCube;
     QTreeWidgetItem*	next;
 

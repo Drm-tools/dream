@@ -8,6 +8,7 @@
 \******************************************************************************/
 
 #include "MDITxDlg.h"
+#include "SettingsFileDlg.h"
 #include "../main-Qt/ctx.h"
 #ifdef HAVE_SDR_TX
 #include "SoapyTxDlg.h"
@@ -22,7 +23,7 @@
 #include <QPushButton>
 
 MDITxDialog::MDITxDialog(CTx& ntx, QWidget* parent)
-    : QDialog(parent), tx(ntx), pAddress(nullptr), pStartStop(nullptr), pOutput(nullptr),
+    : QDialog(parent), tx(ntx), pAddress(nullptr), pStartStop(nullptr), pSettingsFile(nullptr), pOutput(nullptr),
       pState(nullptr), pChannel(nullptr), pCounters(nullptr), Timer(), outputNames(), bStarted(false)
 {
     setWindowTitle(tr("Dream - MDI modulator"));
@@ -89,6 +90,14 @@ MDITxDialog::MDITxDialog(CTx& ntx, QWidget* parent)
     pCounters = new QLabel("-", this);
     grid->addWidget(new QLabel(tr("Frames:")), row, 0);
     grid->addWidget(pCounters, row, 1, 1, 2);
+    row++;
+    pSettingsFile = new QPushButton(tr("Settings &file..."), this);
+    pSettingsFile->setAutoDefault(false);
+    pSettingsFile->setEnabled(pSettings != nullptr);
+    grid->addWidget(pSettingsFile, row, 2);
+    connect(pSettingsFile, &QPushButton::clicked, this, [this] {
+        SettingsFileDlg(tx, *tx.GetSettings(), this).exec();
+    });
     grid->setColumnStretch(1, 1);
 
     connect(pStartStop, SIGNAL(clicked()), this, SLOT(OnStartStop()));
@@ -129,6 +138,7 @@ void MDITxDialog::OnStartStop()
     pStartStop->setText(tr("&Stop"));
     pAddress->setEnabled(false);
     pOutput->setEnabled(false);
+    pSettingsFile->setEnabled(false);
     pState->setText(tr("Waiting for the content server..."));
 }
 
@@ -143,6 +153,7 @@ void MDITxDialog::OnTimer()
         bStarted = false;
         pStartStop->setText(tr("&Start"));
         pAddress->setEnabled(true);
+        pSettingsFile->setEnabled(tx.GetSettings() != nullptr);
 #ifdef HAVE_SDR_TX
         pOutput->setEnabled(tx.sdrConfig().device.empty());
 #else

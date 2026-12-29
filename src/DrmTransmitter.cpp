@@ -349,6 +349,11 @@ void CDRMTransmitter::Init() {
   if (!IsMDIInput() && soundinfactory.InvalidAudioInput())
     throw CGenErr("An SDR receiver cannot supply transmitter audio. Select an audio input and configure the radio under SDR output.");
 
+  /* The last stop closed the file. A data service has no use for its audio, so its end
+     must not end the transmission. */
+  if (!IsMDIInput())
+    soundinfactory.RestartFile(bAudioFileLoop || Parameters.Service[0].eAudDataFlag != CService::SF_AUDIO);
+
   /* Fetch new sample rate if any */
   Parameters.FetchNewSampleRate();
 
@@ -450,7 +455,7 @@ void CDRMTransmitter::LoadSettings() {
   auto& config = TransmitData.sdrConfig;
   config.device = s.Get("command", "sdr-tx");
   config.frequency = s.Get("command", "sdr-frequency");
-  config.rate = s.Get("command", "sdr-rate", std::string("8000000"));
+  config.rate = s.Get("command", "sdr-rate");
   config.channel = s.Get("command", "sdr-channel", std::string("0"));
   config.gain = s.Get("command", "sdr-gain");
   config.gains = s.Get("command", "sdr-gains");
@@ -473,7 +478,14 @@ void CDRMTransmitter::LoadSettings() {
   Parameters.FetchNewSampleRate();
 
   /* Sound card input device id */
-  soundinfactory.SetItem(s.Get(Transmitter, "snddevin", string()));
+  bAudioFileLoop = s.Get(Transmitter, "audiofileloop", int(1)) != 0;
+  try {
+    soundinfactory.SetItem(s.Get(Transmitter, "snddevin", string()));
+  } catch (const CGenErr& e) {
+    /* An audio file which is gone must not keep the program from starting:
+       Init() tries again and reports it */
+    std::cerr << e.strError << std::endl;
+  }
 
   /* Sound card output device id */
   soundoutfactory.SetItem(s.Get(Transmitter, "snddevout", string()));
@@ -614,6 +626,11 @@ void CDRMTransmitter::LoadSettings() {
       Service.AudioParam.eAudioCoding = CAudioParam::AC_xHE_AAC;
     }
 
+    const int loudness = s.Get(service, "xheloudness", int(CAudioParam::XHE_DEFAULT_LUFS));
+    Service.AudioParam.iXheLoudness =
+        loudness >= CAudioParam::XHE_MIN_LUFS && loudness <= CAudioParam::XHE_MAX_LUFS
+            ? loudness : CAudioParam::XHE_DEFAULT_LUFS;
+
     /* Audio channels (AAC, xHE-AAC): mono, stereo or pstereo (parametric) */
     value = s.Get(service, "audiomode", string("mono"));
     if (value == "stereo") {
@@ -700,6 +717,9 @@ void CDRMTransmitter::SaveSettings() {
 
   /* Sound card input device id */
   s.Put(Transmitter, "snddevin", soundinfactory.GetItemName());
+
+  /* Repeat the audio file */
+  s.Put(Transmitter, "audiofileloop", int(bAudioFileLoop));
 
   /* Sound card output device id */
   s.Put(Transmitter, "snddevout", soundoutfactory.GetItemName());
@@ -889,6 +909,7 @@ void CDRMTransmitter::SaveSettings() {
           string(Service.AudioParam.eAudioMode == CAudioParam::AM_MONO
               ? "mono"
               : (Service.AudioParam.eAudioMode == CAudioParam::AM_P_STEREO ? "pstereo" : "stereo")));
+    s.Put(service, "xheloudness", Service.AudioParam.iXheLoudness);
     s.Put(service, "sbr", Service.AudioParam.eSBRFlag == CAudioParam::SB_USED ? 1 : 0);
     s.Put(service, "audiosamplerate",
           Service.AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000);

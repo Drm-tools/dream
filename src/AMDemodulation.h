@@ -65,6 +65,9 @@
 /* Set the number of blocks used for carrier frequency acquisition */
 #define NUM_BLOCKS_CARR_ACQUISITION			20
 
+// Keep the full signalling passband clear of DC and Nyquist during AM acquisition.
+constexpr CReal AMSS_IF_FILTER_BW = 300.0;
+
 /* Percentage of aquisition search window half size relative to the useful
    spectrum bandwidth */
 #define PERC_SEARCH_WIN_HALF_SIZE			((CReal) 5.0 /* % */ / 100)
@@ -156,7 +159,7 @@ public:
     void Init(const int iNewBlockSize);
     bool Run(const CVector<_REAL>& vecrInpData);
 
-    void Start(const CReal rNewNormCenter);
+    void Start(CReal rNewNormCenter, CReal edgeMargin = 0);
     CReal GetCurResult() {
         return rCurNormFreqOffset;
     }

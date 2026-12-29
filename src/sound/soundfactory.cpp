@@ -28,6 +28,7 @@
 #include <algorithm>
 #include "soundfactory.h"
 #include <iostream>
+#include <cstdio>
 
 #ifdef _WIN32
 /* mmsystem sound interface */
@@ -80,13 +81,15 @@ void CSoundFactory<T>::Enumerate(std::vector<std::string> &names,
                                  std::string &defaultDevice) {
   names.clear();
   descriptions.clear();
+  defaultDevice.clear();
   for (size_t i = 0; i < drivers.size(); i++) {
     std::vector<std::string> n, d;
     std::string dd;
     drivers[i]->Enumerate(n, d, dd);
     names.insert(names.end(), n.begin(), n.end());
     descriptions.insert(descriptions.end(), d.begin(), d.end());
-    defaultDevice = dd;
+    if (defaultDevice.empty() && !dd.empty())
+      defaultDevice = dd;
   }
 }
 
@@ -105,17 +108,20 @@ void CSoundFactory<T>::SetItem(std::string sNewDevice)
   auto pDevice = drivers[currentDriver];
   std::vector<std::string> n, d;
   std::string dd;
-  if (pDevice != nullptr) {
+  // The file driver accepts any name. Check it last even during playback.
+  const bool preferCurrent = pDevice && !dynamic_cast<CAudioFileIn*>(pDevice);
+  if (preferCurrent) {
     dd = sNewDevice; // allows Enumerate to know what we are looking for
     pDevice->Enumerate(n, d, dd);
     if (std::find(n.begin(), n.end(), sNewDevice) != n.end()) {
       pDevice->SetItem(sNewDevice);
       return;
     }
-    pDevice->Close();
   }
+  if (pDevice)
+    pDevice->Close();
   for (size_t i = 0; i < drivers.size(); i++) {
-    if (i != currentDriver) { // already checked
+    if (!preferCurrent || i != currentDriver) {
       dd = sNewDevice; // allows Enumerate to know what we are looking for
       drivers[i]->Enumerate(n, d, dd);
       if (std::find(n.begin(), n.end(), sNewDevice) != n.end()) {
@@ -136,7 +142,53 @@ void CSoundFactoryIn::SetItem(std::string name)
         currentDevice = name;
         return;
     }
+    if (mode == Mode::Transmitter && name.empty() && IsFile() && soundCards > 0) {
+        /* from a file back to the default sound card, which has no name in the lists */
+        audioFile->Close();
+        currentDevice = name;
+        currentDriver = 0;
+        drivers[currentDriver]->SetItem(name);
+        return;
+    }
     CSoundFactory<CSoundInInterface>::SetItem(name);
+    if (mode == Mode::Transmitter && IsFile())
+        CheckFile();
+}
+
+bool CSoundFactoryIn::IsFile() const
+{
+    return drivers[currentDriver] == audioFile;
+}
+
+void CSoundFactoryIn::CheckFile() const
+{
+    /* nothing took the empty name: there is no sound card */
+    if (currentDevice.empty())
+        throw CGenErr("There is no live audio input.");
+#ifndef HAVE_LIBSNDFILE
+    /* everything is read as raw samples then: don't transmit the header of a WAV file */
+    std::string magic(4, 0);
+    if (FILE* f = fopen(currentDevice.c_str(), "rb")) {
+        magic.resize(fread(&magic[0], 1, 4, f));
+        fclose(f);
+    }
+    if (magic == "RIFF" || magic == "RF64" || magic == "FORM" || magic == "fLaC" ||
+        magic == "OggS" || magic.substr(0, 3) == "ID3")
+        throw CGenErr("This build of Dream has no libsndfile and only reads raw audio: " + currentDevice);
+#endif
+    if (!audioFile->IsOpen())
+        throw CGenErr("Not a mono or stereo audio file which can be read: " + currentDevice);
+}
+
+void CSoundFactoryIn::RestartFile(bool bLoop)
+{
+    if (!IsFile())
+        return;
+    if (!currentDevice.empty()) {
+        audioFile->SetLoop(bLoop);
+        audioFile->Open();
+    }
+    CheckFile();
 }
 
 CSoundFactoryIn::CSoundFactoryIn(Mode mode) : mode(mode)
@@ -179,7 +231,7 @@ CSoundFactoryIn::CSoundFactoryIn(Mode mode) : mode(mode)
     if (mode == Mode::Receiver)
         drivers.push_back(new CSoapySDRIn());
 #endif
-    drivers.push_back(new CAudioFileIn());
+    drivers.push_back(audioFile = new CAudioFileIn());
     // drivers.push_back(new CSoundInNull());
 }
 

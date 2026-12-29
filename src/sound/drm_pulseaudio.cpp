@@ -26,6 +26,7 @@
  *
 \******************************************************************************/
 
+#include <algorithm>
 #include <unistd.h>
 #include <ctime>
 #include <cstring>
@@ -406,40 +407,35 @@ int CSoundInPulse::Read_HW(void *recbuf, int size)
         }
 #endif
 
-        while ((size>0) && (pa_s != nullptr) && !Interrupted()) {
+        while (size > 0 && pa_s && !Interrupted()) {
             if (!remaining_nbytes) {
-                nbytes = 0;
-                data   = nullptr;
                 ret = pa_stream_peek(pa_s, &data, &nbytes);
                 if (ret != PA_OK) break;
-                if (!data) {
+                if (!nbytes) {
                     ret = pa_mainloop_iterate(pa_obj.pa_m, 1, &retval);
                     if (ret < 0) break;
+                    continue;
                 }
+                remaining_data = static_cast<const char*>(data);
+                remaining_nbytes = nbytes;
             }
-            else {
-                nbytes = remaining_nbytes;
-                data   = remaining_data;
+
+            // A nonempty fragment with no data is a hole. Keep its duration
+            // as silence and drop it once, even if it spans multiple reads.
+            chunk = int(std::min(remaining_nbytes, size_t(size)));
+            if (remaining_data) {
+                memcpy(recbufp, remaining_data, size_t(chunk));
+                remaining_data += chunk;
+            } else {
+                memset(recbufp, 0, size_t(chunk));
             }
-            if (data) {
-                if (nbytes > size_t(size)) {
-                    chunk = size;
-                    remaining_nbytes = nbytes - size_t(chunk);
-                    remaining_data   = reinterpret_cast<const char*>(data) + chunk;
-//					DEBUG_MSG("pa_stream_peek frag %6i %6i\n", (int)nbytes, chunk);
-                    memcpy(recbufp, data, size_t(chunk));
-                }
-                else {
-                    chunk = int(nbytes);
-                    remaining_nbytes = 0;
-                    remaining_data   = nullptr;
-//					DEBUG_MSG("pa_stream_peek full %6i %6i\n", (int)nbytes, chunk);
-                    memcpy(recbufp, data, size_t(chunk));
-                    pa_stream_drop(pa_s); // <- after memcpy
-                }
-                filled += chunk;
-                size -= chunk;
-                recbufp += chunk;
+            filled += chunk;
+            size -= chunk;
+            recbufp += chunk;
+            remaining_nbytes -= size_t(chunk);
+            if (!remaining_nbytes) {
+                remaining_data = nullptr;
+                if (pa_stream_drop(pa_s) != PA_OK) break;
             }
         }
     }
@@ -635,6 +631,24 @@ int CSoundOutPulse::Write_HW(void *playbuf, int size)
             }
         }
 #endif
+
+        /* The server drops what doesn't fit in its buffer. An audio file (or a fast pipe) is read
+           as fast as we write, so in blocking mode wait here until there is room: the sound card
+           sets the pace. The server may grant a target length which is hardly more than the
+           prebuffering, so compare with the maximum length: waiting for a whole free block below
+           the target would never let the playback start. Give up when nothing is played. */
+        if (bBlockingPlay) {
+            const size_t bytes = size_t(size * BYTES_PER_SAMPLE);
+            for (int i = 0; i < 1000 && pa_stream_get_state(pa_s) == PA_STREAM_READY; i++) {
+                while (pa_mainloop_iterate(pa_obj.pa_m, 0, &retval) > 0) {}
+                const pa_buffer_attr *attr = pa_stream_get_buffer_attr(pa_s);
+                const size_t room = pa_stream_writable_size(pa_s); /* up to the target length */
+                if (attr == nullptr || room == size_t(-1) || room > attr->tlength ||
+                    (room > 0 && attr->tlength - room + bytes <= attr->maxlength))
+                    break;
+                usleep(5000);
+            }
+        }
 
         ret = pa_stream_write(pa_s,		// The stream to use
                               playbuf,					// The data to write

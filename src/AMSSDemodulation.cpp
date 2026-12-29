@@ -93,7 +93,7 @@ void CAMSSPhaseDemod::InitInternal(CParameter& Parameters)
 
     /* Init frequency offset acquisition (start new acquisition) */
     FreqOffsAcq.Init(iSymbolBlockSize);
-    FreqOffsAcq.Start((CReal) 0.0); /* Search entire bandwidth */
+    FreqOffsAcq.Start(0, rBPNormBW / 2);
 
     /* Init loop filter (low-pass filter design) */
     /* andrewm - changed so gain _not_ negative */
@@ -284,6 +284,9 @@ void CAMSSExtractBits::InitInternal(CParameter& Parameters)
 
     /* Init recursive filter */
     RecursiveFilter.Init(iSymbolBlockSize/4);
+    iDiffStorePos = 0;
+    iBitSyncSampleCount = 0;
+    iBitSyncSliceOffset = 0;
 
     /* Init temporary vector for filter input and output */
     rvecInpTmp.Init(iSymbolBlockSize/4);	// stores 12kHz samples (not 48)
@@ -854,6 +857,7 @@ void CRecursiveFilter::Init(const int iNewBlockSize)
 {
     /* Set internal parameter */
     vecrStore.Init(AMSS_12kHz_SAMPLES_PER_BIT);
+    iCurPos = 0;
 
     iBlockSize = iNewBlockSize;
 }
@@ -1002,6 +1006,7 @@ void CAMSSPLL::SetRefNormFreq(const CReal rNewNormFreq)
 {
     /* Store new reference frequency */
     rNormCurFreqOffset = rNewNormFreq;
+    Mixer.SetMixFreq(rNewNormFreq);
 
     /* Reset offset and phase */
     rNormCurFreqOffsetAdd = (CReal) 0.0;

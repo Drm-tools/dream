@@ -34,8 +34,9 @@
 #include "../util/Modul.h"
 #include "../util/CRC.h"
 #include "../util/Vector.h"
-#include "DABMOT.h"
+#include "GingaCarousel.h"
 #include "MOTSlideShow.h"
+#include <memory>
 
 class CExperiment;
 class CJournaline;
@@ -69,8 +70,11 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     enum EAppType
     { AT_NOT_SUP, AT_MOTSLIDESHOW, AT_JOURNALINE,
 	AT_BROADCASTWEBSITE, AT_TPEG, AT_DGPS, AT_TMC, AT_EPG,
-	    AT_JAVA, AT_EXPERIMENTAL, AT_DMB, AT_VOICE, AT_MIDDLEWARE, AT_IPDC
+	    AT_JAVA, AT_EXPERIMENTAL, AT_DMB, AT_VOICE, AT_MIDDLEWARE, AT_IPDC, AT_GINGA
     };
+
+    static bool IsGinga(const CDataParam&);
+    GingaApplication GetGingaApplication(uint32_t service, bool includeFiles = false);
 
     bool GetMOTObject (CMOTObject & NewPic, const EAppType eAppTypeReq);
     bool GetMOTDirectory (CMOTDirectory & MOTDirectoryOut, const EAppType eAppTypeReq);
@@ -108,6 +112,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     int iContInd[MAX_NUM_PACK_PER_STREAM];
     CDataUnit DataUnit[MAX_NUM_PACK_PER_STREAM];
     CMOTDABDec MOTObject[MAX_NUM_PACK_PER_STREAM];
+    std::unique_ptr<CGingaCarousel> ginga;
     CJournaline& Journaline;
     CExperiment& Experiment;
     uint32_t iOldJournalineServiceID;
