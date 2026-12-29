@@ -46,6 +46,7 @@ private:
 #endif
     QLineEdit* pAddress;
     QPushButton* pStartStop;
+    QPushButton* pSettingsFile;
     QComboBox* pOutput;
     QLabel* pState;
     QLabel* pChannel;

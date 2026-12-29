@@ -30,6 +30,7 @@
 
 #include <QMessageBox>
 #include <QMenuBar>
+#include "SettingsFileDlg.h"
 #include <QString>
 #include <QLabel>
 #include <QRadioButton>
@@ -68,6 +69,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	/* Add file and sound card menu */
 	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
 	menu_Settings->addMenu(pSoundCardMenu);
+	SettingsFileDlg::addToMenu(menu_Settings, rx, Settings, this);
 
 	connect(action_Stations_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewStationsDlg()));
 	connect(action_Live_Schedule_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewLiveScheduleDlg()));

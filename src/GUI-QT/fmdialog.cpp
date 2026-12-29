@@ -40,6 +40,7 @@
 #include <QEvent>
 #include <qwt/qwt_thermo.h>
 #include "SoundCardSelMenu.h"
+#include "SettingsFileDlg.h"
 
 /* Implementation *************************************************************/
 FMDialog::FMDialog(CRx& nrx, CSettings& Settings,
@@ -56,6 +57,7 @@ FMDialog::FMDialog(CRx& nrx, CSettings& Settings,
 	/* Add file and sound card menu */
 	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
 	menu_Settings->addMenu(pSoundCardMenu);
+	SettingsFileDlg::addToMenu(menu_Settings, rx, Settings, this);
     connect(actionTune,        &QAction::triggered, this, &FMDialog::OnTune);
     connect(actionExit,        &QAction::triggered, this, &FMDialog::close);
     connect(actionAM,          &QAction::triggered, this, &FMDialog::OnSwitchToAM);

@@ -28,6 +28,7 @@
 
 #include "TransmDlg.h"
 #include "SoundCardSelMenu.h"
+#include "SettingsFileDlg.h"
 #include <QCloseEvent>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -428,14 +429,19 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	/* Set Menu ***************************************************************/
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
+    menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+    QAction* settingsFileAction = SettingsFileDlg::addToMenu(menu_Settings, tx, Settings, this);
+    connect(menu_Settings, &QMenu::aboutToShow, this, [this, settingsFileAction] {
+        settingsFileAction->setEnabled(!tx.isRunning());
+    });
     pSoundCardMenu = new CSoundCardSelMenu(tx, pFileMenu, this);
     menu_Settings->addMenu(pSoundCardMenu);
 
 	/* Audio from a file */
-	strLiveInput = getSetting("liveinput", QString());
-	LineEditAudioFile->setText(getSetting("audiofile", QString()));
-	CheckBoxAudioFileLoop->setChecked(tx.GetAudioFileLoop());
-	OnInputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
+// 	strLiveInput = getSetting("liveinput", QString());
+// 	LineEditAudioFile->setText(getSetting("audiofile", QString()));
+// 	CheckBoxAudioFileLoop->setChecked(tx.GetAudioFileLoop());
+// 	OnInputDeviceChanged(QString::fromStdString(tx.GetInputDevice()));
 #ifdef HAVE_SDR_TX
     sdrButton = new SoapyTxButton(tx, this);
     statusBar()->addPermanentWidget(sdrButton->levelControls(), 1);
