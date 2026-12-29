@@ -15,7 +15,7 @@
 
 using video_tx::Options;
 
-VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · AAC mono"))
+VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV"))
 {
     auto row = new QHBoxLayout(this);
     auto column = new QVBoxLayout;
@@ -71,6 +71,13 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · AAC mono"))
     codec->addItem(tr("H.266 / VVC (legacy)"),int(Options::Codec::LegacyVVC));
     codec->setCurrentIndex(codec->findData(int(o.codec)));
     form->addRow(tr("Video codec"),codec);
+    audio = new QComboBox;
+    audio->addItem(tr("AAC mono"),false);
+#ifdef HAVE_LIBFDK_XHE_AAC
+    audio->addItem(tr("xHE-AAC mono · 48 kHz"),true);
+    audio->setCurrentIndex(o.xhe ? 1 : 0);
+#endif
+    form->addRow(tr("Audio codec"),audio);
     auto format = new QHBoxLayout;
     size = new QComboBox;
     size->addItems({"160x120","192x144","256x144","320x180","320x240","336x188","512x288","720x480","720x576","854x480","960x540","960x576"});
@@ -133,7 +140,8 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · AAC mono"))
 void VideoTxPanel::setMode(bool wide)
 {
     wideMode = wide;
-    setTitle(wide ? tr("DRTV · AAC-LC mono · 10 kbit/s") : tr("DRTV · HE-AAC mono"));
+    setTitle(tr("DRTV"));
+    audio->setItemText(0,wide ? tr("AAC-LC mono · 10 kbit/s") : tr("HE-AAC mono"));
     if (custom) return;
     size->setCurrentText(wide ? "336x188" : "160x120");
     rate->setCurrentIndex(rate->findData(wide ? 30 : 16));
@@ -161,6 +169,7 @@ bool VideoTxPanel::prepare(Options& o)
     o.aspectY=dar.at(1).toUInt();
     o.pictures=rate->currentData().toUInt();
     o.codec=Options::Codec(codec->currentData().toInt());
+    o.xhe=audio->currentData().toBool();
     o.customBuffer=customBuffer;
     o.qp=quality->value();
     o.buffer=unsigned(buffer->value());

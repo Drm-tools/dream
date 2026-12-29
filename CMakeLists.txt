@@ -276,8 +276,9 @@ if(ENABLE_MODE_E_TESTS)
             endif()
             if(ENABLE_DRTV_TX)
                 add_test(NAME video_tx COMMAND "${Python3_EXECUTABLE}"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/video_tx.py" $<TARGET_FILE:dream>)
-                set_tests_properties(video_tx PROPERTIES TIMEOUT 100 SKIP_RETURN_CODE 77)
+                    "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/video_tx.py" $<TARGET_FILE:dream>
+                    $<$<BOOL:${ENABLE_VENDORED_FDK}>:--xhe>)
+                set_tests_properties(video_tx PROPERTIES TIMEOUT 140 SKIP_RETURN_CODE 77)
             endif()
             add_test(NAME modee_loopback COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream>

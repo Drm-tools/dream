@@ -393,8 +393,11 @@ void CDRMTransmitter::Init() {
 
   /* The xHE-AAC audio entity (SDC type 9) does not fit in the 4-QAM SDC of
      the narrow channels and of robustness mode D: use the 16-QAM SDC then */
-  if (!videoInput && !IsMDIInput() && Parameters.eSDCCodingScheme == CS_1_SM &&
-      Parameters.Service[0].AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC) {
+  bool xhe = Parameters.Service[0].AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC;
+#ifdef HAVE_DRTV_TX
+  if (videoInput) xhe = video.xhe;
+#endif
+  if (xhe && !IsMDIInput() && Parameters.eSDCCodingScheme == CS_1_SM) {
     std::cerr << "xHE-AAC needs the 16-QAM SDC: using sdc=CS_2_SM" << std::endl;
     Parameters.eSDCCodingScheme = CS_2_SM;
   }
@@ -424,11 +427,12 @@ void CDRMTransmitter::Init() {
   } else {
 #ifdef HAVE_DRTV_TX
     if (videoInput) {
-      // Type 0 with two streams, type 9 HE-AAC and type 5 application.
-      if ((Parameters.iNumSDCBitsPerSFrame - 20)/8 < 8+4+6)
-        throw CGenErr("Select 16-QAM SDC to signal both audio and video");
       const auto count = MSCMLCEncoder.GetInputBits();
       programme = std::make_unique<video_tx::Programme>(video,false,count/8,stopVideo);
+      // Type 0 with two streams, type 9 including USAC configuration, type 5.
+      const int configBytes = int(programme->audio().xHE_AAC_config.size());
+      if ((Parameters.iNumSDCBitsPerSFrame - 20)/8 < 8+4+configBytes+6)
+        throw CGenErr("Insufficient SDC capacity for both audio and video");
       programme->configure(Parameters);
       AudSrcBuf.Init(count);
     }

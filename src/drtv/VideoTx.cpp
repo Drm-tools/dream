@@ -13,6 +13,10 @@ extern "C" {
 #include "../Parameter.h"
 #include "../sourcedecoders/AudioSuperframeWriter.h"
 #include "../sourcedecoders/fdk_aac_enc_codec.h"
+#ifdef HAVE_LIBFDK_XHE_AAC
+#include "../sourcedecoders/xhe_aac_codec.h"
+#include "../MSC/xheaacsuperframeenc.h"
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -28,6 +32,7 @@ using namespace std::chrono_literals;
 Options fromSettings(const CSettings& s)
 {
     Options o;
+    o.xhe = s.Get("command","video-audio") == "xhe-aac";
     const auto name = s.Get("command","video-codec");
     const bool hevc = drtv::hevc_available();
     if (name == "hevc" && !hevc)
@@ -59,7 +64,7 @@ Options fromSettings(const CSettings& s)
     return o;
 }
 
-Plan allocation(bool wide, int bytes)
+Plan allocation(bool wide, int bytes, bool xhe)
 {
     // One mono AAC superframe spans two Mode E frames or one DRM30 frame.
     // Mode E carries 250 bytes of 10 kbit/s audio plus five CRCs and six
@@ -68,7 +73,10 @@ Plan allocation(bool wide, int bytes)
     // Keep enough packets for the legacy per-picture format at 8 fps.
     // 411 bytes give an 8 kbit/s AAC payload plus 11 bytes of overhead.
     // Mode B 10 kHz protection 1 has 1048 bytes available in total.
-    const int audio = wide ? modeEAudio
+    // Allow room for the xHE-AAC directory, CRCs and reservoir at 10 kbit/s.
+    // Narrow DRM30 uses a smaller allocation and a 6 kbit/s USAC encoder.
+    const int audio = xhe ? (wide ? 140 : (bytes >= 1180 ? 560 : 411))
+                           : wide ? modeEAudio
                            : (bytes >= 1277 ? 657 : bytes >= 1051 ? 431 : 411);
     const int packets = (bytes-audio)/int(drtv::packet_bytes);
     if (packets < (wide ? 2 : 5))
@@ -217,6 +225,10 @@ struct Programme::State {
     std::atomic<bool> cancel{false};
     CAudioParam audio;
     FdkAacEncCodec codec;
+#ifdef HAVE_LIBFDK_XHE_AAC
+    XheAacCodec usac;
+    XHEAACSuperFrameEncoder xheMux;
+#endif
     unsigned long input=0, maximum=0;
     CVector<short> samples;
     CVector<uint8_t> encoded;
@@ -237,8 +249,8 @@ struct Programme::State {
     size_t savedAudio=0, savedData=0;
 
     State(const Options& o, bool e, int bytes, std::atomic<bool>& stopped)
-        : options(o), wide(e), allocation(video_tx::allocation(e,bytes)), capacity(bytes),
-          stride(e || allocation.audioBytes<657 ? 2 : 1), spec(raster(o)),
+        : options(o), wide(e), allocation(video_tx::allocation(e,bytes,o.xhe)), capacity(bytes),
+          stride(!o.xhe && (e || allocation.audioBytes<657) ? 2 : 1), spec(raster(o)),
           profile{e ? 9000u : 36000u, unsigned(allocation.packets),
                   e ? 2u : unsigned(o.codec == Options::Codec::LegacyVVC),
                   o.codec == Options::Codec::HEVC ? drtv::Format::hevc :
@@ -246,24 +258,48 @@ struct Programme::State {
           stop(stopped)
     {
         audio.iStreamID=0;
-        audio.eAudioCoding=CAudioParam::AC_AAC;
-        // FDK cannot encode 10 kbit/s SBR with the 24 kHz Mode E core.
-        audio.eSBRFlag=wide ? CAudioParam::SB_NOT_USED : CAudioParam::SB_USED;
-        audio.eAudioSamplRate=!wide && stride==2 ? CAudioParam::AS_12KHZ : CAudioParam::AS_24KHZ;
         audio.eAudioMode=CAudioParam::AM_MONO;
-        if (!codec.CanEncode(audio.eAudioCoding) || !codec.EncOpen(audio,input,maximum) || input!=(wide ? 960u : 1920u))
-            throw std::runtime_error("Video requires the DRM AAC encoder from FDK");
-        const int count=stride==2 ? 5 : 10;
-        const int payload=allocation.audioBytes*(wide?2:1)-count-drm_audio::headerBytes(count-1);
-        const int bitrate=drm_audio::bitrate(payload,count,wide?200:400);
-        codec.EncSetBitrate(bitrate);
-        if (codec.EncGetBitrate()<=0 || codec.EncGetBitrate()>bitrate)
-            throw std::runtime_error("AAC does not fit the selected audio allocation");
-        samples.Init(int(input));
-        encoded.Init(int(maximum));
-        live=std::make_unique<drtv::Live>(profile,spec,1,codec.encoderDelay()*stride,o.buffer);
+        unsigned delay=0;
+        int rate=0;
+        if (o.xhe) {
+#ifdef HAVE_LIBFDK_XHE_AAC
+            audio.eAudioCoding=CAudioParam::AC_xHE_AAC;
+            audio.eSBRFlag=CAudioParam::SB_NOT_USED;
+            audio.eAudioSamplRate=CAudioParam::AS_48KHZ;
+            const int size=allocation.audioBytes*(wide ? 2 : 1);
+            rate=(!wide && size<560) ? 6000 : 10000;
+            if (!usac.EncOpen(audio,input,maximum) ||
+                !usac.EncStartStreaming(audio,size,audio.xHE_AAC_config,wide ? 200 : 400,rate))
+                throw std::runtime_error("Cannot start the DRTV xHE-AAC encoder at this bitrate");
+            xheMux.init(unsigned(size));
+            // USAC waits for lookahead before emitting its first AU. Advance
+            // only the leading priming samples present in decoded PCM.
+            delay=usac.primingSamples();
+#else
+            throw std::runtime_error("DRTV xHE-AAC requires the FDK USAC encoder");
+#endif
+        } else {
+            audio.eAudioCoding=CAudioParam::AC_AAC;
+            // FDK cannot encode 10 kbit/s SBR with the 24 kHz Mode E core.
+            audio.eSBRFlag=wide ? CAudioParam::SB_NOT_USED : CAudioParam::SB_USED;
+            audio.eAudioSamplRate=!wide && stride==2 ? CAudioParam::AS_12KHZ : CAudioParam::AS_24KHZ;
+            if (!codec.CanEncode(audio.eAudioCoding) || !codec.EncOpen(audio,input,maximum) || input!=(wide ? 960u : 1920u))
+                throw std::runtime_error("Video requires the DRM AAC encoder from FDK");
+            const int count=stride==2 ? 5 : 10;
+            const int payload=allocation.audioBytes*(wide?2:1)-count-drm_audio::headerBytes(count-1);
+            const int bitrate=drm_audio::bitrate(payload,count,wide?200:400);
+            codec.EncSetBitrate(bitrate);
+            if (codec.EncGetBitrate()<=0 || codec.EncGetBitrate()>bitrate)
+                throw std::runtime_error("AAC does not fit the selected audio allocation");
+            samples.Init(int(input));
+            encoded.Init(int(maximum));
+            rate=codec.EncGetBitrate();
+            delay=codec.encoderDelay()*stride;
+        }
+        live=std::make_unique<drtv::Live>(profile,spec,1,delay,o.buffer);
         std::cerr << "DRTV MSC " << bytes << " bytes, " << o.width << "x" << o.height << " " << o.pictures/2.
-                  << " fps, " << (o.codec == Options::Codec::HEVC ? "HEVC " : "VVC ") << (wide ? "AAC-LC " : "HE-AAC ") << codec.EncGetBitrate() << " bit/s, " << profile.budget()
+                  << " fps, " << (o.codec == Options::Codec::HEVC ? "HEVC " : "VVC ") << (o.xhe ? "xHE-AAC " : wide ? "AAC-LC " : "HE-AAC ")
+                  << rate << " bit/s, encoder advance " << delay << " samples, " << profile.budget()
                   << " packets/2 s, programme delay " << 6+o.buffer << " s" << std::endl;
     }
     ~State()
@@ -339,6 +375,25 @@ struct Programme::State {
     {
         const int count=stride==2 ? 5 : 10;
         const int bytes=allocation.audioBytes*(wide?2:1);
+#ifdef HAVE_LIBFDK_XHE_AAC
+        if (options.xhe) {
+            if (pcm.size()!=(wide ? 9600u : 19200u))
+                throw std::runtime_error("Invalid DRTV xHE-AAC input length");
+            std::vector<std::vector<uint8_t>> units;
+            if (!usac.EncProcess(pcm.data(),pcm.size(),units))
+                throw std::runtime_error("DRTV xHE-AAC encoding failed");
+            for (const auto& unit : units) xheMux.push(unit);
+            xheMux.build(superframe);
+            if (superframe.size()!=size_t(bytes))
+                throw std::runtime_error("Invalid DRTV xHE-AAC superframe size");
+            if (options.monitor) {
+                int peak=0;
+                for (auto sample : pcm) peak=std::max(peak,std::abs(int(sample)));
+                options.monitor->level=peak ? int(20*std::log10(peak/32768.)) : -100;
+            }
+            return;
+        }
+#endif
         const int payload=bytes-count-drm_audio::headerBytes(count-1);
         if (pcm.size()!=count*input*stride) throw std::runtime_error("Invalid DRTV audio block");
         std::vector<int> lengths(count);

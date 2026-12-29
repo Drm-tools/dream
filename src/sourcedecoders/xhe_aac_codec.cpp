@@ -10,6 +10,7 @@
 
 #include "xhe_aac_codec.h"
 #include <cmath>
+#include <stdexcept>
 #include <cstring>
 #include <iostream>
 
@@ -389,6 +390,16 @@ bool XheAacCodec::EncStartStreaming(const CAudioParam& AudioParam, int iSuperFra
          << iFrameSamples << " samples per frame at 48 kHz, static config " << staticConfig.size() << " bytes" << endl;
     pending.clear();
     return true;
+}
+
+unsigned XheAacCodec::primingSamples() const
+{
+    int samples = 0;
+    if (!hEncoder || IIS_xHEAACEnc_GetParam(hEncoder, IIS_XHEAACENC_PARAMETER_PRIMING,
+            IIS_XHEAACENC_PARAM_INT, &samples, sizeof(samples)) >= IIS_XHEAACENC_ERROR_FIRST ||
+            samples < 0)
+        throw std::runtime_error("Cannot determine xHE-AAC priming");
+    return unsigned(samples);
 }
 
 bool XheAacCodec::EncProcess(const _SAMPLE* pcm, size_t n, vector<vector<uint8_t> >& frames)

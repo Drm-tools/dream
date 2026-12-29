@@ -320,6 +320,17 @@ CSettings::ParseArguments(int argc, char **argv)
                 Put("command",arg.substr(2),strArgument);
                 continue;
             }
+#ifdef HAVE_LIBFDK_XHE_AAC
+            if (arg == "--video-audio") {
+                GetStringArgument(argc,argv,i,arg,arg,strArgument);
+                if (strArgument != "aac" && strArgument != "xhe-aac") {
+                    cerr << "Unknown video audio codec" << endl;
+                    exit(1);
+                }
+                Put("command","video-audio",strArgument);
+                continue;
+            }
+#endif
             if (arg == "--video-loop") {
                 Put("command","video-loop",true);
                 continue;
@@ -867,8 +878,11 @@ CSettings::UsageArguments()
         "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
         "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
         "  --video-codec <name>         hevc (default with x265), vvc or vvc-legacy\n"
+#ifdef HAVE_LIBFDK_XHE_AAC
+        "  --video-audio <name>         aac (default for each mode) or xhe-aac (48 kHz mono)\n"
+#endif
         "  --video-qp <n>               initial QP (HEVC 0..51, VVC 0..63)\n"
-        "  --video-buffer <0..60>       even extra seconds (HEVC 2, VVC 10) above 6 s\n"
+        "  --video-buffer <0..60>       even extra seconds (HEVC 0, VVC 10) above 6 s\n"
 #endif
 #if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
         "  --audio-stream <URL>         transmit HTTP(S) Icecast AAC (ADTS or LOAS) with FDK\n"

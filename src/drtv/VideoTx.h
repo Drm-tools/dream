@@ -20,13 +20,13 @@ struct Monitor {
 struct Options {
     enum class Source { File, Stream, Camera };
     enum class Codec { HEVC, VVC, LegacyVVC };
-    static unsigned reserve(Codec c) { return c == Codec::HEVC ? 2 : 10; }
+    static unsigned reserve(Codec c) { return c == Codec::HEVC ? 0 : 10; }
     static int initialQp(Codec c, bool wide)
     {
         return c == Codec::HEVC ? (wide ? 36 : 47) : (wide ? 43 : 50);
     }
     Codec codec = Codec::LegacyVVC;
-    bool customBuffer = false;
+    bool customBuffer = false, xhe = false;
     Source source = Source::File;
     std::string path, microphone = "default";
     unsigned width = 336, height = 188, pictures = 30; // per two seconds
@@ -41,7 +41,7 @@ struct Plan {
     int audioBytes, packets;
     int dataBytes() const { return packets * 124; }
 };
-Plan allocation(bool modeE, int bytes);
+Plan allocation(bool modeE, int bytes, bool xhe = false);
 class Programme {
 public:
     Programme(const Options&, bool modeE, int bytes, std::atomic<bool>& stop);

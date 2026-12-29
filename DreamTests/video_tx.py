@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory() as work:
           "--video", source, "--iq-out", iq, "--video-fps", "8", "--video-size", "160x120"]
     dream(*tx, "--video-buffer", "1", reject=True)
     dream(*tx, "--video-codec", "bogus", reject=True)
+    dream(*tx, "--video-audio", "bogus", reject=True)
     dream(*tx, "--video-stream", "http://localhost", reject=True)
     dream("-t", "--video", source, "--video-size", "bad", "-O", "-", reject=True)
     dream("-t", "--video", source, "--mdiin", "unused.mdi", "-O", "-", reject=True)
@@ -68,7 +69,7 @@ with tempfile.TemporaryDirectory() as work:
         raise RuntimeError("Opened output for an invalid programme")
     _, log = dream(*tx)
     hevc = "fps, HEVC " in log
-    if ("programme delay 8 s" if hevc else "programme delay 16 s") not in log:
+    if ("programme delay 6 s" if hevc else "programme delay 16 s") not in log:
         raise RuntimeError(log)
     if "AAC-LC 10000 bit/s" not in log or not re.search(
             r"1 encoded .*?\d+/198 packets .*?0 dropped", log):
@@ -91,11 +92,30 @@ with tempfile.TemporaryDirectory() as work:
     else:
         raise RuntimeError("Missing 997 Hz audio from video source")
 
+    if "--xhe" in sys.argv:
+        # USAC emits variable counts of AUs per 200 ms superframe.
+        # Check the decoded timeline independently of the encoder log.
+        iq.unlink()
+        _, log = dream(*tx, "--video-audio", "xhe-aac", "--video-buffer", "0")
+        if "xHE-AAC 10000 bit/s" not in log:
+            raise RuntimeError(log)
+        pcm, log = dream("--mode-e", "-f", iq, "-O", "-")
+        if "DecOpen xHE-AAC" not in log or "errors=0 rate=48000" not in log:
+            raise RuntimeError(log)
+        samples = array.array("h", pcm)[::2]
+        if sys.byteorder != "little":
+            samples.byteswap()
+        first = next((i for i, v in enumerate(samples) if abs(v) > 400), 0)
+        if not 5.95 < first / 48000 < 6.05:
+            raise RuntimeError(f"Unexpected xHE-AAC onset at {first / 48000} s")
+
     # Mode B, 10 kHz, protection level 1 has just 1048 bytes per logical frame.
     Path("Dream.ini").write_text(
         "[Transmitter]\nrobustness=RM_ROBUSTNESS_MODE_B\nspectocc=SO_3\n"
         "protlevel=1\nmsc=CS_3_SM\nsdc=CS_2_SM\nifformat=OF_REAL_VAL\n")
     signal, log = dream("-t", "--video", source, "--video-buffer", "2", "-O", "-")
+    if "programme delay 8 s" not in log:
+        raise RuntimeError(log)
     budget = 25 if hevc else 20
     if not signal or "HE-AAC 8000 bit/s" not in log or not re.search(
             rf"1 encoded .*?\d+/{budget} packets .*?0 dropped", log):
