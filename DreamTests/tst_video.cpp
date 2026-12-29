@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "datadecoding/VideoStream.h"
+#include "GUI-QT/VideoDecoder.h"
+#include <zlib.h>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+
+using Bytes=std::vector<uint8_t>;
+using drmvideo::Stream;
+
+static void check(bool result, const char* message)
+{
+    if (!result) throw std::runtime_error(message);
+}
+
+static Bytes fragment(const Bytes& data, size_t offset, uint16_t seq=0, uint8_t flags=0x13)
+{
+    auto crc=crc32(0,data.data(),data.size());
+    Bytes du{flags,1,uint8_t(seq>>8),uint8_t(seq),0,2,191,32,uint8_t(data.size()>>8),
+        uint8_t(data.size()),uint8_t(offset>>8),uint8_t(offset),uint8_t(crc>>24),
+        uint8_t(crc>>16),uint8_t(crc>>8),uint8_t(crc)};
+    du.insert(du.end(),data.begin()+offset,data.begin()+std::min(data.size(),offset+952));
+    return du;
+}
+
+static void transport()
+{
+    Stream stream;
+    Bytes data(1400,42);
+    auto first=fragment(data,0), last=fragment(data,952);
+    stream.push(last,0);
+    stream.push(first,1);
+    check(stream.take(1).units.empty(),"partial AU");
+    stream.push(last,2);
+    auto batch=stream.take(2);
+    check(batch.units.size()==1 && batch.units[0].frame==1 &&
+          batch.units[0].delta==180000 && batch.units[0].bytes==data,"first packet anchor");
+    stream.push(fragment({7},0,1,16),2);
+    stream.push(fragment({8},0,3,16),3);
+    stream.push(fragment({9},0,4,16),3);
+    check(stream.take(3).units.size()==1,"loss must stop prediction");
+    stream.push(first,4);
+    last.back()^=1;
+    stream.push(last,5);
+    check(stream.take(5).units.empty(),"CRC32");
+    stream.push(first,6);
+    stream.lost();
+    stream.push(fragment(data,952),7);
+    check(stream.take(7).units.empty(),"interrupted AU");
+    stream.push(fragment({1},0,0,0x17),8);
+    check(stream.take(8).unsupported,"AV2 must not reach VVdeC");
+    for (int i=0; i<76; ++i) stream.push(fragment({42},0),9+i);
+    batch=stream.take(85);
+    check(batch.generation && batch.units.size()==1 && batch.units.front().bytes==Bytes{42},
+          "overrun must retain complete RAP");
+    for (int i=0; i<76; ++i)
+        stream.push(fragment({42},0,i,i%30==0 ? 0x12 : 0x10),i);
+    batch=stream.take(76);
+    check(batch.units.size()==16 && batch.units.front().randomAccess &&
+          batch.units.front().frame==60 && batch.units.back().frame==75,
+          "overrun must preserve the latest decodable sequence");
+}
+
+// Drive the native video stages with the same demodulated captures as DRTV.
+// The outer packet CRC and service signalling are covered by Dream's receiver.
+static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, int expected)
+{
+    std::ifstream input(path,std::ios::binary);
+    check(bool(input),"missing capture");
+    Stream stream;
+    drmvideo::Decoder decoder;
+    Bytes packet(124),du;
+    int count=0, slot=0;
+    uint64_t start=0, prev=0;
+    while (count<expected && input.read(reinterpret_cast<char*>(packet.data()),124)) {
+        uint64_t frame=slot++/slotsPerFrame;
+        if (packet[0]&0x30) continue;
+        if (packet[0]&128) { start=frame; du.clear(); }
+        const int offset=packet[0]&8 ? 2 : 1;
+        const int n=offset==2 ? packet[1] : 121;
+        check(n<=122-offset,"padding");
+        du.insert(du.end(),packet.begin()+offset,packet.begin()+offset+n);
+        if (!(packet[0]&64)) continue;
+        stream.push(du,start);
+        auto batch=stream.take(frame);
+        for (auto& au : batch.units) {
+            for (const auto& pic : decoder.decode(au,ticks)) {
+                check(!pic.image.isNull(),"null picture");
+                if (count) check(pic.pts>prev && pic.pts-prev<=9000,"picture timing");
+                prev=pic.pts;
+                ++count;
+            }
+        }
+    }
+    std::cout << path << " decoded " << count << " pictures\n";
+    check(count==expected,"missing decoded pictures");
+}
+
+int main(int argc,char** argv)
+{
+    transport();
+    if (argc==2) {
+        const std::string dir=argv[1];
+        capture(dir+"/airspy-a.pkt",16,36000,40);
+        capture(dir+"/file-b.pkt",12,36000,40);
+        capture(dir+"/formats.pkt",10,9000,300);
+    }
+}

@@ -300,6 +300,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         if (data) {
             CService description;
             description.eAudDataFlag = CService::SF_DATA;
+            description.DataParam.iPacketLen = svc.packet.length;
             description.DataParam.iUserAppIdent = svc.packet.application;
             description.DataParam.eAppDomain = svc.packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
             if (!text.isEmpty()) text += " · ";
@@ -324,6 +325,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         service.eAudDataFlag = CService::SF_DATA;
         service.strLabel = svc.label;
         service.iServiceID = svc.id;
+        service.DataParam.iPacketLen = svc.packet.length;
         service.DataParam.iUserAppIdent = svc.packet.application;
         service.DataParam.eAppDomain = svc.packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
         showServiceInfo(service);

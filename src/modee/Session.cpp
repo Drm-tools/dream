@@ -79,6 +79,7 @@ public:
             if (packet.stream >= 0 && packet.stream < 4 && packet.stream != src.stream) {
                 data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
                 data.iUserAppIdent = packet.application;
+                data.iPacketLen = packet.length;
                 const auto app = CDataDecoder::GetAppType(data);
                 const bool supported = packet.domain == 0 ? app != CDataDecoder::AT_NOT_SUP :
                     (app == CDataDecoder::AT_MOTSLIDESHOW || app == CDataDecoder::AT_JOURNALINE ||
@@ -88,7 +89,6 @@ public:
                 if (supported && size && packet.length > 0 && size % (packet.length+3) == 0) {
                     data.iStreamID = packet.stream;
                     data.iPacketID = packet.id;
-                    data.iPacketLen = packet.length;
                     mask |= 1U << i;
                     if (first < 0) first = i;
                 }

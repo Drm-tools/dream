@@ -35,6 +35,9 @@
 #include "../util/CRC.h"
 #include "../util/Vector.h"
 #include "GingaCarousel.h"
+#ifdef HAVE_VVDEC
+#include "VideoStream.h"
+#endif
 #include "MOTSlideShow.h"
 #include <memory>
 
@@ -70,9 +73,12 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     enum EAppType
     { AT_NOT_SUP, AT_MOTSLIDESHOW, AT_JOURNALINE,
 	AT_BROADCASTWEBSITE, AT_TPEG, AT_DGPS, AT_TMC, AT_EPG,
-	    AT_JAVA, AT_EXPERIMENTAL, AT_DMB, AT_VOICE, AT_MIDDLEWARE, AT_IPDC, AT_GINGA
+	    AT_JAVA, AT_EXPERIMENTAL, AT_DMB, AT_VOICE, AT_MIDDLEWARE, AT_IPDC, AT_GINGA, AT_VIDEO
     };
 
+#ifdef HAVE_VVDEC
+    drmvideo::Batch TakeVideo(uint32_t service);
+#endif
     static bool IsGinga(const CDataParam&);
     GingaApplication GetGingaApplication(uint32_t service, bool includeFiles = false);
 
@@ -114,6 +120,11 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     CDataUnit DataUnit[MAX_NUM_PACK_PER_STREAM];
     CMOTDABDec MOTObject[MAX_NUM_PACK_PER_STREAM];
     std::unique_ptr<CGingaCarousel> ginga;
+#ifdef HAVE_VVDEC
+    drmvideo::Stream video;
+    uint64_t videoFrame = 0, videoStart = 0;
+    uint32_t videoService = SERV_ID_NOT_USED;
+#endif
     CJournaline& Journaline;
     CExperiment& Experiment;
     uint32_t iOldJournalineServiceID;

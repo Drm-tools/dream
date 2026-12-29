@@ -68,6 +68,7 @@
 class BWSViewer;
 class JLViewer;
 class GingaViewer;
+class VideoViewer;
 class SlideShowViewer;
 class CScheduler;
 
@@ -96,6 +97,9 @@ protected:
     systemevalDlg*		pSysEvalDlg;
     BWSViewer*			pBWSDlg;
     GingaViewer* pGingaDlg;
+#ifdef HAVE_VVDEC
+    VideoViewer* pVideoDlg = nullptr;
+#endif
     JLViewer*			pJLDlg;
     SlideShowViewer*	pSlideShowDlg;
     MultSettingsDlg*	pMultSettingsDlg;

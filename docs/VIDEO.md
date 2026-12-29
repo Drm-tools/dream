@@ -1,0 +1,40 @@
+# Experimental H.266 video receiver
+
+Dream can play the [DRTV trial format](https://github.com/rafael2k/DRTV)
+in the Qt receiver for DRM30 and DRM+ (Mode E). The trial uses DRM-domain
+packet data units, a 121-byte packet data field and the reserved identifier
+`0xffff`. This identifier has no public assignment. Use it only in lab tests.
+
+## Build and test
+
+The viewer is disabled by default. It requires Qt 6 and VVdeC. The DRTV
+repository includes the report, test captures and a script that builds
+the tested VVdeC and VVenC revisions in a local directory. Only the decoder
+is linked into Dream.
+
+With DRTV checked out next to Dream, run these commands from Dream's root.
+Include your usual build options for the Qt receiver.
+
+```sh
+bash ../DRTV/build-vvc.sh "$PWD/build/vvc"
+cmake -S . -B build/video -DUSE_QT=ON -DENABLE_VVC_VIDEO=ON \
+    -DCMAKE_PREFIX_PATH="$PWD/build/vvc" -DENABLE_MODE_E_TESTS=ON \
+    -DDRTV_VECTORS="$PWD/../DRTV/vectors"
+cmake --build build/video
+ctest --test-dir build/video -R '^video_' --output-on-failure
+```
+
+The transport test runs without captures. Setting `DRTV_VECTORS` adds a
+test that decodes 380 pictures across Mode A, B and E packet captures.
+
+## Playback
+
+Select the service marked **Video** and open **Multimedia** (Alt+U).
+The viewer starts decoding at a complete random access picture. After a
+packet loss it waits for the next one. Use real-time audio output when
+replaying I/Q recordings. Fast replay can skip entire sequences.
+
+The implementation supports two-second closed VVC sequences with 8-bit
+or 10-bit 4:2:0 pictures up to 960 × 576. It schedules pictures using
+the DRM logical frame number and the transmitted 90 kHz timestamp offset.
+It does not yet track the audio device clock. AV2 playback is unavailable.

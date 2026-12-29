@@ -32,6 +32,16 @@
 #include "Experiment.h"
 #include <iostream>
 
+#ifdef HAVE_VVDEC
+drmvideo::Batch CDataDecoder::TakeVideo(uint32_t service)
+{
+    Lock();
+    auto batch = service == videoService ? video.take(videoFrame) : drmvideo::Batch{};
+    Unlock();
+    return batch;
+}
+#endif
+
 // The PUC-Rio radio prototype uses the DRM domain, not DAB user application 1.
 bool CDataDecoder::IsGinga(const CDataParam& data)
 {
@@ -85,6 +95,10 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 	if (DoNotProcessData)
 		return;
 
+#ifdef HAVE_VVDEC
+    const bool isVideo = eAppType[iServPacketID] == AT_VIDEO;
+    if (isVideo) ++videoFrame;
+#endif
 	/* CRC check for all packets -------------------------------------------- */
 	/* Reset bit extraction access */
 	(*pvecInputData).ResetBitAccess();
@@ -145,7 +159,12 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			/* Continuity index: this 3-bit field shall increment by one
 			   modulo-8 for each packet with this packet Id */
 			if ((iContInd[iPacketID] + 1) % 8 != iNewContInd)
-				DataUnit[iPacketID].bOK = false;
+            {
+                DataUnit[iPacketID].bOK = false;
+#ifdef HAVE_VVDEC
+                if (isVideo && iPacketID == iServPacketID) video.lost();
+#endif
+            }
 
 			/* Store continuity index */
 			iContInd[iPacketID] = iNewContInd;
@@ -155,7 +174,10 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			if (biFirstFlag == 1)
 			{
 				DataUnit[iPacketID].Reset();
-				DataUnit[iPacketID].bOK = true;
+                DataUnit[iPacketID].bOK = true;
+#ifdef HAVE_VVDEC
+                if (isVideo && iPacketID == iServPacketID) videoStart = videoFrame;
+#endif
 			}
 
 			/* If all packets are received correctely, data unit is ready */
@@ -243,11 +265,21 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			{
 				/* Decode all IDs regardless whether activated or not
 				   (iPacketID == or != iServPacketID) */
-				/* Only DAB multimedia is supported */
 				//cout << "new data unit for packet id " << iPacketID << " apptype " << eAppType[iPacketID] << endl;
 
 				switch (eAppType[iPacketID])
 				{
+#ifdef HAVE_VVDEC
+                case AT_VIDEO:
+                    if (iPacketID == iServPacketID) {
+                        auto& bits = DataUnit[iPacketID].vecbiData;
+                        bits.ResetBitAccess();
+                        std::vector<uint8_t> bytes(bits.Size()/8);
+                        for (auto& byte : bytes) byte = bits.Separate(8);
+                        video.push(bytes, videoStart);
+                    }
+                    break;
+#endif
 				case AT_GINGA:
 					if (ginga && iPacketID == iServPacketID)
 						ginga->AddDataUnit(DataUnit[iPacketID].vecbiData);
@@ -294,6 +326,13 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 		}
 		else
 		{
+#ifdef HAVE_VVDEC
+            // Even the ID is unreliable when the packet CRC fails.
+            if (isVideo) {
+                DataUnit[iServPacketID].Reset();
+                video.lost();
+            }
+#endif
 			/* Skip incorrect packet */
 			for (i = 0; i < iTotalPacketSize; i++)
 				(*pvecInputData).Separate(SIZEOF__BYTE);
@@ -369,6 +408,11 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 	/* Init error flag */
 	DoNotProcessData = false;
 	ginga.reset();
+#ifdef HAVE_VVDEC
+    video.reset();
+    videoFrame = videoStart = 0;
+    videoService = SERV_ID_NOT_USED;
+#endif
 
 	/* Get current selected data service */
 	iCurSelDataServ = Parameters.GetCurSelDataService();
@@ -419,6 +463,10 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 
 			eAppType[iServPacketID] = GetAppType(Parameters.Service[iCurSelDataServ].DataParam);
 
+#ifdef HAVE_VVDEC
+            if (eAppType[iServPacketID] == AT_VIDEO)
+                videoService = Parameters.Service[iCurSelDataServ].iServiceID;
+#endif
 			if (eAppType[iServPacketID] == AT_GINGA)
 				ginga = std::make_unique<CGingaCarousel>(Parameters.Service[iCurSelDataServ].iServiceID);
 
@@ -549,6 +597,14 @@ CDataDecoder::EAppType CDataDecoder::GetAppType(const CDataParam& DataParam)
 {
 	EAppType eAppType = AT_NOT_SUP;
 
+#ifdef HAVE_VVDEC
+    // Reserved sentinel used by the DRTV lab vectors. No public assignment.
+    if (DataParam.eAppDomain == CDataParam::AD_DRM_SPEC_APP &&
+        DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE &&
+        DataParam.eDataUnitInd == CDataParam::DU_DATA_UNITS &&
+        DataParam.iPacketLen == 121 && DataParam.iUserAppIdent == 0xffff)
+        return AT_VIDEO;
+#endif
 	if (IsGinga(DataParam))
 		return AT_GINGA;
 

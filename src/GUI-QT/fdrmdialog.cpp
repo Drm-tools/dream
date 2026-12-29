@@ -40,6 +40,9 @@
 #include <QObject>
 #include "SlideShowViewer.h"
 #include "GingaViewer.h"
+#ifdef HAVE_VVDEC
+#include "VideoViewer.h"
+#endif
 #include "JLViewer.h"
 #ifdef QT_WEBENGINEWIDGETS_LIB
 # include "BWSViewer.h"
@@ -701,7 +704,8 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
                     text += tr(" + EPG"); /* EPG service */
                 else
                 {
-                    text += CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM"); /* other multimedia service */
+                    text += CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO
+                        ? tr(" + Video") : CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM");
                     /* Set multimedia service bit */
                     iMultimediaServiceBit |= 1 << i;
                 }
@@ -715,7 +719,8 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
         {
             if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
             {
-                if (CDataDecoder::IsGinga(service.DataParam))
+                if (CDataDecoder::IsGinga(service.DataParam) ||
+                    CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO)
                     iMultimediaServiceBit |= 1 << i;
                 else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
                 {
@@ -1020,6 +1025,12 @@ void FDRMDialog::OnSelectDataService(int shortId)
     Parameters.Lock();
 
     const auto& data = Parameters.Service[shortId].DataParam;
+#ifdef HAVE_VVDEC
+    if (CDataDecoder::GetAppType(data) == CDataDecoder::AT_VIDEO) {
+        if (!pVideoDlg) pVideoDlg = new VideoViewer(rx, this);
+        pDlg = pVideoDlg;
+    } else
+#endif
     if (CDataDecoder::IsGinga(data))
         pDlg = pGingaDlg;
     else if (data.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
@@ -1286,7 +1297,9 @@ QString FDRMDialog::GetTypeString(const CService& service)
         /* Data service */
         if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
         {
-            if (CDataDecoder::IsGinga(service.DataParam))
+            if (CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO)
+                strReturn = tr("Video");
+            else if (CDataDecoder::IsGinga(service.DataParam))
                 strReturn = tr("Ginga (NCL)");
             else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
             {

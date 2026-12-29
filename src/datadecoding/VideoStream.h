@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <cstdint>
+#include <deque>
+#include <vector>
+
+namespace drmvideo {
+struct AccessUnit {
+    uint64_t frame;  // Logical frame of the first packet of fragment zero.
+    uint32_t delta;  // 90 kHz ticks from that frame.
+    bool randomAccess;
+    std::vector<uint8_t> bytes;
+};
+
+constexpr unsigned maxQueuedUnits = 75;
+// Free space for one more unit while preserving a decodable sequence.
+void trimBacklog(std::deque<AccessUnit>& units, bool incomingRAP);
+
+struct Batch {
+    uint64_t generation = 0;
+    uint64_t frame = 0;
+    bool unsupported = false;
+    std::deque<AccessUnit> units;
+};
+
+// Packet CRC and first/last handling belong to CDataDecoder. This stage only
+// sees complete data units, including a timestamp for the first packet.
+class Stream {
+public:
+    void reset();
+    void push(const std::vector<uint8_t>& du, uint64_t frame);
+    void lost();
+    Batch take(uint64_t frame);
+private:
+    struct Header {
+        uint8_t flags, epoch;
+        uint16_t sequence;
+        uint32_t delta;
+        uint16_t size;
+        uint32_t crc;
+    } header{};
+    uint64_t first = 0;
+    bool synced = false;
+    std::vector<uint8_t> partial;
+    Batch pending;
+};
+}
