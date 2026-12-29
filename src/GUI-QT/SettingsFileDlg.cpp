@@ -299,6 +299,37 @@ QString displayText(const SOption& option, const QString& value)
     return value;
 }
 
+#ifdef Q_OS_MACOS
+// The closed macOS combo label is inset relative to the tree cell. Return
+// to the cell's normal rendering on cancellation as well as on selection.
+class CChoiceEditor : public QComboBox
+{
+public:
+    CChoiceEditor(QWidget* parent, QAbstractItemDelegate* delegate)
+        : QComboBox(parent), delegate(delegate)
+    {
+        view()->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() == QEvent::Hide && object == view())
+        {
+            // Let activated() commit a selection before handling cancellation.
+            QTimer::singleShot(0, this, [this] {
+                if (isVisible() && !view()->isVisible())
+                    emit delegate->closeEditor(this);
+            });
+        }
+        return QComboBox::eventFilter(object, event);
+    }
+
+private:
+    QAbstractItemDelegate* delegate;
+};
+#endif
+
 class CValueDelegate : public QStyledItemDelegate
 {
 public:
@@ -313,7 +344,14 @@ public:
 
         if (kind == Choice || kind == InputDevice || kind == OutputDevice)
         {
+            CValueDelegate* self = const_cast<CValueDelegate*>(this);
+#ifdef Q_OS_MACOS
+            QComboBox* combo = kind == Choice ? new CChoiceEditor(parent, self) : new QComboBox(parent);
+            // Cover the tree's display text under the translucent native editor.
+            combo->setAutoFillBackground(true);
+#else
             QComboBox* combo = new QComboBox(parent);
+#endif
             if (kind == Choice)
             {
                 for (const auto& choice : choices(options[i]))
@@ -326,7 +364,6 @@ public:
                 /* names which are not listed are allowed, like - for stdout */
                 combo->setEditable(true);
             }
-            CValueDelegate* self = const_cast<CValueDelegate*>(this);
             connect(combo, QOverload<int>::of(&QComboBox::activated), self, [self, combo] {
                 emit self->commitData(combo);
                 emit self->closeEditor(combo);
