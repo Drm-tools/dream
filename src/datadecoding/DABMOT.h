@@ -554,7 +554,7 @@ class CMOTDABDec
 {
   public:
 
-    CMOTDABDec ();
+    explicit CMOTDABDec (bool directoryOnly = false);
 
     virtual ~ CMOTDABDec ()
     {
@@ -583,6 +583,8 @@ class CMOTDABDec
     void ProcessDirectory (CBitReassembler &MOTDir);
 
     void DeliverIfReady (TTransportID TransportID);
+
+    const bool directoryOnly;
 
     /* These fields are the in-progress carousel objects */
     enum
