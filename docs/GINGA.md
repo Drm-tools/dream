@@ -1,5 +1,11 @@
 # Ginga interactive radio
 
+For service signalling and application transport, see
+[A Ginga-enabled Digital Radio Mondiale Broadcasting chain](https://arxiv.org/abs/1811.04193)
+by Rafael Diniz, Alan L. V. Guedes and Sergio Colcher (arXiv:1811.04193).
+See the [Ginga and DRTV proposal](GINGA-VIDEO.md) for HTML support,
+identifier requests and video overlays.
+
 Dream receives the experimental Ginga-NCL service developed at PUC-Rio.
 The Qt receiver assembles a complete application from a MOT directory.
 An external Ginga player handles NCL presentation and NCLua scripts.
