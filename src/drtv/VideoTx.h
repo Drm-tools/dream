@@ -41,7 +41,8 @@ public:
     const CAudioParam& audio() const;
     Plan plan() const;
     void configure(CParameter&);
-    void start();
+    enum class Clock { System, SDR };
+    void start(Clock clock);
     // One encoded MSC logical frame, with audio first and fill last.
     std::vector<uint8_t> next();
     bool finished() const;

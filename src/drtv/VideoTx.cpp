@@ -53,12 +53,15 @@ Options fromSettings(const CSettings& s)
 
 Plan allocation(bool wide, int bytes)
 {
-    // One mono HE-AAC superframe spans two Mode E frames or one DRM30 frame.
+    // One mono AAC superframe spans two Mode E frames or one DRM30 frame.
+    // Mode E carries 250 bytes of 10 kbit/s audio plus five CRCs and six
+    // header bytes per 200 ms. Round up to two equal logical frames.
+    const int modeEAudio = (250 + 5 + drm_audio::headerBytes(4) + 1)/2;
     // Keep at least 5 packets per DRM30 frame so the IDR can span packets
-    // even at 8 fps. The last logical frame is reserved as a guard.
+    // even at 8 fps. The last DRM30 logical frame is reserved as a guard.
     // 411 bytes give an 8 kbit/s AAC payload plus 11 bytes of overhead.
     // Mode B 10 kHz protection 1 has 1048 bytes available in total.
-    const int audio = wide ? (bytes >= 1530 ? 290 : 249)
+    const int audio = wide ? modeEAudio
                            : (bytes >= 1277 ? 657 : bytes >= 1051 ? 431 : 411);
     const int packets = (bytes-audio)/int(drtv::packet_bytes);
     if (packets < (wide ? 2 : 5))
@@ -132,13 +135,18 @@ public:
                 throw std::runtime_error("Use an HTTP, HTTPS, RTSP or RTMP video stream");
             args << "-i" << path;
             break;
-        case Options::Source::Camera:
+        case Options::Source::Camera: {
+            const auto mic = QString::fromStdString(o.microphone);
+            const bool pulse = mic.startsWith("pulse:");
+            if (pulse && mic.size() == 6)
+                throw std::invalid_argument("Specify a PulseAudio source or pulse:default");
             args << "-thread_queue_size" << "32" << "-use_wallclock_as_timestamps" << "1"
                  << "-f" << "v4l2" << "-i" << path << "-thread_queue_size" << "512"
                  << "-isync" << "0" << "-use_wallclock_as_timestamps" << "1"
-                 << "-f" << "alsa" << "-i" << QString::fromStdString(o.microphone);
+                 << "-f" << (pulse ? "pulse" : "alsa") << "-i" << (pulse ? mic.mid(6) : mic);
             audio="1:a:0";
             break;
+        }
         }
         // Fit to the display rectangle before setting the coded sample aspect.
         const auto vf=QString("fps=%1/2:start_time=0,scale=w='min(%2,max(2,trunc(%3*dar/(%4/%5)/2)*2))'"
@@ -195,7 +203,7 @@ struct Programme::State {
     const bool wide;
     const Plan allocation;
     const int capacity;
-    const unsigned stride; // libdrtv uses a 48 kHz timeline even for 24 kHz HE-AAC input
+    const unsigned stride; // libdrtv uses a 48 kHz timeline even for 24 kHz input
     const drtv::Video spec;
     const drtv::Profile profile;
     std::atomic<bool>& stop;
@@ -214,6 +222,7 @@ struct Programme::State {
     std::exception_ptr failure;
     std::atomic<uint64_t> end{UINT64_MAX};
     uint64_t frame=0;
+    Clock clock = Clock::System;
     std::chrono::steady_clock::time_point epoch;
     CParameter* parameters=nullptr;
     CService saved;
@@ -222,26 +231,27 @@ struct Programme::State {
 
     State(const Options& o, bool e, int bytes, std::atomic<bool>& stopped)
         : options(o), wide(e), allocation(video_tx::allocation(e,bytes)), capacity(bytes),
-          stride(!e && allocation.audioBytes<657 ? 2 : 1), spec(raster(o)), profile{e?9000u:36000u,unsigned(allocation.packets),e?2u:1u}, stop(stopped)
+          stride(e || allocation.audioBytes<657 ? 2 : 1), spec(raster(o)), profile{e?9000u:36000u,unsigned(allocation.packets),e?2u:1u}, stop(stopped)
     {
         audio.iStreamID=0;
         audio.eAudioCoding=CAudioParam::AC_AAC;
-        audio.eSBRFlag=CAudioParam::SB_USED;
-        audio.eAudioSamplRate=stride==2 ? CAudioParam::AS_12KHZ : CAudioParam::AS_24KHZ;
+        // FDK cannot encode 10 kbit/s SBR with the 24 kHz Mode E core.
+        audio.eSBRFlag=wide ? CAudioParam::SB_NOT_USED : CAudioParam::SB_USED;
+        audio.eAudioSamplRate=!wide && stride==2 ? CAudioParam::AS_12KHZ : CAudioParam::AS_24KHZ;
         audio.eAudioMode=CAudioParam::AM_MONO;
-        if (!codec.CanEncode(audio.eAudioCoding) || !codec.EncOpen(audio,input,maximum) || input!=1920)
-            throw std::runtime_error("Video requires the DRM HE-AAC encoder from FDK");
-        const int count=wide || stride==2 ? 5 : 10;
+        if (!codec.CanEncode(audio.eAudioCoding) || !codec.EncOpen(audio,input,maximum) || input!=(wide ? 960u : 1920u))
+            throw std::runtime_error("Video requires the DRM AAC encoder from FDK");
+        const int count=stride==2 ? 5 : 10;
         const int payload=allocation.audioBytes*(wide?2:1)-count-drm_audio::headerBytes(count-1);
         const int bitrate=drm_audio::bitrate(payload,count,wide?200:400);
         codec.EncSetBitrate(bitrate);
         if (codec.EncGetBitrate()<=0 || codec.EncGetBitrate()>bitrate)
-            throw std::runtime_error("HE-AAC does not fit the selected audio allocation");
+            throw std::runtime_error("AAC does not fit the selected audio allocation");
         samples.Init(int(input));
         encoded.Init(int(maximum));
         live=std::make_unique<drtv::Live>(profile,spec,1,codec.encoderDelay()*stride,o.buffer);
         std::cerr << "DRTV MSC " << bytes << " bytes, " << o.width << "x" << o.height << " " << o.pictures/2.
-                  << " fps, HE-AAC " << codec.EncGetBitrate() << " bit/s, " << profile.budget()
+                  << " fps, " << (wide ? "AAC-LC " : "HE-AAC ") << codec.EncGetBitrate() << " bit/s, " << profile.budget()
                   << " packets/2 s, programme delay " << 6+o.buffer << " s" << std::endl;
     }
     ~State()
@@ -315,7 +325,7 @@ struct Programme::State {
 
     void encodeAudio(const std::vector<int16_t>& pcm)
     {
-        const int count=wide || stride==2 ? 5 : 10;
+        const int count=stride==2 ? 5 : 10;
         const int bytes=allocation.audioBytes*(wide?2:1);
         const int payload=bytes-count-drm_audio::headerBytes(count-1);
         if (pcm.size()!=count*input*stride) throw std::runtime_error("Invalid DRTV audio block");
@@ -328,7 +338,7 @@ struct Programme::State {
             for (unsigned j=0;j<input;++j) peak=std::max(peak,std::abs(int(samples[j])));
             const int n=codec.Encode(samples,input,encoded,maximum);
             if (n<=1 || n>int(maximum) || n-1>remaining)
-                throw std::runtime_error("DRTV HE-AAC superframe overflow");
+                throw std::runtime_error("DRTV AAC superframe overflow");
             crc[i]=encoded[0];
             lengths[i]=n-1;
             remaining-=n-1;
@@ -390,9 +400,10 @@ void Programme::configure(CParameter& p)
     p.Stream[1].iLenPartB=s.allocation.dataBytes();
 }
 
-void Programme::start()
+void Programme::start(Clock clock)
 {
     auto& s=*state;
+    s.clock=clock;
     s.reader=std::thread([&s] {
         try { s.ingest(); }
         catch (...) {
@@ -415,11 +426,13 @@ void Programme::start()
 std::vector<uint8_t> Programme::next()
 {
     auto& s=*state;
-    // Keep file outputs on a programme clock as well. Radio and sound card
-    // writes already block when their queues are full.
-    const auto target=s.epoch+std::chrono::milliseconds(s.frame*(s.wide?100:400));
-    while (!s.stop && std::chrono::steady_clock::now()<target)
-        std::this_thread::sleep_for(5ms);
+    // SoapyTx blocks on a bounded queue. Let it keep a complete block
+    // ready instead of delaying each logical frame until its wall-clock slot.
+    if (s.clock==Clock::System) {
+        const auto target=s.epoch+std::chrono::milliseconds(s.frame*(s.wide?100:400));
+        while (!s.stop && std::chrono::steady_clock::now()<target)
+            std::this_thread::sleep_for(5ms);
+    }
     {
         std::lock_guard<std::mutex> guard(s.lock);
         if (s.failure && !s.stop) std::rethrow_exception(s.failure);

@@ -2,7 +2,10 @@
 #include "Evaluation.h"
 #include <fftw3.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <utility>
 
@@ -90,6 +93,8 @@ struct Receiver::Impl {
     int reconfiguration = 0;
 
     const bool evaluate;
+    const bool trace = std::getenv("DREAM_MODEE_TRACE") != nullptr;
+    unsigned traceFrames = 0;
     std::array<double,N> window{};
     std::vector<std::complex<float>> lastSDC;
     bool sdcOK = false, haveMux = false;
@@ -315,6 +320,13 @@ struct Receiver::Impl {
         double peak = 1e-10;
         for (int i = 0; i < Frame; ++i) peak = std::max(peak,std::norm(input[i]));
         status.levelDb = 10*std::log10(peak);
+        auto diagnostic = [&](const char* reason) {
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            std::fprintf(stderr, "Mode E RX %lld %s expected=%d timing=%d peak=%.1f snr=%.1f offset=%.1f\n",
+                static_cast<long long>(ms),reason,expected,t,status.levelDb,
+                t < 0 ? NAN : prefixSNR(t,radians),t < 0 ? NAN : status.offsetHz);
+        };
         std::shared_ptr<Evaluation> metrics;
         if (evaluate) {
             metrics = std::make_shared<Evaluation>();
@@ -322,6 +334,7 @@ struct Receiver::Impl {
             status.evaluation = metrics;
         }
         if (t < 0) {
+            if (trace && expected >= 0) diagnostic("prefix-loss");
             reset();
             report(status,mux);
             return Frame;
@@ -341,6 +354,7 @@ struct Receiver::Impl {
         status.inverted = sense < 0;
         status.offsetHz = SampleRate*(radians/Tau+double(bin)/N);
         if (bits.empty() || field(bits,3,5) != 16 || (field(bits,8,2) != 0 && field(bits,8,2) != 3)) {
+            if (trace && expected >= 0) diagnostic("FAC-loss");
             reset();
             report(status,mux);
             return Frame+t-Margin;
@@ -352,10 +366,12 @@ struct Receiver::Impl {
         const int countdown = field(bits,15,3);
         if ((expected >= 0 && (expected != f || qam16 != mux.qam16)) ||
             (f == 0 && reconfiguration == 1 && countdown != 1)) {
+            if (trace) diagnostic("discontinuity");
             reset();
             tracking = true;
         }
         reconfiguration = countdown;
+        if (trace && traceFrames++ % 100 == 0) diagnostic("locked");
         mux.qam16 = qam16;
         for (int p : {20,64}) {
             auto& service = mux.services[field(bits,p+24,2)];

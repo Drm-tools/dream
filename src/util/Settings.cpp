@@ -855,9 +855,10 @@ CSettings::UsageArguments()
 		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
         "  -t --mode-e                  transmit DRM+ (-f audio file, -I device or -I - for 48 kHz stereo PCM)\n"
 #ifdef HAVE_DRTV_TX
-        "  --video <file>               transmit DRTV with HE-AAC in modes A, B or E (add --video-loop to repeat)\n"
+        "  --video <file>               transmit DRTV with AAC in modes A, B or E (add --video-loop to repeat)\n"
         "  --video-stream <URL>         take audio and video from a network stream\n"
-        "  --video-camera <device>      Linux V4L2 capture, --video-mic <ALSA device> (default: default)\n"
+        "  --video-camera <device>      Linux V4L2 video capture\n"
+        "  --video-mic <input>          ALSA device (default) or pulse:source for PulseAudio\n"
         "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
         "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
         "  --video-qp <0..63>           initial VVC QP, --video-buffer <0..60> extra seconds (even)\n"

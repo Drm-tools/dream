@@ -458,7 +458,14 @@ void CDRMTransmitter::Init() {
 #endif
   TransmitData.Init(Parameters);
 #ifdef HAVE_DRTV_TX
-  if (programme) programme->start();
+  if (programme) {
+    using Clock = video_tx::Programme::Clock;
+    auto clock = Clock::System;
+#ifdef HAVE_SDR_TX
+    if (!TransmitData.sdrConfig.device.empty()) clock = Clock::SDR;
+#endif
+    programme->start(clock);
+  }
 #endif
 
   /* (Re)Initialization of the buffers */

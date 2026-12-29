@@ -14,7 +14,7 @@
 
 using video_tx::Options;
 
-VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + HE-AAC mono"))
+VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + AAC mono"))
 {
     auto row = new QHBoxLayout(this);
     auto column = new QVBoxLayout;
@@ -40,8 +40,12 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + HE-
     loop = new QCheckBox(tr("Loop file"));
     loop->setChecked(o.loop);
     form->addRow(QString(),loop);
-    mic = new QLineEdit(QString::fromStdString(o.microphone));
-    form->addRow(tr("ALSA input"),mic);
+    mic = new QComboBox;
+    mic->setEditable(true);
+    mic->addItems({"default","pulse:default"});
+    mic->setCurrentText(QString::fromStdString(o.microphone));
+    mic->setToolTip(tr("Choose the ALSA or PulseAudio default, or enter an ALSA device name or pulse:source."));
+    form->addRow(tr("Audio input"),mic);
     connect(browse,&QPushButton::clicked,this,[this] {
         const auto file = QFileDialog::getOpenFileName(this,tr("Open video with audio"));
         if (!file.isEmpty()) location->setText(file);
@@ -112,6 +116,7 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + HE-
 
 void VideoTxPanel::setMode(bool wide)
 {
+    setTitle(wide ? tr("DRTV · H.266 + AAC-LC mono · 10 kbit/s") : tr("DRTV · H.266 + HE-AAC mono"));
     if (custom) return;
     size->setCurrentText(wide ? "336x188" : "160x120");
     rate->setCurrentIndex(rate->findData(wide ? 30 : 16));
@@ -131,7 +136,7 @@ bool VideoTxPanel::prepare(Options& o)
     const auto dar = aspect->currentText().split(':');
     o.source=Options::Source(source->currentData().toInt());
     o.path=location->text().trimmed().toStdString();
-    o.microphone=mic->text().toStdString();
+    o.microphone=mic->currentText().trimmed().toStdString();
     o.loop=loop->isChecked() && o.source==Options::Source::File;
     o.width=raster.at(0).toUInt();
     o.height=raster.at(1).toUInt();

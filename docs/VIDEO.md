@@ -86,7 +86,12 @@ build/video/dream -n -t --mode-e --mode-e-qam 16 --mode-e-protection 1 \
 Use `--video-loop` to repeat a file. Substitute `--video-stream URL`
 for `--video FILE` for HTTP, HTTPS, RTSP or RTMP input. On Linux use
 `--video-camera /dev/video0 --video-mic default` for V4L2 and ALSA.
-FFmpeg supplies timestamped video and mono PCM. Dream encodes HE-AAC
+For PulseAudio use `--video-mic pulse:default` or prefix a source name from
+`pactl list short sources` with `pulse:`, for example `--video-mic pulse:pulse-input`.
+The camera panel accepts the same names in **Audio input**. This requires
+FFmpeg built with PulseAudio input support.
+
+FFmpeg supplies timestamped video and mono PCM. Dream encodes AAC
 and sends VVC through libdrtv. This path supplies both components of
 one service. MDI remains available for a prebuilt multiplex.
 
@@ -100,7 +105,11 @@ protection 1 has 1,048 bytes per 400 ms. The encoder uses 411 bytes for
 8 kbit/s HE-AAC with overhead, five 124-byte video packets and 17 bytes
 of fill. Use 16-QAM SDC when the signalling cannot fit. A wider DRM30
 channel or a more efficient MSC configuration permits more video packets.
-Mode E uses a 100 kHz channel.
+Mode E uses a 100 kHz channel. With video enabled, it allocates 131 bytes
+per 100 ms to mono AAC-LC at 24 kHz and 10 kbit/s, including room for
+framing. At 16-QAM protection level 1, each 1,530-byte logical frame also carries
+eleven 124-byte video packets and 35 bytes of fill. Two guard frames
+leave 198 video packets per two-second interval.
 
 The encoder adapts QP and cadence every two seconds. An oversized
 interval is dropped and the next interval uses revised settings. Choose
@@ -109,6 +118,14 @@ delay is six seconds plus `--video-buffer` (0 to 60 in even seconds,
 default 10). Additional buffering absorbs encoding jitter. It cannot
 increase the bearer capacity. Allow time for the final interval to drain
 when using a finite file.
+
+For SoapySDR output, the radio clock paces the multiplex through the
+bounded I/Q queue. File output uses the system clock. To diagnose a
+reception problem, set `DREAM_MODEE_TRACE=1` on both processes. Dream
+logs Mode E timing and FAC losses, periodic signal measurements and
+SoapySDR transmit queue waits over 2 ms. The timestamps use monotonic
+milliseconds and can be compared on the same host. A queue wait alone
+does not establish that the radio underrun counter increased.
 
 ## Playback
 

@@ -570,7 +570,7 @@ void transmit(TxOptions options, TxControl& control)
         const auto& v=options.video;
         if (!options.slide.empty() || !options.file.empty() || options.audio.codec!=Profile::Auto ||
             options.audio.kbps || options.audio.channels!=2)
-            throw std::invalid_argument("Video supplies its own HE-AAC and packet streams");
+            throw std::invalid_argument("Video supplies its own AAC and packet streams");
         if (!rf && v.source==video_tx::Options::Source::File &&
             std::filesystem::exists(options.iqFile) && std::filesystem::equivalent(v.path,options.iqFile))
             throw std::invalid_argument("Video input and I/Q output must differ");
@@ -582,7 +582,8 @@ void transmit(TxOptions options, TxControl& control)
         Modulator modulator(p);
         Output output;
         if (rf) output.open(options);
-        programme.start();
+        using Clock = video_tx::Programme::Clock;
+        programme.start(rf ? Clock::SDR : Clock::System);
         bool written=false;
         while (!control.stop && !programme.finished()) {
             LogicalFrames frames;

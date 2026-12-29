@@ -20,8 +20,8 @@ public:
 
 private:
     QWidget* controlsBox;
-    QComboBox *source, *size, *rate, *aspect;
-    QLineEdit *location, *mic;
+    QComboBox *source, *size, *rate, *aspect, *mic;
+    QLineEdit *location;
     QCheckBox* loop;
     QSpinBox *quality, *buffer;
     QLabel *preview, *stats;

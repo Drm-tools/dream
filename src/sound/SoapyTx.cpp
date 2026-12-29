@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <iostream>
 #include <locale>
 #include <mutex>
@@ -422,7 +423,9 @@ struct SoapyTx::Session {
             else
                 floats.resize(2 * 16384);
             void* output = shorts.empty() ? static_cast<void*>(floats.data()) : shorts.data();
+            const bool trace = std::getenv("DREAM_MODEE_TRACE") != nullptr;
             while (!cancel) {
+                const auto before = trace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
                 std::unique_lock<std::mutex> lock(mutex);
                 const auto ready = [this] { return done || !waiting.empty(); };
                 if (!active)
@@ -435,6 +438,13 @@ struct SoapyTx::Session {
                 frame.swap(waiting);
                 changed.notify_all();
                 lock.unlock();
+                if (trace && active) {
+                    using namespace std::chrono;
+                    const auto now = steady_clock::now();
+                    if (now-before > milliseconds(2))
+                        std::cerr << "Soapy TX " << duration_cast<milliseconds>(now.time_since_epoch()).count()
+                                  << " waited " << duration_cast<milliseconds>(now-before).count() << " ms for input\n";
+                }
 
                 // Empty input signals EOF only on a graceful close.
                 size_t pos = 0;
