@@ -29,6 +29,10 @@ public:
     std::string MDIStatus();
     std::string MDIChannel();
     std::string GetLastError();
+    /* audio from a file instead of a live input */
+    bool IsAudioFileInput() const;
+    void SetAudioFileLoop(bool b);
+    bool GetAudioFileLoop() const;
     /* ask the thread to end (also when it waits for a start) */
     void Quit() { bQuit = true; }
 

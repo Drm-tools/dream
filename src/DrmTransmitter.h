@@ -94,6 +94,10 @@ public:
     /* what the MDI input is doing, for the console and the window of the MDI mode */
     std::string MDIStatus();
     std::string MDIChannel();
+    /* Audio from a file: start again at its end, or end the transmission */
+    bool IsAudioFileInput() const { return soundinfactory.IsFile(); }
+    void SetAudioFileLoop(bool b) { bAudioFileLoop = b; }
+    bool GetAudioFileLoop() const { return bAudioFileLoop; }
     void SetLastError(const std::string& s) { strLastError = s; }
     std::string GetLastError() const { return strLastError; }
     virtual bool IsReceiver() const { return false; }
@@ -145,6 +149,7 @@ protected:
     /* MDI input */
     std::string strMDIIn;
     std::string strLastError;
+    bool bAudioFileLoop = true;
     CMDISource MDISource;
     CMDIFeeder MDIFeeder;
     CMDIFACSource MDIFACSource;
