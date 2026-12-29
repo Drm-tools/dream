@@ -88,7 +88,6 @@ protected:
     QWidget* fileOutput;
     QLineEdit* iqPath;
     QLineEdit* modeESlide;
-    QMenu* soundMenu;
     QComboBox *modeECodec, *modeEChannels;
     QSpinBox* modeEBitrate;
     bool aacStereo = false;

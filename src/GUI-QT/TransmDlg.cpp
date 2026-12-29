@@ -426,13 +426,12 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	/* Set Menu ***************************************************************/
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
-    menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+    pSoundCardMenu = new CSoundCardSelMenu(tx, pFileMenu, this);
+    menu_Settings->addMenu(pSoundCardMenu);
     QAction* settingsFileAction = SettingsFileDlg::addToMenu(menu_Settings, tx, Settings, this);
     connect(menu_Settings, &QMenu::aboutToShow, this, [this, settingsFileAction] {
         settingsFileAction->setEnabled(!tx.isRunning());
     });
-    pSoundCardMenu = new CSoundCardSelMenu(tx, pFileMenu, this);
-    menu_Settings->addMenu(pSoundCardMenu);
 
 	/* Audio from a file */
 // 	strLiveInput = getSetting("liveinput", QString());
@@ -713,7 +712,6 @@ void TransmDialog::OnTimerStop()
     }
 
     bIsStarted = false;
-    soundMenu->setEnabled(true);
 
     if (bCloseRequested)
     {
@@ -879,7 +877,7 @@ void TransmDialog::initModeE()
         ButtonGroupIF->setVisible(!enabled);
         GroupBoxOutput->setVisible(!enabled);
         GroupBoxOutputOption->setVisible(!enabled);
-        soundMenu->menuAction()->setVisible(!enabled);
+        pSoundCardMenu->menuAction()->setVisible(!enabled);
         GroupBoxData->setVisible(!enabled);
         GroupBoxAudio->setVisible(!enabled);
         TextLabelCurPict->setVisible(!enabled);
@@ -2017,7 +2015,6 @@ void TransmDialog::DisableAllControlsForSet()
 #ifdef HAVE_SDR_TX
     destination->setEnabled(false);
 #endif
-    soundMenu->setEnabled(false);
     // Mode E and xHE-AAC signalling are fixed at encoder startup.
     if (tx.isModeE() || RadioButtonXHEAAC->isChecked()) {
         ButtonCodec->setEnabled(false);
@@ -2027,7 +2024,7 @@ void TransmDialog::DisableAllControlsForSet()
 	TabWidgetEnableTabs(TabWidgetServices, false);
 
 	GroupInput->setEnabled(true); /* For run-mode */
-	pSoundCardMenu->SetInputDeviceEnabled(false);
+	pSoundCardMenu->setEnabled(false);
 }
 
 void TransmDialog::EnableAllControlsForSet()
@@ -2041,8 +2038,7 @@ void TransmDialog::EnableAllControlsForSet()
 	TabWidgetEnableTabs(TabWidgetServices, true);
 
 	GroupInput->setEnabled(false); /* For run-mode */
-	if (pSoundCardMenu)
-		pSoundCardMenu->SetInputDeviceEnabled(true);
+	pSoundCardMenu->setEnabled(true);
 
 	/* Reset status bars */
 	ProgrInputLevel->setValue(RET_VAL_LOG_0);
