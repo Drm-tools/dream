@@ -97,7 +97,7 @@ protected:
     systemevalDlg*		pSysEvalDlg;
     BWSViewer*			pBWSDlg;
     GingaViewer* pGingaDlg;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     VideoViewer* pVideoDlg = nullptr;
 #endif
     JLViewer*			pJLDlg;

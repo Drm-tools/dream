@@ -33,7 +33,7 @@
 #include "../sound/selectioninterface.h"
 #include "../util/Buffer.h"
 #include "alsacommon.h"
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
 #include "../sound/Playout.h"
 #endif
 
@@ -44,7 +44,7 @@
 
 /* Classes ********************************************************************/
 class CSoundOutAlsa : public CSoundOutInterface
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     , public playout::TimedOutput
 #endif
 {
@@ -62,7 +62,7 @@ public:
     bool Write(CVector<short>& psData);
 
     void Close();
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     std::optional<playout::Time> queuedUntil() override;
 #endif
 	virtual std::string		GetVersion() { return "alsa audio output"; }
@@ -82,7 +82,7 @@ protected:
         }
         virtual void run();
         CSoundBuf SoundBuf;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
         std::optional<playout::Time> deviceEnd;
         int inFlight = 0;
         bool accepted = false;

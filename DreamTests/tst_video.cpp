@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#ifdef HAVE_DRTV_TX
+#include <drtv/drtv.hpp>
+#include <QTemporaryDir>
+#endif
 #include "datadecoding/VideoStream.h"
 #include "GUI-QT/VideoDecoder.h"
 #include <zlib.h>
@@ -80,6 +84,43 @@ static void bitrate()
     }
 }
 
+static void packed()
+{
+    for (uint8_t flags : {0x2b,0x23}) {
+        Stream s;
+        const auto codec=flags==0x2b ? drmvideo::Codec::HEVC : drmvideo::Codec::VVC;
+        Bytes data;
+        for (int i=0; i<20; ++i) data.insert(data.end(),{0,100});
+        data.resize(2040,42);
+        for (unsigned i=0; i<5; ++i) s.beginFrame();
+        s.push(fragment(data,0,20,flags),1);
+        s.push(fragment(data,1904,20,flags),2);
+        check(s.take(2).units.empty(),"missing compact fragment");
+        auto send=[&](uint16_t count) {
+            for (size_t offset=0; offset<data.size(); offset+=952)
+                s.push(fragment(data,offset,count,flags),5+offset/952);
+        };
+        send(21);
+        data[1]=0;
+        send(20);
+        data[1]=101;
+        send(20);
+        check(s.take(7).units.empty(),"invalid compact directory");
+        data[1]=100;
+        send(20);
+        auto batch=s.take(7);
+        check(batch.units.size()==20 && s.bitrateKbps(false)==8. &&
+              s.frameRate(false)==10.,"compact metrics exclude directory");
+        for (unsigned i=0; i<20; ++i) {
+            auto& au=batch.units[i];
+            check(au.frame==5 && au.delta==180000+9000*i && au.randomAccess==(!i) &&
+                  au.bytes==Bytes(100,42) && au.codec==codec,"compact picture timing");
+        }
+        for (int i=0; i<10; ++i) s.beginFrame();
+        check(s.bitrateKbps(false)==0.,"expire compact rate");
+    }
+}
+
 static void transport()
 {
     Stream stream;
@@ -158,12 +199,44 @@ static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, 
     check(count==expected,"missing decoded pictures");
 }
 
+#ifdef HAVE_DRTV_TX
+static void roundtrip()
+{
+    QTemporaryDir tmp;
+    check(tmp.isValid(),"temporary file");
+    auto path=tmp.filePath("sequence.pkt").toStdString();
+    for (auto codec : {drmvideo::Codec::HEVC,drmvideo::Codec::VVC}) {
+        const bool hevc=codec==drmvideo::Codec::HEVC;
+        if (!drmvideo::Decoder::supports(codec) || (hevc && !drtv::hevc_available())) continue;
+        drtv::Profile p{36000,16,0,hevc ? drtv::Format::hevc : drtv::Format::vvc};
+        drtv::Video v{160,120,25,40,2};
+        Bytes source(v.input_bytes(),128);
+        auto result=drtv::Encoder(p,v).encode(source.data(),source.size());
+        drtv::Mux mux(p);
+        check(mux.submit(0,result.units)==drtv::Admission::accepted,"compact admission");
+        std::ofstream out(path,std::ios::binary);
+        for (unsigned i=0; i<p.frames(); ++i) {
+            const auto frame=mux.next();
+            out.write(reinterpret_cast<const char*>(frame.packets.data()),frame.packets.size());
+        }
+        out.close();
+        capture(path,16,36000,25);
+    }
+}
+#endif
+
 int main(int argc,char** argv)
 {
     timing();
     bitrate();
     transport();
-    if (argc==3 && std::string(argv[2])=="--sd") {
+    packed();
+#ifdef HAVE_DRTV_TX
+    if (argc==1) roundtrip();
+#endif
+    if (argc==6 && std::string(argv[1])=="--packets") {
+        capture(argv[2],std::stoi(argv[3]),std::stoi(argv[4]),std::stoi(argv[5]));
+    } else if (argc==3 && std::string(argv[2])=="--sd") {
         const std::string dir=argv[1];
         capture(dir+"/sd-720x576-25.pkt",10,9000,50,576,4./3);
         capture(dir+"/sd-720x480-30.pkt",10,9000,60,480,16./9);

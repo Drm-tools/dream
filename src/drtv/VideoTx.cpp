@@ -28,6 +28,15 @@ using namespace std::chrono_literals;
 Options fromSettings(const CSettings& s)
 {
     Options o;
+    const auto name = s.Get("command","video-codec");
+    const bool hevc = drtv::hevc_available();
+    if (name == "hevc" && !hevc)
+        throw std::invalid_argument("8-bit libx265 unavailable in libdrtv");
+    if (name == "hevc" || (name.empty() && hevc)) o.codec = Options::Codec::HEVC;
+    else if (name == "vvc") o.codec = Options::Codec::VVC;
+    const int reserve = s.Get("command","video-buffer",-1);
+    o.customBuffer = reserve >= 0;
+    o.buffer = o.customBuffer ? unsigned(reserve) : Options::reserve(o.codec);
     o.path = s.Get("command","video");
     if (!o.enabled()) return o;
     if (!s.Get("command","mdiin").empty() || !s.Get("command","fileio").empty())
@@ -45,8 +54,7 @@ Options fromSettings(const CSettings& s)
     pair(s.Get("command","video-size",std::string(wide?"336x188":"160x120")),'x',o.width,o.height);
     pair(s.Get("command","video-dar",std::string(wide?"16:9":"4:3")),':',o.aspectX,o.aspectY);
     o.pictures = s.Get("command","video-pictures",wide ? 30 : 16);
-    o.qp = s.Get("command","video-qp", wide ? 43 : 50);
-    o.buffer = s.Get("command","video-buffer",10);
+    o.qp = s.Get("command","video-qp", Options::initialQp(o.codec,wide));
     o.loop = s.Get("command","video-loop",false);
     return o;
 }
@@ -57,8 +65,7 @@ Plan allocation(bool wide, int bytes)
     // Mode E carries 250 bytes of 10 kbit/s audio plus five CRCs and six
     // header bytes per 200 ms. Round up to two equal logical frames.
     const int modeEAudio = (250 + 5 + drm_audio::headerBytes(4) + 1)/2;
-    // Keep at least 5 packets per DRM30 frame so the IDR can span packets
-    // even at 8 fps. The last DRM30 logical frame is reserved as a guard.
+    // Keep enough packets for the legacy per-picture format at 8 fps.
     // 411 bytes give an 8 kbit/s AAC payload plus 11 bytes of overhead.
     // Mode B 10 kHz protection 1 has 1048 bytes available in total.
     const int audio = wide ? modeEAudio
@@ -231,7 +238,12 @@ struct Programme::State {
 
     State(const Options& o, bool e, int bytes, std::atomic<bool>& stopped)
         : options(o), wide(e), allocation(video_tx::allocation(e,bytes)), capacity(bytes),
-          stride(e || allocation.audioBytes<657 ? 2 : 1), spec(raster(o)), profile{e?9000u:36000u,unsigned(allocation.packets),e?2u:1u}, stop(stopped)
+          stride(e || allocation.audioBytes<657 ? 2 : 1), spec(raster(o)),
+          profile{e ? 9000u : 36000u, unsigned(allocation.packets),
+                  e ? 2u : unsigned(o.codec == Options::Codec::LegacyVVC),
+                  o.codec == Options::Codec::HEVC ? drtv::Format::hevc :
+                  o.codec == Options::Codec::VVC ? drtv::Format::vvc : drtv::Format::legacy_vvc},
+          stop(stopped)
     {
         audio.iStreamID=0;
         audio.eAudioCoding=CAudioParam::AC_AAC;
@@ -251,7 +263,7 @@ struct Programme::State {
         encoded.Init(int(maximum));
         live=std::make_unique<drtv::Live>(profile,spec,1,codec.encoderDelay()*stride,o.buffer);
         std::cerr << "DRTV MSC " << bytes << " bytes, " << o.width << "x" << o.height << " " << o.pictures/2.
-                  << " fps, " << (wide ? "AAC-LC " : "HE-AAC ") << codec.EncGetBitrate() << " bit/s, " << profile.budget()
+                  << " fps, " << (o.codec == Options::Codec::HEVC ? "HEVC " : "VVC ") << (wide ? "AAC-LC " : "HE-AAC ") << codec.EncGetBitrate() << " bit/s, " << profile.budget()
                   << " packets/2 s, programme delay " << 6+o.buffer << " s" << std::endl;
     }
     ~State()

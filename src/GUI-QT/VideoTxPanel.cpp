@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <drtv/drtv.hpp>
 #include "VideoTxPanel.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,7 +15,7 @@
 
 using video_tx::Options;
 
-VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + AAC mono"))
+VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · AAC mono"))
 {
     auto row = new QHBoxLayout(this);
     auto column = new QVBoxLayout;
@@ -64,9 +65,15 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + AAC
     changeSource();
     if (o.enabled()) location->setText(QString::fromStdString(o.path));
 
+    codec = new QComboBox;
+    if (drtv::hevc_available()) codec->addItem(tr("H.265 / HEVC"),int(Options::Codec::HEVC));
+    codec->addItem(tr("H.266 / VVC"),int(Options::Codec::VVC));
+    codec->addItem(tr("H.266 / VVC (legacy)"),int(Options::Codec::LegacyVVC));
+    codec->setCurrentIndex(codec->findData(int(o.codec)));
+    form->addRow(tr("Video codec"),codec);
     auto format = new QHBoxLayout;
     size = new QComboBox;
-    size->addItems({"160x120","192x144","256x144","320x240","336x188","512x288","720x480","720x576","854x480","960x540","960x576"});
+    size->addItems({"160x120","192x144","256x144","320x180","320x240","336x188","512x288","720x480","720x576","854x480","960x540","960x576"});
     rate = new QComboBox;
     for (int n : {16,20,25,30,50,60}) rate->addItem(tr("%1 fps").arg(n/2.),n);
     aspect = new QComboBox;
@@ -78,13 +85,22 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + AAC
     form->addRow(tr("Picture"),format);
     auto controls = new QHBoxLayout;
     quality = new QSpinBox;
-    quality->setRange(0,63);
+    quality->setRange(0,o.codec == Options::Codec::HEVC ? 51 : 63);
     quality->setToolTip(tr("Lower QP improves quality and uses more packets. Rate and QP adapt every two seconds."));
     buffer = new QSpinBox;
     buffer->setRange(0,60);
     buffer->setSingleStep(2);
     buffer->setSuffix(tr(" s"));
     buffer->setValue(int(o.buffer));
+    customBuffer = o.customBuffer;
+    connect(buffer,&QSpinBox::valueChanged,this,[this]{ customBuffer=true; });
+    connect(codec,&QComboBox::currentIndexChanged,this,[this] {
+        const auto choice = Options::Codec(codec->currentData().toInt());
+        const QSignalBlocker block(buffer), blockQuality(quality);
+        if (!customBuffer) buffer->setValue(int(Options::reserve(choice)));
+        quality->setMaximum(choice == Options::Codec::HEVC ? 51 : 63);
+        setMode(wideMode);
+    });
     buffer->setToolTip(tr("Extra buffering in even seconds, in addition to the 6 s programme delay."));
     controls->addWidget(quality);
     controls->addWidget(new QLabel(tr("Extra buffer")));
@@ -116,13 +132,14 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV · H.266 + AAC
 
 void VideoTxPanel::setMode(bool wide)
 {
-    setTitle(wide ? tr("DRTV · H.266 + AAC-LC mono · 10 kbit/s") : tr("DRTV · H.266 + HE-AAC mono"));
+    wideMode = wide;
+    setTitle(wide ? tr("DRTV · AAC-LC mono · 10 kbit/s") : tr("DRTV · HE-AAC mono"));
     if (custom) return;
     size->setCurrentText(wide ? "336x188" : "160x120");
     rate->setCurrentIndex(rate->findData(wide ? 30 : 16));
     aspect->setCurrentText(wide ? "16:9" : "4:3");
     const QSignalBlocker block(quality);
-    quality->setValue(wide ? 43 : 50);
+    quality->setValue(Options::initialQp(Options::Codec(codec->currentData().toInt()),wide));
 }
 
 bool VideoTxPanel::prepare(Options& o)
@@ -143,6 +160,8 @@ bool VideoTxPanel::prepare(Options& o)
     o.aspectX=dar.at(0).toUInt();
     o.aspectY=dar.at(1).toUInt();
     o.pictures=rate->currentData().toUInt();
+    o.codec=Options::Codec(codec->currentData().toInt());
+    o.customBuffer=customBuffer;
     o.qp=quality->value();
     o.buffer=unsigned(buffer->value());
     o.monitor=std::make_shared<video_tx::Monitor>();

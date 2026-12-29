@@ -7,11 +7,13 @@
 #include <vector>
 
 namespace drmvideo {
+enum class Codec { VVC, HEVC };
 struct AccessUnit {
     uint64_t frame;  // Logical frame of the first packet of fragment zero.
     uint32_t delta;  // 90 kHz ticks from that frame.
     bool randomAccess;
     std::vector<uint8_t> bytes;
+    Codec codec = Codec::VVC;
 };
 
 constexpr unsigned maxQueuedUnits = 75;
@@ -58,5 +60,8 @@ private:
     size_t framesSeen = 0;
     std::vector<uint8_t> partial;
     Batch pending;
+    void enqueue(AccessUnit);
+    std::optional<unsigned> compactBytes;
+    unsigned age = 0;
 };
 }

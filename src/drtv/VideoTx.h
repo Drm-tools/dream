@@ -19,6 +19,14 @@ struct Monitor {
 };
 struct Options {
     enum class Source { File, Stream, Camera };
+    enum class Codec { HEVC, VVC, LegacyVVC };
+    static unsigned reserve(Codec c) { return c == Codec::HEVC ? 2 : 10; }
+    static int initialQp(Codec c, bool wide)
+    {
+        return c == Codec::HEVC ? (wide ? 36 : 47) : (wide ? 43 : 50);
+    }
+    Codec codec = Codec::LegacyVVC;
+    bool customBuffer = false;
     Source source = Source::File;
     std::string path, microphone = "default";
     unsigned width = 336, height = 188, pictures = 30; // per two seconds

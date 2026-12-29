@@ -32,7 +32,7 @@
 #include "Experiment.h"
 #include <iostream>
 
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
 void CDataDecoder::AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
                                unsigned delaySamples, unsigned rate)
 {
@@ -115,7 +115,7 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 	if (DoNotProcessData)
 		return;
 
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     const bool isVideo = eAppType[iServPacketID] == AT_VIDEO;
     if (isVideo) {
         ++videoFrame;
@@ -184,7 +184,7 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			if ((iContInd[iPacketID] + 1) % 8 != iNewContInd)
             {
                 DataUnit[iPacketID].bOK = false;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
                 if (isVideo && iPacketID == iServPacketID) video.lost();
 #endif
             }
@@ -198,7 +198,7 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			{
 				DataUnit[iPacketID].Reset();
                 DataUnit[iPacketID].bOK = true;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
                 if (isVideo && iPacketID == iServPacketID) videoStart = videoFrame;
 #endif
 			}
@@ -292,7 +292,7 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 
 				switch (eAppType[iPacketID])
 				{
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
                 case AT_VIDEO:
                     if (iPacketID == iServPacketID) {
                         auto& bits = DataUnit[iPacketID].vecbiData;
@@ -349,7 +349,7 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 		}
 		else
 		{
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
             // Even the ID is unreliable when the packet CRC fails.
             if (isVideo) {
                 DataUnit[iServPacketID].Reset();
@@ -431,7 +431,7 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 	/* Init error flag */
 	DoNotProcessData = false;
 	ginga.reset();
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     video.reset();
     audioAnchor.reset();
     videoFrame = videoStart = 0;
@@ -487,7 +487,7 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 
 			eAppType[iServPacketID] = GetAppType(Parameters.Service[iCurSelDataServ].DataParam);
 
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
             if (eAppType[iServPacketID] == AT_VIDEO)
                 videoService = Parameters.Service[iCurSelDataServ].iServiceID;
 #endif
@@ -621,7 +621,7 @@ CDataDecoder::EAppType CDataDecoder::GetAppType(const CDataParam& DataParam)
 {
 	EAppType eAppType = AT_NOT_SUP;
 
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     // Reserved sentinel used by the DRTV lab vectors. No public assignment.
     if (DataParam.eAppDomain == CDataParam::AD_DRM_SPEC_APP &&
         DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE &&

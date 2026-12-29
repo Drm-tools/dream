@@ -310,8 +310,13 @@ CSettings::ParseArguments(int argc, char **argv)
                 Put("command","video-source",arg.substr(2)=="video" ? string("file") : arg.substr(8));
                 continue;
             }
-            if (arg == "--video-mic" || arg == "--video-size" || arg == "--video-dar") {
+            if (arg == "--video-mic" || arg == "--video-size" || arg == "--video-dar" || arg == "--video-codec") {
                 GetStringArgument(argc,argv,i,arg,arg,strArgument);
+                if (arg == "--video-codec" && strArgument != "hevc" && strArgument != "vvc" &&
+                    strArgument != "vvc-legacy") {
+                    cerr << "Unknown video codec" << endl;
+                    exit(1);
+                }
                 Put("command",arg.substr(2),strArgument);
                 continue;
             }
@@ -861,7 +866,9 @@ CSettings::UsageArguments()
         "  --video-mic <input>          ALSA device (default) or pulse:source for PulseAudio\n"
         "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
         "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
-        "  --video-qp <0..63>           initial VVC QP, --video-buffer <0..60> extra seconds (even)\n"
+        "  --video-codec <name>         hevc (default with x265), vvc or vvc-legacy\n"
+        "  --video-qp <n>               initial QP (HEVC 0..51, VVC 0..63)\n"
+        "  --video-buffer <0..60>       even extra seconds (HEVC 2, VVC 10) above 6 s\n"
 #endif
 #if defined(QT_NETWORK_LIB) && defined(HAVE_LIBFDK_AAC)
         "  --audio-stream <URL>         transmit HTTP(S) Icecast AAC (ADTS or LOAS) with FDK\n"

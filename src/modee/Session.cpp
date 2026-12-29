@@ -307,7 +307,7 @@ public:
         progress.audioOK = false;
         if (!parser->parse(block)) { ++progress.errors; return; }
         const auto previousErrors = progress.errors;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
         const auto previousAudio = progress.audio;
 #endif
         for (unsigned i = 0; i < parser->getNumFrames(); ++i) {
@@ -323,7 +323,7 @@ public:
             else if (result != CAudioCodec::DECODER_DELAY) ++progress.errors;
         }
         progress.audioOK = parser->getNumFrames() && progress.errors == previousErrors;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
         // Both logical halves have now been delivered. USAC access units
         // may span superframes and need their own sample mapping.
         if (progress.audioOK && params.eAudioCoding == CAudioParam::AC_AAC &&

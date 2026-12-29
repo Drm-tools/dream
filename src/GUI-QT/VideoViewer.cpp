@@ -99,6 +99,11 @@ void VideoViewer::poll()
     }
     const uint64_t ticks=rx.isModeE() ? 9000 : 36000;
     for (auto& au : batch.units) {
+        if (!drmvideo::Decoder::supports(au.codec)) {
+            clear(au.codec == drmvideo::Codec::HEVC ? tr("HEVC playback is unavailable")
+                                                   : tr("VVC playback is unavailable"));
+            return;
+        }
         if (encoded.size()>=drmvideo::maxQueuedUnits) {
             auto backlog=std::move(encoded);
             clear(tr("Catching up with video"));
@@ -121,7 +126,7 @@ void VideoViewer::poll()
         encoded.push_back(std::move(au));
     }
 
-    // One in-flight job bounds thread handoff. Never run VVdeC under the
+    // One in-flight job bounds thread handoff. Never decode under the
     // receiver lock or on the GUI thread.
     if (!busy && !encoded.empty() && ready.size()<30) {
         busy=true;
@@ -165,8 +170,9 @@ void VideoViewer::poll()
     if (update) {
         display();
         const auto fps = source->VideoRates(id, rx.isModeE()).fps;
-        status->setText(tr("%1   ·   H.266 / VVC   ·   %2 × %3")
-                        .arg(label).arg(current.image.width()).arg(current.image.height())
+        status->setText(tr("%1   ·   %2   ·   %3 × %4")
+                        .arg(label, current.codec == drmvideo::Codec::HEVC ? tr("H.265 / HEVC") : tr("H.266 / VVC"))
+                        .arg(current.image.width()).arg(current.image.height())
                         + (fps ? tr("   ·   %1 fps").arg(fps, 0, 'g', 3) : QString())
                         + (batch.audio ? tr("   ·   Audio clock") : tr("   ·   Local timer")));
     } else if (ready.empty() && encoded.empty() && !busy &&

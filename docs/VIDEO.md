@@ -1,4 +1,4 @@
-# DRTV H.266 video in Dream
+# DRTV H.265 and H.266 video in Dream
 
 Dream can play the [DRTV format](https://github.com/rafael2k/DRTV)
 in the Qt receiver for DRM30 and DRM+ (Mode E). The profile uses DRM-domain
@@ -13,17 +13,17 @@ application identifiers and optional interactive overlay.
 
 ## Build and test
 
-New Qt 6 builds enable the viewer automatically when CMake finds the VVdeC 3
-package. Use `-DENABLE_VVC_VIDEO=OFF` to omit the viewer, or
-`-DENABLE_VVC_VIDEO=ON` to require VVdeC headers and a library. Set
-`-DENABLE_VVC_VIDEO=AUTO` to restore detection in an existing build directory.
+Qt 6 builds detect the two playback codecs independently. HEVC uses
+libavcodec and libavutil. VVC uses VVdeC 3. Set `ENABLE_HEVC_VIDEO` and
+`ENABLE_VVC_VIDEO` to `AUTO` (default), `ON` (required) or `OFF` for each
+codec. Disable both to omit the viewer.
 
 On Debian 13 (trixie) with the [Hermes repository](https://debian.hermes.radio/hermes/)
-configured, install the decoder development package for playback.
+configured, install the decoder development packages for playback.
 The optional transmitter has separate dependencies.
 
 ```sh
-sudo apt install libvvdec-dev
+sudo apt install libavcodec-dev libavutil-dev libvvdec-dev
 ```
 
 With DRTV checked out next to Dream, run these commands from Dream's root.
@@ -53,7 +53,7 @@ Check which library the resulting executable uses with `ldd build/video/dream`.
 ## Transmit from Dream
 
 The Qt 6 transmitter can encode a programme directly. Enable
-`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.2 with VVenC,
+`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.3 with VVenC,
 DRM-capable FDK AAC, the libavformat (59 or later), libavcodec and
 libavutil development packages, and `ffmpeg` on PATH. With the DRTV
 checkout next to Dream and the vendored FDK source available, run
@@ -69,6 +69,12 @@ cmake --build build/video
 ctest --test-dir build/video -R '^video_tx$' --output-on-failure
 build/video/dream -t
 ```
+
+Dream defaults to **H.265 / HEVC** when libdrtv detects 8-bit x265.
+Select **H.266 / VVC** for VVenC. Both use the compact DRTV packet format.
+Older receivers require **H.266 / VVC (legacy)**, also the fallback when
+x265 is unavailable. The command-line equivalents are `--video-codec hevc`,
+`--video-codec vvc` and `--video-codec vvc-legacy`.
 
 In **Service 1** select **Audio + Video**, choose a source with audio,
 then select the output and press **Start**. The thumbnail shows the input.
@@ -92,13 +98,13 @@ The camera panel accepts the same names in **Audio input**. This requires
 FFmpeg built with PulseAudio input support.
 
 FFmpeg supplies timestamped video and mono PCM. Dream encodes AAC
-and sends VVC through libdrtv. This path supplies both components of
+and sends 8-bit I420 to libdrtv. This path supplies both components of
 one service. MDI remains available for a prebuilt multiplex.
 
-| Starting settings | Display | Rate | Initial QP |
-|---|---|---|---|
-| DRM30 A/B, 160×120 | 4:3 | 8 fps | 50 |
-| DRM+ E, 336×188 | 16:9 | 15 fps | 43 |
+| Starting settings | Display | Rate | Initial HEVC QP | Initial VVC QP |
+|---|---|---|---|---|
+| DRM30 A/B, 160×120 | 4:3 | 8 fps | 47 | 50 |
+| DRM+ E, 336×188 | 16:9 | 15 fps | 36 | 43 |
 
 Capacity depends on the MSC configuration. Mode B at 10 kHz, 64-QAM,
 protection 1 has 1,048 bytes per 400 ms. The encoder uses 411 bytes for
@@ -115,7 +121,10 @@ The encoder adapts QP and cadence every two seconds. An oversized
 interval is dropped and the next interval uses revised settings. Choose
 smaller pictures or increase `--video-qp` if this persists. The programme
 delay is six seconds plus `--video-buffer` (0 to 60 in even seconds,
-default 10). Additional buffering absorbs encoding jitter. It cannot
+default 2 for HEVC and 10 for VVC). This gives nominal programme delays
+of 8 and 16 seconds respectively. The fixed six seconds cover capture,
+encoding and transmission, two seconds each. `--video-buffer 0` removes
+the extra reserve. Additional buffering absorbs encoding jitter. It cannot
 increase the bearer capacity. Allow time for the final interval to drain
 when using a finite file.
 
@@ -136,8 +145,8 @@ use the Qt receiver with AAC and an ALSA playback device on Linux.
 build/video/dream --mode-e -f /absolute/path/to/bearer.iq192 -O default
 ```
 
-Dream demodulates the recording, reassembles the H.266 access units and
-decodes them through the linked VVdeC library. The same receiver handles
+Dream demodulates the recording, reassembles each coded sequence and
+decodes it in a worker thread. The same receiver handles
 live SDR input. Audio and video play in Dream.
 
 Select the service marked **Video** and open **Multimedia** (Alt+U).
@@ -145,8 +154,8 @@ The viewer starts decoding at a complete random access picture. After a
 packet loss it waits for the next one. Use real-time audio output when
 replaying I/Q recordings. Fast replay can skip entire sequences.
 
-The implementation supports two-second closed VVC sequences with 8-bit
-or 10-bit 4:2:0 pictures up to 960 × 576. It schedules pictures using
+The implementation supports two-second closed sequences with HEVC Main
+(8-bit) or VVC (8-bit or 10-bit) 4:2:0 pictures up to 960 × 576. It schedules pictures using
 the DRM logical frame number and the transmitted 90 kHz timestamp offset.
 AV2 playback is unavailable.
 

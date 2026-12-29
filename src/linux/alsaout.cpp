@@ -77,7 +77,7 @@ void CSoundOutAlsa::CPlayThread::run()
 
             SoundBuf.lock();
             p = SoundBuf.Get( FRAGSIZE * NUM_OUT_CHANNELS );
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
             inFlight = FRAGSIZE;
 #endif
 
@@ -87,7 +87,7 @@ void CSoundOutAlsa::CPlayThread::run()
             SoundBuf.unlock();
 
             pSoundOut->write_HW( tmpplaybuf, FRAGSIZE );
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
             // Only the playback thread touches ALSA. Publish a coherent
             // handoff from the software queue to the device queue.
             snd_pcm_sframes_t delay = 0;
@@ -133,7 +133,7 @@ bool CSoundOutAlsa::Init(int iSampleRate, int iNewBufferSize, bool bNewBlocking)
     if ( PlayThread.isRunning() == false ) {
         PlayThread.SoundBuf.lock();
         PlayThread.SoundBuf.restart(SOUNDBUFLEN);
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
         PlayThread.deviceEnd.reset();
         PlayThread.inFlight = 0;
         PlayThread.accepted = false;
@@ -170,7 +170,7 @@ bool CSoundOutAlsa::Write(CVector< _SAMPLE >& psData)
     }
 
     PlayThread.SoundBuf.lock(); // we need exclusive access
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     PlayThread.accepted = false;
 #endif
 
@@ -186,7 +186,7 @@ bool CSoundOutAlsa::Write(CVector< _SAMPLE >& psData)
         }
 
         PlayThread.SoundBuf.Put( iBufferSize );
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
         PlayThread.accepted = true;
 #endif
     }
@@ -196,7 +196,7 @@ bool CSoundOutAlsa::Write(CVector< _SAMPLE >& psData)
     return false;
 }
 
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
 std::optional<playout::Time> CSoundOutAlsa::queuedUntil()
 {
     std::optional<playout::Time> result;

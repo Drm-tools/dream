@@ -20,10 +20,10 @@ public:
 
 private:
     QWidget* controlsBox;
-    QComboBox *source, *size, *rate, *aspect, *mic;
+    QComboBox *source, *codec, *size, *rate, *aspect, *mic;
     QLineEdit *location;
     QCheckBox* loop;
     QSpinBox *quality, *buffer;
     QLabel *preview, *stats;
-    bool custom = false;
+    bool custom = false, customBuffer = false, wideMode = false;
 };

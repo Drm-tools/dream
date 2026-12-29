@@ -1014,7 +1014,7 @@ CDRMReceiver::process()
     {
         if (WriteData.WriteData(Parameters, AudSoDecBuf))
         {
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
             if (eReceiverMode == RM_DRM && iDataStreamID != STREAM_ID_NOT_USED) {
                 Parameters.Lock();
                 const auto audio = Parameters.GetCurSelAudioService();

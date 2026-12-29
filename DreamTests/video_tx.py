@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as work:
     tx = ["-t", "--mode-e", "--mode-e-qam", "16", "--mode-e-protection", "1",
           "--video", source, "--iq-out", iq, "--video-fps", "8", "--video-size", "160x120"]
     dream(*tx, "--video-buffer", "1", reject=True)
+    dream(*tx, "--video-codec", "bogus", reject=True)
     dream(*tx, "--video-stream", "http://localhost", reject=True)
     dream("-t", "--video", source, "--video-size", "bad", "-O", "-", reject=True)
     dream("-t", "--video", source, "--mdiin", "unused.mdi", "-O", "-", reject=True)
@@ -65,7 +66,10 @@ with tempfile.TemporaryDirectory() as work:
                 raise RuntimeError("Opened camera with missing PulseAudio source")
     if iq.exists():
         raise RuntimeError("Opened output for an invalid programme")
-    _, log = dream(*tx, "--video-buffer", "2")
+    _, log = dream(*tx)
+    hevc = "fps, HEVC " in log
+    if ("programme delay 8 s" if hevc else "programme delay 16 s") not in log:
+        raise RuntimeError(log)
     if "AAC-LC 10000 bit/s" not in log or not re.search(
             r"1 encoded .*?\d+/198 packets .*?0 dropped", log):
         raise RuntimeError(log)
@@ -92,6 +96,7 @@ with tempfile.TemporaryDirectory() as work:
         "[Transmitter]\nrobustness=RM_ROBUSTNESS_MODE_B\nspectocc=SO_3\n"
         "protlevel=1\nmsc=CS_3_SM\nsdc=CS_2_SM\nifformat=OF_REAL_VAL\n")
     signal, log = dream("-t", "--video", source, "--video-buffer", "2", "-O", "-")
+    budget = 25 if hevc else 20
     if not signal or "HE-AAC 8000 bit/s" not in log or not re.search(
-            r"1 encoded .*?\d+/20 packets .*?0 dropped", log):
+            rf"1 encoded .*?\d+/{budget} packets .*?0 dropped", log):
         raise RuntimeError(log)

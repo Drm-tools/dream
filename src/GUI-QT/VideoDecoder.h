@@ -9,10 +9,12 @@ struct Picture {
     QImage image;
     double displayAspect;
     uint64_t pts;
+    Codec codec = Codec::VVC;
 };
 
 class Decoder {
 public:
+    static bool supports(Codec);
     Decoder();
     ~Decoder();
     Decoder(const Decoder&) = delete;

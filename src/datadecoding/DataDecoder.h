@@ -35,7 +35,7 @@
 #include "../util/CRC.h"
 #include "../util/Vector.h"
 #include "GingaCarousel.h"
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
 #include "VideoStream.h"
 #endif
 #include "MOTSlideShow.h"
@@ -76,7 +76,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 	    AT_JAVA, AT_EXPERIMENTAL, AT_DMB, AT_VOICE, AT_MIDDLEWARE, AT_IPDC, AT_GINGA, AT_VIDEO
     };
 
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     drmvideo::Batch TakeVideo(uint32_t service);
     drmvideo::Rates VideoRates(uint32_t service, bool modeE);
     void AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
@@ -123,7 +123,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     CDataUnit DataUnit[MAX_NUM_PACK_PER_STREAM];
     CMOTDABDec MOTObject[MAX_NUM_PACK_PER_STREAM];
     std::unique_ptr<CGingaCarousel> ginga;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     drmvideo::Stream video;
     std::optional<playout::Anchor> audioAnchor;
     uint64_t videoFrame = 0, videoStart = 0;

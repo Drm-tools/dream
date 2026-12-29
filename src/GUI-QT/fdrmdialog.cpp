@@ -40,7 +40,7 @@
 #include <QObject>
 #include "SlideShowViewer.h"
 #include "GingaViewer.h"
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
 #include "VideoViewer.h"
 #endif
 #include "JLViewer.h"
@@ -580,7 +580,7 @@ void FDRMDialog::showTextMessage(const CAudioParam& audio)
 
 QString FDRMDialog::videoInfo(uint32_t serviceId)
 {
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     if (auto* decoder = rx.GetDataDecoder()) {
         const auto rate = decoder->VideoRates(serviceId, rx.isModeE());
         QStringList fields;
@@ -1044,7 +1044,7 @@ void FDRMDialog::OnSelectDataService(int shortId)
     Parameters.Lock();
 
     const auto& data = Parameters.Service[shortId].DataParam;
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     if (CDataDecoder::GetAppType(data) == CDataDecoder::AT_VIDEO) {
         if (!pVideoDlg) pVideoDlg = new VideoViewer(rx, this);
         pDlg = pVideoDlg;
@@ -1477,7 +1477,7 @@ void FDRMDialog::AddWhatsThisHelp()
            "transmitted in a different logical channel of a DRM stream. On the "
            "right, the ID number connected with this service is shown.<br>"
            "For video services, the video bitrate counts complete, CRC-checked pictures "
-           "received over the last two seconds, excluding headers and padding. "
+           "over two seconds of video, excluding headers and padding. "
            "The frame rate follows the picture presentation timestamps.");
 
 

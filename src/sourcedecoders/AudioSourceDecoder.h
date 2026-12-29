@@ -65,7 +65,7 @@ public:
         //return false;
     }
     int GetNumCorDecAudio();
-#ifdef HAVE_VVDEC
+#ifdef HAVE_DRTV_RX
     // Reverb::apply retains one decoded block even with the effect off.
     unsigned AacPlayoutDelay() const {
         return codec && inputSampleRate > 0 && outputSampleRate > 0
