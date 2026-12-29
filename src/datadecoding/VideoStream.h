@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "../sound/Playout.h"
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <vector>
@@ -30,6 +31,8 @@ struct Batch {
 class Stream {
 public:
     void reset();
+    void beginFrame();
+    std::optional<double> bitrateKbps(bool modeE) const;
     void push(const std::vector<uint8_t>& du, uint64_t frame);
     void lost();
     Batch take(uint64_t frame);
@@ -43,6 +46,8 @@ private:
     } header{};
     uint64_t first = 0;
     bool synced = false;
+    std::array<uint32_t,20> payloadBytes{};
+    size_t framesSeen = 0;
     std::vector<uint8_t> partial;
     Batch pending;
 };

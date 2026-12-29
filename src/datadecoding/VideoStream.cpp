@@ -2,6 +2,7 @@
 #include "VideoStream.h"
 #include <algorithm>
 #include <iterator>
+#include <numeric>
 #include <zlib.h>
 
 namespace drmvideo {
@@ -26,9 +27,28 @@ void trimBacklog(std::deque<AccessUnit>& units, bool incomingRAP)
 void Stream::reset()
 {
     lost();
+    payloadBytes.fill(0);
+    framesSeen = 0;
     pending.unsupported = false;
     pending.units.clear();
     ++pending.generation;
+}
+
+void Stream::beginFrame()
+{
+    // Advance on every logical MSC frame, including those carrying only fill.
+    std::move_backward(payloadBytes.begin(), payloadBytes.end()-1, payloadBytes.end());
+    payloadBytes.front() = 0;
+    if (framesSeen < payloadBytes.size()) ++framesSeen;
+}
+
+std::optional<double> Stream::bitrateKbps(bool modeE) const
+{
+    // Two seconds of 100 ms (Mode E) or 400 ms (DRM30) logical frames.
+    const size_t count = modeE ? 20 : 5;
+    if (framesSeen < count || pending.unsupported) return std::nullopt;
+    const auto bytes = std::accumulate(payloadBytes.begin(), payloadBytes.begin()+count, 0u);
+    return bytes * 8.0 / 2000;
 }
 
 void Stream::lost()
@@ -76,6 +96,7 @@ void Stream::push(const std::vector<uint8_t>& du, uint64_t frame)
     partial.insert(partial.end(),du.begin()+16,du.end());
     if (end<h.size) return;
     if (crc32(0,partial.data(),header.size)!=header.crc) return lost();
+    payloadBytes.front() += header.size;
 
     // Do not block reception when the viewer is closed or falling behind.
     if (pending.units.size()>=maxQueuedUnits) {

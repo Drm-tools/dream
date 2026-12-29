@@ -578,6 +578,25 @@ void FDRMDialog::showTextMessage(const CAudioParam& audio)
 
 }
 
+void FDRMDialog::showBitrate(const CService& service, const QString& streamRate)
+{
+#ifdef HAVE_VVDEC
+    if (auto* decoder = rx.GetDataDecoder();
+        decoder && CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO) {
+        const auto rate = decoder->VideoBitrateKbps(service.iServiceID, rx.isModeE());
+        if (rate) {
+            const auto label = service.eAudDataFlag == CService::SF_AUDIO
+                ? tr("Audio %1  ·  Video %2 kbps") : tr("Data %1  ·  Video %2 kbps");
+            LabelBitrate->setText(label.arg(streamRate).arg(*rate, 0, 'f', 1));
+            return;
+        }
+    }
+#else
+    Q_UNUSED(service);
+#endif
+    LabelBitrate->setText(streamRate);
+}
+
 void FDRMDialog::showServiceInfo(const CService& service)
 {
     /* Service label (UTF-8 encoded string -> convert) */
@@ -862,7 +881,7 @@ void FDRMDialog::UpdateDisplay()
                 /* If part A is zero, equal error protection (EEP) is used */
                 strBitrate += " EEP";
             }
-            LabelBitrate->setText(strBitrate);
+            showBitrate(audioService, strBitrate);
 
         }
         else

@@ -293,6 +293,13 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         action_Multimedia_Dialog->setEnabled(false);
         return;
     }
+    auto packetParams = [](const modee::Packet& packet) {
+        CDataParam data;
+        data.iPacketLen = packet.length;
+        data.iUserAppIdent = packet.application;
+        data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
+        return data;
+    };
     for (int i = 0; i < 4; ++i) {
         const auto& svc = p.mux.services[i];
         serviceLabels[i]->setTextFormat(Qt::PlainText);
@@ -301,9 +308,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         if (data) {
             CService description;
             description.eAudDataFlag = CService::SF_DATA;
-            description.DataParam.iPacketLen = svc.packet.length;
-            description.DataParam.iUserAppIdent = svc.packet.application;
-            description.DataParam.eAppDomain = svc.packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
+            description.DataParam = packetParams(svc.packet);
             if (!text.isEmpty()) text += " · ";
             text += GetTypeString(description);
             bool multimedia = !svc.packet.domain || svc.packet.application != DAB_AT_EPG;
@@ -326,13 +331,11 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         service.eAudDataFlag = CService::SF_DATA;
         service.strLabel = svc.label;
         service.iServiceID = svc.id;
-        service.DataParam.iPacketLen = svc.packet.length;
-        service.DataParam.iUserAppIdent = svc.packet.application;
-        service.DataParam.eAppDomain = svc.packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
+        service.DataParam = packetParams(svc.packet);
         showServiceInfo(service);
         pButtonGroup->button(p.dataService)->setChecked(true);
         const auto& stream = p.mux.streams[svc.packet.stream];
-        LabelBitrate->setText(tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
+        showBitrate(service, tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
     } else if (p.selected < 0) LabelServiceLabel->setText(tr("DRM+"));
     if (p.selected >= 0) {
         const auto& svc = p.mux.services[p.selected];
@@ -343,9 +346,11 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
             service.iServiceID = svc.id;
             service.eAudDataFlag = CService::SF_AUDIO;
             service.AudioParam = p.audioParams;
+            if (p.selected == p.dataService)
+                service.DataParam = packetParams(svc.packet);
             showServiceInfo(service);
             const auto& stream = p.mux.streams[svc.stream];
-            LabelBitrate->setText(tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
+            showBitrate(service, tr("%1 kbps").arg((stream.high+stream.low)*0.08,0,'f',2));
         }
     }
     showTextMessage(p.audioParams);

@@ -145,6 +145,7 @@ protected:
     QString serviceSelector(CParameter&, int);
     void showTextMessage(const CAudioParam&);
     void showServiceInfo(const CService&);
+    void showBitrate(const CService&, const QString& streamRate);
     void startLogging();
     void stopLogging();
     void SysTrayCreate();

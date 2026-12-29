@@ -78,6 +78,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 
 #ifdef HAVE_VVDEC
     drmvideo::Batch TakeVideo(uint32_t service);
+    std::optional<double> VideoBitrateKbps(uint32_t service, bool modeE);
     void AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
                      unsigned delaySamples, unsigned rate);
 #endif

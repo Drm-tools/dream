@@ -50,6 +50,16 @@ drmvideo::Batch CDataDecoder::TakeVideo(uint32_t service)
     Unlock();
     return batch;
 }
+
+std::optional<double> CDataDecoder::VideoBitrateKbps(uint32_t service, bool modeE)
+{
+    Lock();
+    std::optional<double> rate;
+    if (videoService != SERV_ID_NOT_USED && service == videoService)
+        rate = video.bitrateKbps(modeE);
+    Unlock();
+    return rate;
+}
 #endif
 
 // The PUC-Rio radio prototype uses the DRM domain, not DAB user application 1.
@@ -107,7 +117,10 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 
 #ifdef HAVE_VVDEC
     const bool isVideo = eAppType[iServPacketID] == AT_VIDEO;
-    if (isVideo) ++videoFrame;
+    if (isVideo) {
+        ++videoFrame;
+        video.beginFrame();
+    }
 #endif
 	/* CRC check for all packets -------------------------------------------- */
 	/* Reset bit extraction access */

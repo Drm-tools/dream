@@ -42,6 +42,36 @@ static void timing()
           "refreshing the audio reference must track drift");
 }
 
+static void bitrate()
+{
+    for (bool modeE : {false,true}) {
+        Stream stream;
+        const int frames = modeE ? 20 : 5;
+        Bytes picture(1400,42);
+        stream.beginFrame();
+        stream.push(fragment(picture,0),1);
+        stream.beginFrame();
+        stream.push(fragment(picture,952),1);
+        stream.push(fragment(Bytes(100,7),0),2);
+        stream.take(2);
+        auto corrupt = fragment(Bytes(500,3),0);
+        corrupt.back() ^= 1;
+        stream.push(corrupt,2);
+        for (int i=2; i<frames; ++i) {
+            check(!stream.bitrateKbps(modeE),"incomplete bitrate window");
+            stream.beginFrame();
+            stream.push({0},i+1);
+        }
+        check(stream.bitrateKbps(modeE)==6.0,"count only valid video payload, even after take");
+        stream.beginFrame();
+        check(stream.bitrateKbps(modeE)==6.0,"count a fragmented picture at completion");
+        stream.beginFrame();
+        check(stream.bitrateKbps(modeE)==0.0,"idle frames must age out old pictures");
+        stream.reset();
+        check(!stream.bitrateKbps(modeE),"clear bitrate on service change");
+    }
+}
+
 static void transport()
 {
     Stream stream;
@@ -123,6 +153,7 @@ static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, 
 int main(int argc,char** argv)
 {
     timing();
+    bitrate();
     transport();
     if (argc==3 && std::string(argv[2])=="--sd") {
         const std::string dir=argv[1];

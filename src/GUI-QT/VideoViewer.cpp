@@ -164,8 +164,10 @@ void VideoViewer::poll()
     }
     if (update) {
         display();
+        const auto rate = source->VideoBitrateKbps(id, rx.isModeE());
         status->setText(tr("%1   ·   H.266 / VVC   ·   %2 × %3")
                         .arg(label).arg(current.image.width()).arg(current.image.height())
+                        + (rate ? tr("   ·   %1 kbps").arg(*rate, 0, 'f', 1) : QString())
                         + (batch.audio ? tr("   ·   Audio clock") : tr("   ·   Local timer")));
     } else if (ready.empty() && encoded.empty() && !busy &&
                now>(current.image.isNull() ? base+450000 : current.pts+180000)) {
