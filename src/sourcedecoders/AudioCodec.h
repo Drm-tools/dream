@@ -64,6 +64,9 @@ public:
 	virtual bool CanEncode(CAudioParam::EAudCod eAudioCoding) = 0;
     virtual bool EncOpen(const CAudioParam& AudioParam, unsigned long& lNumSampEncIn, unsigned long& lMaxBytesEncOut) = 0;
     virtual int Encode(CVector<_SAMPLE>& vecsEncInData, unsigned long lNumSampEncIn, CVector<uint8_t>& vecsEncOutData, unsigned long lMaxBytesEncOut) = 0;
+    // A DRM extension may need to move to the end of the padded frame.
+    // Sizes include the core CRC. Other codecs keep the usual zero fill.
+    virtual int EncPadFrame(CVector<uint8_t>&, int bytes, int /*target*/) { return bytes; }
 	virtual void EncClose() = 0;
 	virtual void EncSetBitrate(int iBitRate) = 0;
 	virtual void EncUpdate(CAudioParam& AudioParam) = 0;

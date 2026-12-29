@@ -141,6 +141,11 @@ jobs:
           src/sound/TxSpectrum.cpp src/matlib/MatlibStdToolbox.cpp -lfftw3 -o test-txspectrum
         ./test-txspectrum
 
+    - name: Test SoapySDR receiver controls
+      run: |
+        g++ -std=c++11 -O2 -pthread DreamTests/tst_soapyrx.cpp -lSoapySDR -o test-soapyrx
+        ./test-soapyrx
+
     - name: Test SoapySDR TX with a simulated device
       run: |
         g++ -std=c++11 -O2 -pthread DreamTests/tst_soapytx.cpp src/sound/SoapyTx.cpp \

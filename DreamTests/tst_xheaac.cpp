@@ -44,6 +44,7 @@ private slots:
     void corruptedSuperFrames();
     void encodeDecode();
     void encodeDecodeLowRate();
+    void liveLoudness();
 };
 
 /* ASCs as produced by fdk-xhe-aac (AOT 42, 48 kHz, CBR); the expected bytes are
@@ -341,6 +342,41 @@ void XheAacTest::encodeDecodeLowRate()
         QSKIP("the fdk-xhe-aac library does not go below 12 kbit/s (fdk-aac 3.0.0 or older)");
 #else
     QSKIP("needs fdk-aac and fdk-xhe-aac");
+#endif
+}
+
+void XheAacTest::liveLoudness()
+{
+#if defined(HAVE_LIBFDK_XHE_AAC)
+    CAudioParam ap;
+    ap.eAudioCoding = CAudioParam::AC_xHE_AAC;
+    ap.eAudioMode = CAudioParam::AM_MONO;
+    ap.eAudioSamplRate = CAudioParam::AS_48KHZ;
+    QCOMPARE(ap.iXheLoudness, -23);
+    XheAacCodec enc;
+    for (int level : {-31, -23, -18, -10}) {
+        ap.iXheLoudness = level;
+        CAudioParam copy(ap);
+        CAudioParam assigned;
+        assigned = copy;
+        unsigned long a, b;
+        QVERIFY(enc.EncOpen(assigned, a, b));
+        vector<uint8_t> cfg;
+        QVERIFY(enc.EncStartStreaming(assigned, 900, cfg));
+        // Last extension is the 8-bit DRM loudness followed by zero alignment.
+        // Its extension length is one, so the bit before the value is set.
+        QVERIFY(cfg.size() >= 2);
+        const unsigned bits = (unsigned(cfg[cfg.size()-2]) << 8) | cfg.back();
+        const unsigned code = unsigned(4 * level + 231);
+        bool found = false;
+        for (int pad = 0; pad <= 7; ++pad)
+            if ((bits & ((1u << (9 + pad)) - 1)) == ((256u + code) << pad))
+                found = true;
+        QVERIFY(found);
+        enc.EncClose();
+    }
+#else
+    QSKIP("needs fdk-xhe-aac");
 #endif
 }
 
