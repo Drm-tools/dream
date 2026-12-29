@@ -329,7 +329,8 @@ void CGraphWidget::paintEvent(QPaintEvent*)
 		}
 	}
 
-	for (ECurve curve : {CURVE_1, CURVE_2}) {
+	// Keep the live trace visible when it coincides with peak hold.
+	for (ECurve curve : {CURVE_2, CURVE_1}) {
 		const auto& series = curves[curve];
 		if (series.points.isEmpty()) continue;
 		const EAxis y = curve == CURVE_1 ? Y_LEFT : Y_RIGHT;

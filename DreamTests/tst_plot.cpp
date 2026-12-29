@@ -52,6 +52,21 @@ private slots:
         QVERIFY(std::abs(selected.y() + 70) < 0.5);
     }
 
+    void peakHold()
+    {
+        Plot p;
+        // The TX spectrum uses the same range on a hidden second axis.
+        p.SetAxisScale(Plot::Y_LEFT, -140, 0);
+        p.SetAxisScale(Plot::Y_RIGHT, -140, 0);
+        p.SetupCurve(Plot::CURVE_1, Qt::cyan, 3);
+        p.SetupCurve(Plot::CURVE_2, Qt::yellow, 3);
+        p.SetCurveData(Plot::CURVE_2, {{0,-70}, {1,-70}});
+        const auto center = p.GetPlotArea().center().toPoint();
+        QCOMPARE(p.renderPlot().pixelColor(center), QColor(Qt::yellow));
+        p.SetCurveData(Plot::CURVE_1, {{0,-70}, {1,-70}});
+        QCOMPARE(p.renderPlot().pixelColor(center), QColor(Qt::cyan));
+    }
+
     void waterfall()
     {
         Plot p;

@@ -94,9 +94,11 @@ jobs:
           '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
           '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
         )
-        cmake -S . -B gui @options
+        cmake -S . -B gui @options -DENABLE_PLOT_TESTS=ON
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cmake --build gui --parallel 4
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        ctest --test-dir gui -R widgets_plot --output-on-failure --no-tests=error
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cmake -S . -B cli @options -DUSE_QT=OFF
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
