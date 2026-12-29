@@ -95,6 +95,13 @@ jobs:
           src/sound/drm_portaudio.cpp ring.o -lportaudio -o test-portaudio
         ./test-portaudio
 
+    - name: Check Ginga directory assembly without a player
+      run: |
+        g++ -std=c++17 -O1 -DNO_QT DreamTests/tst_ginga.cpp src/datadecoding/DABMOT.cpp \
+         src/util/CRC.cpp src/util/Utilities.cpp src/matlib/MatlibStdToolbox.cpp \
+         src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-ginga
+        ./test-ginga
+
     - name: Check PulseAudio capture across monitor gaps
       run: |
         g++ -std=c++17 -O2 -DNO_QT -pthread DreamTests/tst_pulsecapture.cpp \

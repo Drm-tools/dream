@@ -19,6 +19,8 @@ Open **Gain** to adjust the stages reported by the radio. If the driver offers
 automatic gain, turn it off to use manual gain. These controls apply to the
 open stream. Changing input or sample rate can reset them to the radio defaults.
 
+See [Ginga and NCLua](docs/GINGA.md) for interactive radio applications sent by WSCS.
+
 Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).
 
 Digital Radio Mondiale (DRM) is the digital radio standard for the long-,
