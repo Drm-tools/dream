@@ -87,7 +87,8 @@ void FDRMDialog::initReceiverInput()
             source->setItemData(source->count()-1,description,Qt::ToolTipRole);
         }
         int index = source->findData(selection);
-        if (!selection.isEmpty() && (QFileInfo(selection).isFile() || (!wide && rx.inputIsRSCI()))) {
+        const bool rawIQ = wide && selection.endsWith(".iq192");
+        if (!selection.isEmpty() && (rawIQ || QFileInfo(selection).isFile() || (!wide && rx.inputIsRSCI()))) {
             file->setText(selection);
             index = 0;
         } else if (index < 0 && !wide && !selection.isEmpty()) {

@@ -1,6 +1,7 @@
 """Generate stereo test tones, modulate into a local file and decode with Dream."""
 import array
 import math
+import os
 import pathlib
 import re
 import subprocess
@@ -165,6 +166,23 @@ def check_slide(work, iq, audio, pcm):
         raise RuntimeError("Invalid slide should fail before opening the output")
 
 
+def check_pipe(work, audio, pcm):
+    pipe = pathlib.Path(work) / "live.iq192"
+    os.mkfifo(pipe)
+    with subprocess.Popen([BINARY, "-n", "--mode-e", "-f", pipe, "-w", audio],
+                          cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as rx:
+        try:
+            run(work, "-t", "-I", "-", "--iq-out", pipe, pcm=pcm)
+            log = rx.communicate(timeout=20)[1].decode(errors="replace")
+            if rx.returncode or "errors=0" not in log:
+                raise RuntimeError(log)
+            check_audio(audio)
+        finally:
+            if rx.poll() is None:
+                rx.kill()
+    audio.unlink()
+
+
 def main():
     pcm = array.array("h", (round(7500 * math.sin(math.tau * f * n / RATE))
                             for n in range(RATE * 2) for f in TONES))
@@ -182,6 +200,8 @@ def main():
             check_files(work, iq, audio)
         check_profiles(work, iq, audio, pcm.tobytes())
         check_slide(work, iq, audio, pcm.tobytes())
+        if hasattr(os, "mkfifo"):
+            check_pipe(work, audio, pcm.tobytes())
         for qam in (4, 16):
             for level in range(4):
                 robust = ["--mode-e-robust-sdc"] if level == 0 else []

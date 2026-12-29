@@ -23,6 +23,12 @@
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+#endif
 
 namespace modee {
 Options::Options(const CSettings& s)
@@ -336,18 +342,50 @@ void replay(const std::string& path, Receiver& rx, Control& control)
 {
     std::array<IQ,Block> iq;
     if (path.size() >= 6 && path.substr(path.size()-6) == ".iq192") {
-        std::ifstream file(path,std::ios::binary);
-        if (!file) throw std::runtime_error("Cannot open I/Q file");
         std::array<unsigned char,8*Block> raw;
         auto sample = [&](int i) {
             const auto* p = raw.data()+4*i;
             return (p[0]+256.*p[1]+65536.*p[2]+16777216.*(p[3] < 128 ? int(p[3]) : p[3]-256))/2147483648.;
         };
-        while (!control.stop && file) {
-            file.read(reinterpret_cast<char*>(raw.data()),raw.size());
-            int n = int(file.gcount()/8);
+        auto feed = [&](int n) {
             for (int i = 0; i < n; ++i) iq[i] = {sample(2*i),sample(2*i+1)};
             rx.feed(iq.data(),n);
+        };
+#ifndef _WIN32
+        if (std::filesystem::is_fifo(path)) {
+            // Stop must work even before the writer connects or if it stalls.
+            struct Pipe {
+                int fd;
+                ~Pipe() { if (fd >= 0) ::close(fd); }
+            } pipe{::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC)};
+            if (pipe.fd < 0) throw std::runtime_error("Cannot open I/Q pipe");
+            pollfd input{pipe.fd, POLLIN, 0};
+            size_t used = 0;
+            while (!control.stop) {
+                const int ready = ::poll(&input,1,50);
+                if (!ready || (ready < 0 && errno == EINTR)) continue;
+                if (ready < 0) throw std::runtime_error("Cannot poll I/Q pipe");
+                const auto n = ::read(pipe.fd,raw.data()+used,raw.size()-used);
+                if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+                if (n < 0) throw std::runtime_error("Cannot read I/Q pipe");
+                if (!n) {
+                    if (used) feed(int(used/8));
+                    break;
+                }
+                used += size_t(n);
+                if (used == raw.size()) {
+                    feed(Block);
+                    used = 0;
+                }
+            }
+            return;
+        }
+#endif
+        std::ifstream file(path,std::ios::binary);
+        if (!file) throw std::runtime_error("Cannot open I/Q file");
+        while (!control.stop && file) {
+            file.read(reinterpret_cast<char*>(raw.data()),raw.size());
+            feed(int(file.gcount()/8));
         }
         return;
     }

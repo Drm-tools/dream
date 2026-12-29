@@ -57,6 +57,10 @@ FileTyper::type FileTyper::resolve(const string& str)
     /* raw audio on stdin, see sound/soundstdio.h */
     if (s == "-" || s == "-mono")
         return pcm;
+    // Mode E raw I/Q has no header. Probing a named pipe consumes samples
+    // and closes the reader before the demodulator can open it.
+    if (s.size() >= 6 && s.compare(s.size() - 6, 6, ".iq192") == 0)
+        return pcm;
 #ifdef HAVE_LIBSNDFILE
     SF_INFO info;
     info.format=0;
