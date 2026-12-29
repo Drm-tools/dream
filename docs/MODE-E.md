@@ -268,7 +268,8 @@ The complex input bypasses the narrowband IF conversion used for modes A–D.
   100 ms logical frames to one 200 ms audio superframe. The receiver
   uses Dream's audio parsers and codecs. Both directions use SDC types
   0, 1, 5 and 9. Clause 6.6 packet data uses the same encoder and decoder
-  as modes A–D. Synchronous data, packet FEC recovery, text display and
+  as modes A–D. The receiver decodes the text field of the selected
+  audio service. Synchronous data, packet FEC recovery and
   alternative-frequency switching remain outside this path.
 * The transmitter assembles four multiplex frames, applies the six-frame
   interleaver and maps two dummy cells at the end of each superframe.
@@ -279,11 +280,13 @@ Add `-DENABLE_MODE_E_TESTS=ON` to the normal CMake configuration and run
 the following commands from the source directory.
 
 ```sh
-cmake --build build --target dream tst_modee
+cmake --build build --target dream tst_modee tst_modee_evaluation
 ctest --test-dir build -R '^modee' --output-on-failure
 ```
 
-With vendored FDK and Python 3 available, CTest also runs a local
+The Debian package build enables these tests. The C++ tests cover
+channel coding and receiver measurements. Python 3 adds MDI framing
+and CRC checks. With vendored FDK, the Python tests also run a local
 PCM → I/Q → PCM loopback across both constellations, all four equal
 protection levels and both SDC rates. It checks the recovered tones in
 the left and right channels and a multi-packet MOT slide. No test in this set enables RF.
