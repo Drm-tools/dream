@@ -258,8 +258,10 @@ static void roundTrip(int ch, int T, bool& started)
         mux.init(unsigned(T));
         XHEAACSuperFrame rxsf;
         rxsf.init(rxParam, unsigned(T));
-        FdkAacCodec dec;
+        FdkAacCodec dec, late;
+        bool waited = false, joined = false;
         int rate = 0;
+        QVERIFY(late.DecOpen(rxParam, rate));
         QVERIFY(dec.DecOpen(rxParam, rate));
         QCOMPARE(rate, 48000);
 
@@ -288,6 +290,20 @@ static void roundTrip(int ch, int T, bool& started)
                 uint8_t crc;
                 rxsf.getFrame(f, crc, i);
                 CVector<_REAL> L, R;
+                // Tune a second receiver to the programme between random access points.
+                QVERIFY(!f.empty());
+                const bool independent = (f.front() & 0x80) != 0;
+                if (!joined && (waited || !independent)) {
+                    const auto result = late.Decode(f, 0, L, R);
+                    if (independent) {
+                        QCOMPARE(result, CAudioCodec::DECODER_ERROR_OK);
+                        QVERIFY(L.Size() > 0);
+                        joined = true;
+                    } else {
+                        QCOMPARE(result, CAudioCodec::DECODER_DELAY);
+                        waited = true;
+                    }
+                }
                 if (dec.Decode(f, 0, L, R) == CAudioCodec::DECODER_ERROR_OK) {
                     ok++;
                     if (sf >= 5)
@@ -297,6 +313,7 @@ static void roundTrip(int ch, int T, bool& started)
                     bad++;
             }
         }
+        QVERIFY(waited && joined);
         QVERIFY(ok > 100);
         QCOMPARE(bad, 0L); /* only the first frames after start up may fail */
         auto amp = [&out](double f) {

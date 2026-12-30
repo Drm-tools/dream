@@ -247,16 +247,24 @@ void DrmAacTest::corruptedCrc()
     FdkAacCodec dec;
     int rate = 0;
     QVERIFY(dec.DecOpen(ap, rate));
-    long bad = 0, good = 0;
+    // FDK can report AAC_DEC_UNKNOWN until it has decoded a valid frame.
+    const auto& first = r.coded.front();
+    CVector<_REAL> left, right;
+    QCOMPARE(dec.Decode(vector<uint8_t>(first.begin()+1, first.end()), first[0], left, right),
+             CAudioCodec::DECODER_ERROR_OK);
+    long bad = 0, good = 0, crcErrors = 0;
     for (size_t i = 0; i < r.coded.size(); i++) {
         vector<uint8_t> frame(r.coded[i].begin() + 1, r.coded[i].end());
         CVector<_REAL> L, R;
         const uint8_t crc = uint8_t(r.coded[i][0] ^ 0x55);
-        if (dec.Decode(frame, crc, L, R) == CAudioCodec::DECODER_ERROR_OK)
+        const auto result = dec.Decode(frame, crc, L, R);
+        if (result == CAudioCodec::DECODER_ERROR_CRC) crcErrors++;
+        if (result == CAudioCodec::DECODER_ERROR_OK)
             good++;
         else
             bad++;
     }
+    QVERIFY(crcErrors > 0);
     QVERIFY2(bad > good, qPrintable(QString("accepted %1 of %2 frames with a wrong CRC").arg(good).arg(good + bad)));
 }
 
