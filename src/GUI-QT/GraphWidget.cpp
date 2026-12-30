@@ -365,7 +365,7 @@ void CGraphWidget::paintEvent(QPaintEvent*)
 	}
 	p.setClipping(false);
 	p.setBrush(Qt::NoBrush);
-	p.setPen(line);
+	p.setPen(text);
 	p.drawRect(area.adjusted(-1, -1, 0, 0));
 
 	// Keep the legend outside the measurements, including the outer QAM points.
