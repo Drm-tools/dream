@@ -66,6 +66,7 @@
 #define GREENBLACK_MAIN_PEN_COLOR_PLOT			Qt::green
 #define GREENBLACK_MAIN_PEN_COLOR_CONSTELLATION	Qt::red
 #define GREENBLACK_BCKGRD_COLOR_PLOT			Qt::black
+#define GREENBLACK_MAIN_GRID_COLOR_PLOT			QColor(128, 0, 0)
 #define GREENBLACK_SPEC_LINE1_COLOR_PLOT		Qt::yellow
 #define GREENBLACK_SPEC_LINE2_COLOR_PLOT		Qt::blue
 #define GREENBLACK_PASS_BAND_COLOR_PLOT			QColor(0, 96, 0)
@@ -228,6 +229,7 @@ protected:
 	void SetGrid(double div, int step, int substep);
 	void SetQAMGrid(const ECodScheme eCoSc);
 
+	void ApplyPlotColors();
 	void PlotDefaults();
 
 	void SetupAvIR();
@@ -257,7 +259,7 @@ protected:
 	QColor			MainPenColorPlot;
 	QColor			MainPenColorConst;
 	QColor			MainGridColorPlot;
-	QColor			greenBlackGrid = QColor(128, 0, 0);
+	QColor			DisplayColor;
 	QColor			SpecLine1ColorPlot;
 	QColor			SpecLine2ColorPlot;
 	QColor			PassBandColorPlot;
