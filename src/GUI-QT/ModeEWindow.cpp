@@ -293,13 +293,6 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         action_Multimedia_Dialog->setEnabled(false);
         return;
     }
-    auto packetParams = [](const modee::Packet& packet) {
-        CDataParam data;
-        data.iPacketLen = packet.length;
-        data.iUserAppIdent = packet.application;
-        data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
-        return data;
-    };
     for (int i = 0; i < 4; ++i) {
         const auto& svc = p.mux.services[i];
         serviceLabels[i]->setTextFormat(Qt::PlainText);
@@ -308,7 +301,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         if (data) {
             CService description;
             description.eAudDataFlag = CService::SF_DATA;
-            description.DataParam = packetParams(svc.packet);
+            description.DataParam = modee::dataParams(svc.packet);
             if (!text.isEmpty()) text += " · ";
             text += GetTypeString(description);
             if (CDataDecoder::GetAppType(description.DataParam) == CDataDecoder::AT_VIDEO)
@@ -333,7 +326,7 @@ void FDRMDialog::displayModeE(const modee::Progress& p)
         service.eAudDataFlag = CService::SF_DATA;
         service.strLabel = svc.label;
         service.iServiceID = svc.id;
-        service.DataParam = packetParams(svc.packet);
+        service.DataParam = modee::dataParams(svc.packet);
         showServiceInfo(service);
         pButtonGroup->button(p.dataService)->setChecked(true);
         const auto& stream = p.mux.streams[svc.packet.stream];

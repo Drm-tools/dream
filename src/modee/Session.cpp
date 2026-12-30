@@ -31,6 +31,18 @@
 #endif
 
 namespace modee {
+CDataParam dataParams(const Packet& packet)
+{
+    CDataParam data;
+    data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
+    data.iUserAppIdent = packet.application;
+    data.iPacketLen = packet.length;
+    data.iPacketID = packet.id;
+    if (packet.synchronous) data.ePacketModInd = CDataParam::PM_SYNCHRON_STR_MODE;
+    return data;
+}
+
+
 Options::Options(const CSettings& s)
     : file(s.Get("command","fileio")), radio(s.Get("Receiver","snddevin")),
       output(s.Get("Receiver","snddevout")), wav(s.Get("command","writewav")),
@@ -83,10 +95,7 @@ public:
             const auto& packet = src.packet;
             CDataParam data;
             if (packet.stream >= 0 && packet.stream < 4 && packet.stream != src.stream) {
-                data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
-                data.iUserAppIdent = packet.application;
-                data.iPacketLen = packet.length;
-                if (packet.synchronous) data.ePacketModInd = CDataParam::PM_SYNCHRON_STR_MODE;
+                data = dataParams(packet);
                 const auto app = CDataDecoder::GetAppType(data);
                 const bool supported = packet.domain == 0 ? app != CDataDecoder::AT_NOT_SUP :
                     (app == CDataDecoder::AT_MOTSLIDESHOW || app == CDataDecoder::AT_JOURNALINE ||
@@ -97,7 +106,6 @@ public:
                     (packet.length > 0 && size % (packet.length+3) == 0);
                 if (supported && size && valid) {
                     data.iStreamID = packet.stream;
-                    data.iPacketID = packet.id;
                     mask |= 1U << i;
                     if (first < 0) first = i;
                 }

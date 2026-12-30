@@ -8,7 +8,9 @@ class SoapyRxControls;
 class CWriteData;
 class CParameter;
 class CDataDecoder;
+class CDataParam;
 namespace modee {
+CDataParam dataParams(const Packet&);
 struct Progress {
     Status status;
     Multiplex mux;

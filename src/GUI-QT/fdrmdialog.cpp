@@ -736,10 +736,11 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
         /* Data service */
         else
         {
-            if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
+            if (video)
+                iMultimediaServiceBit |= 1 << i;
+            else if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
             {
-                if (CDataDecoder::IsGinga(service.DataParam) ||
-                    CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO)
+                if (CDataDecoder::IsGinga(service.DataParam))
                     iMultimediaServiceBit |= 1 << i;
                 else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
                 {
@@ -1314,11 +1315,11 @@ QString FDRMDialog::GetTypeString(const CService& service)
     else
     {
         /* Data service */
-        if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
+        if (CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO)
+            strReturn = tr("Video");
+        else if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
         {
-            if (CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO)
-                strReturn = tr("Video");
-            else if (CDataDecoder::IsGinga(service.DataParam))
+            if (CDataDecoder::IsGinga(service.DataParam))
                 strReturn = tr("Ginga (NCL)");
             else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
             {
