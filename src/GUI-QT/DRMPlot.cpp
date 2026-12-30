@@ -493,7 +493,7 @@ void CDRMPlot::PlotDefaults()
 {
 	/* Set default value of plot items */
 	plot->Reset();
-	plot->SetColors(BckgrdColorPlot, MainGridColorPlot);
+	SetPlotStyle(0);
 }
 
 void CDRMPlot::SetupAvIR()
