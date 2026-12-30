@@ -369,9 +369,9 @@ void XheAacTest::liveLoudness()
     ap.eAudioCoding = CAudioParam::AC_xHE_AAC;
     ap.eAudioMode = CAudioParam::AM_MONO;
     ap.eAudioSamplRate = CAudioParam::AS_48KHZ;
-    QCOMPARE(ap.iXheLoudness, -23);
+    QCOMPARE(ap.iXheLoudness, -20);
     XheAacCodec enc;
-    for (int level : {-31, -23, -18, -10}) {
+    for (int level : {-31, -23, -20, -18, -10}) {
         ap.iXheLoudness = level;
         CAudioParam copy(ap);
         CAudioParam assigned;
