@@ -186,7 +186,7 @@ void CLevelMeter::paintEvent(QPaintEvent*)
 			Painter.fillRect(BarRect(std::max(dMin, dAlarmLevel), dValue),
 				palette().brush(QPalette::Highlight));
 	}
-	Painter.setPen(palette().color(QPalette::Mid));
+	Painter.setPen(palette().color(QPalette::WindowText));
 	Painter.drawRect(Pipe.adjusted(-1, -1, 0, 0));
 
 	/* Scale */
