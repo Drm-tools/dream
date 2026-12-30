@@ -40,7 +40,7 @@
 
 /* Definitions ****************************************************************/
 
-#define DRM_SCHEDULE_URL	"http://www.baseportal.com/cgi-bin/baseportal.pl?htx=/drmdx/scheduleini2"
+#define DRM_SCHEDULE_URL	"http://radio.owdjim.gen.nz/DreamDRMSchedule.php"
 
 /* File handle type */
 #ifdef _WIN32
