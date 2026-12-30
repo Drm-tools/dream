@@ -191,7 +191,7 @@ jobs:
 
     - name: Package
       run: |
-        tar zcf dream_${{ github.run_id }}.orig.tar.gz --exclude=.git AUTHORS COPYING ChangeLog DreamTests INSTALL NEWS README TODO CMakeLists.txt cmake libs linux src windows
+        tar zcf dream_${{ github.run_id }}.orig.tar.gz --exclude=.git AUTHORS COPYING DreamTests CMakeLists.txt cmake libs linux src windows
         mkdir build
         cp -r debian build
         cd build
