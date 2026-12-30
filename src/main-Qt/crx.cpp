@@ -168,6 +168,7 @@ void CRx::SetInputDevice(QString s)
 void CRx::SetInputDevice(string s)
 {
     rx.SetInputDevice(s);
+    emit InputChannelChanged(int(rx.GetReceiveData()->GetInChanSel()));
     if (path == InputPath::Paused) path = InputPath::Running;
     eRunState = RESTART;
     QString id = QString::fromStdString(s.empty() ? rx.GetInputDevice() : s);

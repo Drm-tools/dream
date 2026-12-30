@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "fdrmdialog.h"
+#include "../util/Settings.h"
 #ifdef USE_SOAPYSDR
 #include "SoapyRxPanel.h"
 #endif
@@ -45,7 +46,7 @@ void FDRMDialog::initReceiverInput()
     input->addWidget(browse);
     auto find = new QPushButton(tr("Find devices"));
     auto frequency = new QSpinBox;
-    frequency->setRange(1,300000);
+    frequency->setRange(1, MAX_RF_FREQ);
     frequency->setSuffix(" kHz");
     frequency->setValue(options.frequencyKHz > 0 ? options.frequencyKHz : 100000);
 #ifdef USE_SOAPYSDR

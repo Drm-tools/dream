@@ -16,8 +16,8 @@ class CSoapySDRIn : public CSoundInInterface, public CTuner
     struct Converter;
     std::unique_ptr<Converter> converter;
     int actualRate = 0, preferredRate = 0;
-    std::vector<int> rates;
-    bool firstTransfer = false;
+    SoapyRxControls::Rates rates;
+    bool firstTransfer = false, rtlSdr = false;
     int readTransfer(short* destination, size_t count);
     void startStream(int rate);
     void stopStream();

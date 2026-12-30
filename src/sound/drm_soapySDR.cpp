@@ -91,13 +91,20 @@ bool CSoapySDRIn::Init(int iNewSampleRate, int iNewBufferSize, bool)
         if (!pDevice)
             throw std::runtime_error("Could not open receiver");
         iSampleRate = iNewSampleRate;
-        rates = {iSampleRate};
+        rtlSdr = pDevice->getDriverKey() == "rtlsdr";
+        rates = {};
 #ifdef HAVE_SOXR_RX
         rates = SoapyRxControls::sampleRates(*pDevice, iSampleRate);
-        if (rates.empty()) rates.push_back(iSampleRate);
 #endif
-        const bool keep = std::find(rates.begin(), rates.end(), preferredRate) != rates.end();
-        startStream(keep ? preferredRate : rates.front());
+        if (rates.presets.empty()) rates.presets.push_back(iSampleRate);
+        int rate = rates.presets.front();
+        // The lowest RTL-SDR rates can take longer than a read timeout to
+        // fill a USB buffer. Use a standard rate when the driver supports it.
+        if (rates.accepts(preferredRate, iSampleRate))
+            rate = preferredRate;
+        else if (rtlSdr && rates.accepts(1000000, iSampleRate))
+            rate = 1000000;
+        startStream(rate);
         controls.open(*pDevice, actualRate, iSampleRate, rates);
     } catch (const std::exception& e) {
         std::cerr << "SoapySDR RX: " << currentDev << ": " << e.what() << std::endl;
@@ -181,7 +188,9 @@ int CSoapySDRIn::readTransfer(short* destination, size_t count)
 {
     // An HF+ can take about 450 ms to deliver the first samples after
     // activation. Keep the usual short timeout during steady reception.
-    const long timeoutUs = firstTransfer ? 750000 : 250000;
+    // Some RTL drivers deliver up to 256 KiB of 8-bit I/Q per transfer.
+    // Allow time for a complete buffer even at 225.001 kS/s.
+    const long timeoutUs = firstTransfer || (rtlSdr && actualRate < 600000) ? 750000 : 250000;
     firstTransfer = false;
     void* buffers[] = {destination};
     int flags = 0;

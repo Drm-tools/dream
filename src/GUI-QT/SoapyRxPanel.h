@@ -24,6 +24,7 @@ signals:
 
 private:
     void refresh();
+    void applyRate();
     CRx& receiver;
     SoapyRxControls* input = nullptr;
     QComboBox* rate;
@@ -32,8 +33,10 @@ private:
     QLabel* mer;
     QLabel* error;
     QToolButton* button;
+    QToolButton* center;
     QWidget* details = nullptr;
     QCheckBox* agc = nullptr;
+    QDoubleSpinBox* correction = nullptr;
     std::vector<QDoubleSpinBox*> gains;
 };
 #endif

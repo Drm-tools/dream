@@ -57,7 +57,9 @@ the centre frequency in kHz and press **Start**.
 The decoder needs complex I/Q at 192 kS/s. With libsoxr, Dream can
 also use a radio whose lowest supported rate is higher. The **SDR rate**
 selector shows the actual hardware rate and lets you switch rates during
-reception. Dream converts the samples to 192 kS/s and reacquires the
+reception. If the driver reports a range, you can type a value in kS/s
+with up to three decimals and press Enter. For example, enter `1024`
+for 1.024 MS/s. Dream converts the samples to 192 kS/s and reacquires the
 signal. If the driver rejects a change, Dream tries to restore the previous
 rate. Open **Gain** to access the gain stages and AGC offered by the radio.
 Check the device index each time the hardware configuration changes.
@@ -67,8 +69,9 @@ dream -n --mode-e -I "SoapySDR device #0" -r 100000
 ```
 
 The example tunes to 100 MHz. Use the actual frequency of your local
-DRM+ broadcast. The console uses the lowest reported rate that can supply
-192 kS/s and the radio's default gain settings.
+DRM+ broadcast. Dream uses the radio's default gain settings and starts at
+1 MS/s for RTL-SDR when available. Otherwise it selects the lowest
+reported rate that can supply 192 kS/s. DRM+ uses centred I/Q directly.
 
 ## System Evaluation
 
