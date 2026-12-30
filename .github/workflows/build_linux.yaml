@@ -37,6 +37,8 @@ jobs:
     name: ${{ matrix.distro }} ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
     defaults:
       run:
         shell: bash # the default in a container is sh
@@ -46,8 +48,10 @@ jobs:
         include:
         - distro: ubuntu-26.04
           arch: amd64
-          runner: ubuntu-26.04
-          container: ''
+          # Use the standard Ubuntu archive and startup objects even when
+          # a hosted runner has opted into the amd64v3 architecture variant.
+          runner: ubuntu-24.04
+          container: ubuntu:26.04
         - distro: debian-13
           arch: amd64
           runner: ubuntu-24.04
@@ -199,6 +203,10 @@ jobs:
         cp -r debian build
         cd build
         tar xf ../dream_${{ github.run_id }}.orig.tar.gz
+        if [ "$ARCH" = amd64 ]; then
+          export DEB_CFLAGS_MAINT_APPEND="-march=x86-64 -mtune=generic"
+          export DEB_CXXFLAGS_MAINT_APPEND="$DEB_CFLAGS_MAINT_APPEND"
+        fi
         dpkg-buildpackage -us -uc -b
         cd ..
         mkdir artifacts
@@ -209,6 +217,17 @@ jobs:
         dpkg-deb -x artifacts/*.deb check
         grep -a -q "AAC Decoder Lib" check/usr/bin/dream
         grep -a -q "AAC Encoder" check/usr/bin/dream
+
+    - name: Verify the amd64 package runs without x86-64-v2 or v3
+      if: matrix.arch == 'amd64'
+      run: |
+        readelf -n check/usr/bin/dream > dream-notes.txt
+        if grep -E 'ISA needed:.*x86-64-v[234]' dream-notes.txt; then
+          exit 1
+        fi
+        sudo apt-get install -y qemu-user
+        timeout 60 qemu-x86_64 -cpu core2duo check/usr/bin/dream -n --help > baseline-help.txt 2>&1
+        grep -q -- '--sdr-tx' baseline-help.txt
 
     - name: Check that the package has the broadcast website viewer
       run: grep -a -q "dream-bws" check/usr/bin/dream
