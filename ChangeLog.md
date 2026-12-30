@@ -19,7 +19,7 @@ Changelog
    - fix a freeze when changing the codec back to AAC (#65)
  - Receiver
    - SoapySDR input (#28), with tuning and gain in the DRM window (#102)
-   - Ginga-NCL applications, shown by an external player (#117)
+   - Support for Ginga digital TV using Ginga-NCL, as shown by an external player (#117)
    - broadcast website viewer works again, with Qt WebEngine (#64)
    - xHE-AAC: check the CRCs, fix lost audio (#54)
    - fix the fade-out and muting of bad audio blocks (#54)
@@ -27,9 +27,9 @@ Changelog
    - stations dialog: station name filter, frequency sync with the receiver,
      DRM tuning offset (#54)
    - live schedule: apply the preview setting at once (#94)
-   - EPG: read the guide from the right directory and service (#92)
+   - EPG: read the guide from the right directory and service on non-ARM machines (#92)
    - fix decoding of AMSS, Opus and EPG recordings (#83)
-   - text messages: remove the end of an older, longer message (#63)
+   - text messages: removed the remnants of older, longer messages (#63)
    - fix audio stalls, buzz after closing a file and a crash when going
      back to live input (#80)
    - fix tuning of the front-end at start (#95, #109)
@@ -43,16 +43,16 @@ Changelog
    - --status-file writes the receiver status as JSON, Linux only (#54)
  - User interface
    - moved to Qt 6 (#76)
-   - plots and gauges drawn with Qt Widgets, Qwt is not needed any more (#124)
+   - plots and gauges drawn with Qt Widgets, Qwt is no longer needed (#124)
    - dialog to edit Dream.ini (#96)
    - fix restoring minimized windows on macOS (#125)
  - Sound
    - several sound systems can be used in one build (#28)
    - PortAudio works again, JACK is skipped when no server is running (#54)
  - Build and packages
-   - CMake replaces qmake and autoconf (#76)
+   - CMake replaces qmake and autoconf, dream.pro is no longer needed (#76)
    - automatic builds for Windows x64, Ubuntu 26.04 amd64, Debian 13 amd64
-     and arm64 (#54, #66, #76)
+     and arm64, as well as an macOS 28 app bundle (#54, #66, #76)
 # 2.3
  - fix xHE-AAC reception, including a fix from KiwiSDR
  - Debian package uses fdk-aac instead of FAAD2
