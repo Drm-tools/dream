@@ -119,7 +119,7 @@ public:
     /* for xHE-AAC ------------------------------------------------------ */
     std::vector<_BYTE> xHE_AAC_config;
     // TX live loudness target in LUFS. The encoder signals it in the static config.
-    enum { XHE_MIN_LUFS = -31, XHE_MAX_LUFS = -10, XHE_DEFAULT_LUFS = -23 };
+    enum { XHE_MIN_LUFS = -31, XHE_MAX_LUFS = -10, XHE_DEFAULT_LUFS = -20 };
     int iXheLoudness = XHE_DEFAULT_LUFS;
 
     /* For OPUS --------------------------------------------------------- */

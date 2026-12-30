@@ -19,12 +19,30 @@ public:
         std::string name;
         double minimum, maximum, step, value;
     };
+    struct Rates {
+        std::vector<int> presets;
+        SoapySDR::RangeList ranges;
+
+        bool accepts(int hz, int output) const
+        {
+            if (hz <= 0 || hz < output) return false;
+            if (std::find(presets.begin(), presets.end(), hz) != presets.end()) return true;
+            for (const auto& range : ranges) {
+                if (hz >= range.minimum() && hz <= range.maximum() &&
+                    (range.step() <= 0 || std::abs(std::remainder(hz - range.minimum(), range.step())) < 0.001))
+                    return true;
+            }
+            return false;
+        }
+    };
     struct State {
         unsigned generation = 0;
         bool active = false, hasAgc = false, agc = false;
+        bool hasCorrection = false;
+        double correction = 0;
         int initialKhz = 0;
         int sampleRate = 0, outputRate = 0;
-        std::vector<int> rates;
+        Rates rates;
         std::vector<Gain> gains;
         std::string error;
     };
@@ -47,7 +65,7 @@ public:
 
     // Discrete rates are authoritative. For continuous ranges offer
     // common rates and the first usable step at or above the DSP rate.
-    static std::vector<int> sampleRates(SoapySDR::Device& device, int output)
+    static Rates sampleRates(SoapySDR::Device& device, int output)
     {
         SoapySDR::RangeList ranges;
         try { ranges = device.getSampleRateRange(SOAPY_SDR_RX, 0); }
@@ -58,10 +76,13 @@ public:
                     ranges.emplace_back(rate, rate);
             } catch (const std::exception&) {}
         }
-        std::vector<int> rates;
+        Rates result;
+        auto& rates = result.presets;
         for (const auto& range : ranges) {
             const double lo = range.minimum(), hi = range.maximum(), step = range.step();
             if (!(hi >= output && hi >= lo && lo >= 0)) continue;
+            if (hi > std::max<double>(output, lo))
+                result.ranges.push_back(range);
             const auto add = [&](double value) {
                 if (value >= output && value >= lo && value <= hi && value <= 2147483647)
                     rates.push_back(int(std::round(value)));
@@ -76,11 +97,11 @@ public:
         }
         std::sort(rates.begin(), rates.end());
         rates.erase(std::unique(rates.begin(), rates.end()), rates.end());
-        return rates;
+        return result;
     }
 
     void open(SoapySDR::Device& device, int actual = 0, int output = 0,
-              const std::vector<int>& rates = {}, const std::string& error = {})
+              const Rates& rates = {}, const std::string& error = {})
     {
         close();
         State s = snapshot();
@@ -95,6 +116,11 @@ public:
             s.hasAgc = device.hasGainMode(SOAPY_SDR_RX, 0);
             if (s.hasAgc) s.agc = device.getGainMode(SOAPY_SDR_RX, 0);
         } catch (const std::exception&) { s.hasAgc = false; }
+
+        try {
+            s.hasCorrection = device.hasFrequencyCorrection(SOAPY_SDR_RX, 0);
+            if (s.hasCorrection) s.correction = device.getFrequencyCorrection(SOAPY_SDR_RX, 0);
+        } catch (const std::exception&) { s.hasCorrection = false; }
 
         std::vector<std::string> names;
         try { names = device.listGains(SOAPY_SDR_RX, 0); }
@@ -113,11 +139,12 @@ public:
         publish(s);
     }
 
-    void setRate(unsigned generation, int rate)
+    bool setRate(unsigned generation, int rate)
     {
         std::lock_guard<std::mutex> lock(mutex);
-        if (valid(generation) && std::find(state.rates.begin(), state.rates.end(), rate) != state.rates.end())
-            requestedRate = rate;
+        if (!valid(generation) || !state.rates.accepts(rate, state.outputRate)) return false;
+        requestedRate = rate;
+        return true;
     }
 
     int takeRate()
@@ -132,6 +159,14 @@ public:
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (valid(generation) && khz > 0) pending.khz = khz;
+    }
+
+    void setCorrection(unsigned generation, double ppm)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!valid(generation) || !state.hasCorrection || !std::isfinite(ppm)) return;
+        pending.correct = true;
+        pending.ppm = ppm;
     }
 
     void setAgc(unsigned generation, bool enabled)
@@ -159,12 +194,14 @@ public:
         State s;
         {
             std::lock_guard<std::mutex> lock(mutex);
-            if (!pending.khz && pending.agc < 0 && pending.gains.empty()) return;
+            if (!pending.khz && !pending.correct && pending.agc < 0 && pending.gains.empty()) return;
             std::swap(changes, pending);
             s = state;
         }
         s.error.clear();
         try {
+            if (changes.correct)
+                device.setFrequencyCorrection(SOAPY_SDR_RX, 0, changes.ppm);
             if (changes.khz) {
                 tuneReceiver(changes.khz);
                 s.initialKhz = changes.khz;
@@ -178,6 +215,7 @@ public:
         } catch (const std::exception& e) { s.error = e.what(); }
         // Drivers can round a request or adjust neighbouring stages.
         try {
+            if (changes.correct) s.correction = device.getFrequencyCorrection(SOAPY_SDR_RX, 0);
             if (s.hasAgc) s.agc = device.getGainMode(SOAPY_SDR_RX, 0);
             if (changes.agc >= 0 && s.agc != bool(changes.agc) && s.error.empty())
                 s.error = "The receiver did not accept the AGC setting.";
@@ -189,6 +227,8 @@ public:
 private:
     struct Changes {
         int khz = 0, agc = -1;
+        bool correct = false;
+        double ppm = 0;
         std::map<std::string, double> gains;
     };
     mutable std::mutex mutex;

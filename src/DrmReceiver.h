@@ -344,6 +344,12 @@ public:
 
 protected:
     std::string lastLiveInput;
+#ifdef USE_SOAPYSDR
+    // Keep the channel choice across Stop (which detaches the sound interface).
+    bool sdrInput = false;
+    EInChanSel sdrChannel = CS_IQ_POS_ZERO;
+    EInChanSel audioChannel = CS_MIX_CHAN;
+#endif
     void SetInTrackingMode();
     void SetInTrackingModeDelayed();
     void InitsForAllModules();

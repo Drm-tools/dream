@@ -30,6 +30,7 @@
 
 #include <QMessageBox>
 #include <QMenuBar>
+#include "SettingsFileDlg.h"
 #include <QString>
 #include <QLabel>
 #include <QRadioButton>
@@ -46,10 +47,10 @@
 #include <QDateTime>
 #include <QCloseEvent>
 #include <QInputDialog>
-#include <qwt_dial.h>
-#include <qwt_dial_needle.h>
-#include <qwt_plot_layout.h>
-#include <qwt_round_scale_draw.h>
+#include <qwt/qwt_dial.h>
+#include <qwt/qwt_dial_needle.h>
+#include <qwt/qwt_plot_layout.h>
+#include <qwt/qwt_round_scale_draw.h>
 #include "AnalogDemDlg.h"
 #ifdef USE_SOAPYSDR
 #include "SoapyRxPanel.h"
@@ -74,6 +75,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	/* Add file and sound card menu */
 	menuBar()->insertMenu(menu_View->menuAction(), pFileMenu);
 	menu_Settings->addMenu(pSoundCardMenu);
+	SettingsFileDlg::addToMenu(menu_Settings, rx, Settings, this);
 
 	connect(action_Stations_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewStationsDlg()));
 	connect(action_Live_Schedule_Dialog, SIGNAL(triggered()), this, SIGNAL(ViewLiveScheduleDlg()));

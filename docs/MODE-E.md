@@ -57,7 +57,9 @@ the centre frequency in kHz and press **Start**.
 The decoder needs complex I/Q at 192 kS/s. With libsoxr, Dream can
 also use a radio whose lowest supported rate is higher. The **SDR rate**
 selector shows the actual hardware rate and lets you switch rates during
-reception. Dream converts the samples to 192 kS/s and reacquires the
+reception. If the driver reports a range, you can type a value in kS/s
+with up to three decimals and press Enter. For example, enter `1024`
+for 1.024 MS/s. Dream converts the samples to 192 kS/s and reacquires the
 signal. If the driver rejects a change, Dream tries to restore the previous
 rate. Open **Gain** to access the gain stages and AGC offered by the radio.
 Check the device index each time the hardware configuration changes.
@@ -67,8 +69,9 @@ dream -n --mode-e -I "SoapySDR device #0" -r 100000
 ```
 
 The example tunes to 100 MHz. Use the actual frequency of your local
-DRM+ broadcast. The console uses the lowest reported rate that can supply
-192 kS/s and the radio's default gain settings.
+DRM+ broadcast. Dream uses the radio's default gain settings and starts at
+1 MS/s for RTL-SDR when available. Otherwise it selects the lowest
+reported rate that can supply 192 kS/s. DRM+ uses centred I/Q directly.
 
 ## System Evaluation
 
@@ -268,7 +271,8 @@ The complex input bypasses the narrowband IF conversion used for modes A–D.
   100 ms logical frames to one 200 ms audio superframe. The receiver
   uses Dream's audio parsers and codecs. Both directions use SDC types
   0, 1, 5 and 9. Clause 6.6 packet data uses the same encoder and decoder
-  as modes A–D. Synchronous data, packet FEC recovery, text display and
+  as modes A–D. The receiver decodes the text field of the selected
+  audio service. Synchronous data, packet FEC recovery and
   alternative-frequency switching remain outside this path.
 * The transmitter assembles four multiplex frames, applies the six-frame
   interleaver and maps two dummy cells at the end of each superframe.
@@ -279,11 +283,13 @@ Add `-DENABLE_MODE_E_TESTS=ON` to the normal CMake configuration and run
 the following commands from the source directory.
 
 ```sh
-cmake --build build --target dream tst_modee
+cmake --build build --target dream tst_modee tst_modee_evaluation
 ctest --test-dir build -R '^modee' --output-on-failure
 ```
 
-With vendored FDK and Python 3 available, CTest also runs a local
+The Debian package build enables these tests. The C++ tests cover
+channel coding and receiver measurements. Python 3 adds MDI framing
+and CRC checks. With vendored FDK, the Python tests also run a local
 PCM → I/Q → PCM loopback across both constellations, all four equal
 protection levels and both SDC rates. It checks the recovered tones in
 the left and right channels and a multi-packet MOT slide. No test in this set enables RF.

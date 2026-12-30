@@ -251,6 +251,7 @@ static void logNumbers(const CStreamInfo& info) {
 bool
 FdkAacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
 {
+    DecClose();
     unsigned type9Size;
     UCHAR *t9;
     hDecoder = aacDecoder_Open (TRANSPORT_TYPE::TT_DRM, 3);
@@ -285,7 +286,12 @@ FdkAacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
 
     vector<uint8_t> type9 = AudioParam.getType9Bytes();
     type9Size = unsigned(type9.size());
-    t9 = &type9[0];
+    if (type9.empty()) {
+        DecClose();
+        iAudioSampleRate = iDefaultSampleRate;
+        return false;
+    }
+    t9 = type9.data();
 
     //cerr << "type9 " << hex; for(size_t i=0; i<type9Size; i++) cerr << int(type9[i]) << " "; cerr << dec << endl;
     AAC_DECODER_ERROR err = aacDecoder_ConfigRaw (hDecoder, &t9, &type9Size);
@@ -294,7 +300,8 @@ FdkAacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
         if (pinfo==nullptr) {
             cerr << "DecOpen No stream info" << endl;
             iAudioSampleRate = iDefaultSampleRate;
-            return true;// TODO
+            DecClose();
+            return false;
         }
         cerr << "DecOpen";
         logAOT(*pinfo);
@@ -312,12 +319,24 @@ FdkAacCodec::DecOpen(const CAudioParam& AudioParam, int& iAudioSampleRate)
         else if(pinfo->aot == AUDIO_OBJECT_TYPE::AOT_DRM_USAC) bUsac = true;
 #endif
         else bUsac = false;
+        waitingForIndependent = bUsac;
 
         return true;
     }
     iAudioSampleRate = iDefaultSampleRate;  // get from AudioParam if codec couldn't get it
-    return true; // TODO
- }
+    cerr << "FDK AAC: invalid DRM audio configuration (0x" << hex << int(err) << dec << ")" << endl;
+    DecClose();
+    return false;
+}
+
+void FdkAacCodec::finishErrorRun()
+{
+    if (errorCount > 1)
+        cerr << "FDK AAC: " << errorCount << " consecutive frames failed (0x"
+             << hex << int(lastError) << dec << ")" << endl;
+    lastError = AAC_DEC_OK;
+    errorCount = 0;
+}
 
 CAudioCodec::EDecError FdkAacCodec::Decode(const vector<uint8_t>& audio_frame, uint8_t aac_crc_bits, CVector<_REAL>& left, CVector<_REAL>& right)
 {
@@ -328,6 +347,10 @@ CAudioCodec::EDecError FdkAacCodec::Decode(const vector<uint8_t>& audio_frame, u
     uint8_t* pData;
     UINT bufferSize;
     if(bUsac) {
+        // A receiver joining mid-programme has no previous USAC frame.
+        // Wait for usacIndependencyFlag before feeding the decoder.
+        if (waitingForIndependent && !(audio_frame.front() & 0x80))
+            return CAudioCodec::DECODER_DELAY;
         pData = const_cast<uint8_t*>(&audio_frame[0]);
         bufferSize = UINT(audio_frame.size());
     }
@@ -365,29 +388,35 @@ CAudioCodec::EDecError FdkAacCodec::Decode(const vector<uint8_t>& audio_frame, u
             return CAudioCodec::DECODER_ERROR_UNKNOWN;
         }
     }
-    else if(err == AAC_DEC_PARSE_ERROR) {
-        cerr << "error parsing bitstream." << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-#ifdef HAVE_USAC
-    else if(err == AAC_DEC_OUTPUT_BUFFER_TOO_SMALL) {
-        cerr << "The provided output buffer is too small." << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-#endif
-    else if(err == AAC_DEC_OUT_OF_MEMORY) {
-        cerr << "Heap returned NULL pointer. Output buffer is invalid." << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
-    else if(err == AAC_DEC_UNKNOWN) {
-        cerr << "Error condition is of unknown reason, or from a another module. Output buffer is invalid." << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
-    }
     else {
-        cerr << "other error " << hex << int(err) << dec << endl;
-        return CAudioCodec::DECODER_ERROR_UNKNOWN;
+        // Keep reporting every bad frame to the receiver, even during long fades.
+        if (lastError != err) {
+            finishErrorRun();
+            lastError = err;
+        }
+        if (++errorCount == 1 || errorCount % 100 == 0) {
+            const char* reason = "decode error";
+            switch (err) {
+            case AAC_DEC_CRC_ERROR: reason = "CRC mismatch"; break;
+            case AAC_DEC_PARSE_ERROR: reason = "bitstream parse error"; break;
+            case AAC_DEC_DECODE_FRAME_ERROR: reason = "invalid frame"; break;
+            case AAC_DEC_OUT_OF_MEMORY: reason = "out of memory"; break;
+#ifdef HAVE_USAC
+            case AAC_DEC_OUTPUT_BUFFER_TOO_SMALL: reason = "output buffer too small"; break;
+#endif
+            default: break;
+            }
+            cerr << "FDK AAC: " << reason << " (0x" << hex << int(err) << dec
+                 << "), consecutive frames " << errorCount << endl;
+        }
+        if (err == AAC_DEC_CRC_ERROR) return DECODER_ERROR_CRC;
+        if (err == AAC_DEC_PARSE_ERROR || err == AAC_DEC_DECODE_FRAME_ERROR)
+            return DECODER_ERROR_CORRUPTED;
+        return DECODER_ERROR_UNKNOWN;
     }
 
+    waitingForIndependent = false;
+    finishErrorRun();
     left.Init(pinfo->frameSize, 0.0);
     right.Init(pinfo->frameSize, 0.0);
 
@@ -415,6 +444,7 @@ CAudioCodec::EDecError FdkAacCodec::Decode(const vector<uint8_t>& audio_frame, u
 void
 FdkAacCodec::DecClose()
 {
+    finishErrorRun();
     if (hDecoder != nullptr)
 	{
         aacDecoder_Close(hDecoder);

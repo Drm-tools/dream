@@ -301,6 +301,7 @@ public:
         progress.audioOK = false;
         if (!parser->parse(block)) { ++progress.errors; return; }
         const auto previousErrors = progress.errors;
+        bool decoded = false;
         for (unsigned i = 0; i < parser->getNumFrames(); ++i) {
             std::vector<uint8_t> bytes;
             uint8_t crc = 0;
@@ -310,10 +311,12 @@ public:
             CVector<_REAL> left(samples), right(samples);
             const auto result = bytes.empty() ? CAudioCodec::DECODER_ERROR_CORRUPTED :
                                 codec->Decode(bytes,crc,left,right);
-            if (result == CAudioCodec::DECODER_ERROR_OK) play(left,right);
-            else if (result != CAudioCodec::DECODER_DELAY) ++progress.errors;
+            if (result == CAudioCodec::DECODER_ERROR_OK) {
+                play(left,right);
+                decoded = true;
+            } else if (result != CAudioCodec::DECODER_DELAY) ++progress.errors;
         }
-        progress.audioOK = parser->getNumFrames() && progress.errors == previousErrors;
+        progress.audioOK = decoded && progress.errors == previousErrors;
     }
 };
 

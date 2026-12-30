@@ -8,7 +8,10 @@ class TestRadio : public SoapySDR::Device
 {
 public:
     bool agc = true, stages = true;
-    double gain = 8;
+    double gain = 8, ppm = 0;
+    bool hasFrequencyCorrection(int, size_t) const override { return stages; }
+    double getFrequencyCorrection(int, size_t) const override { return ppm; }
+    void setFrequencyCorrection(int, size_t, double value) override { ppm = std::round(value); }
     int writes = 0;
     SoapySDR::RangeList ranges;
     SoapySDR::RangeList getSampleRateRange(int, size_t) const override { return ranges; }
@@ -47,14 +50,22 @@ int main()
     // A discrete driver and a stepped driver, with unavailable rates
     // below the DSP bandwidth, duplicate entries and off-grid presets.
     auto rates = SoapyRxControls::sampleRates(radio, 192000);
-    assert((rates == std::vector<int>{192000, 768000}));
+    assert((rates.presets == std::vector<int>{192000, 768000}));
     radio.ranges = {{24000, 24000}, {125000, 500000, 125000}, {500000, 500000}};
     rates = SoapyRxControls::sampleRates(radio, 192000);
-    assert((rates == std::vector<int>{250000, 500000}));
+    assert((rates.presets == std::vector<int>{250000, 500000}));
     controls.open(radio, 250000, 192000, rates);
     auto s = controls.snapshot();
+    assert(s.hasCorrection && s.correction == 0);
+    controls.setCorrection(s.generation, 88.8);
+    assert(radio.ppm == 0);
+    apply();
+    assert(radio.ppm == 89 && controls.snapshot().correction == 89);
     assert(s.sampleRate == 250000 && s.outputRate == 192000);
-    controls.setRate(s.generation, 384000);
+    assert(controls.setRate(s.generation, 375000)); // on the grid, outside the presets
+    assert(controls.takeRate() == 375000);
+    assert(!controls.setRate(s.generation, 125000)); // below DSP rate
+    assert(!controls.setRate(s.generation, 384000));
     assert(!controls.takeRate());
     controls.setRate(s.generation, 500000);
     assert(controls.takeRate() == 500000 && !controls.takeRate());
@@ -87,9 +98,26 @@ int main()
     apply();
     assert(khz == 145300);
     s = controls.snapshot();
+    assert(!s.hasCorrection);
+    controls.setCorrection(s.generation, 10);
+    apply();
+    assert(radio.ppm == 89);
     assert(!s.hasAgc && s.gains.size() == 1 && s.gains[0].name.empty());
     controls.setGain(s.generation, "", -12);
     apply();
     assert(radio.gain == -12 && radio.writes == 2);
+    radio.ranges = {{225001, 300000}, {900001, 3200000}};
+    rates = SoapyRxControls::sampleRates(radio, 192000);
+    controls.open(radio, 1000000, 192000, rates);
+    s = controls.snapshot();
+    assert(!controls.setRate(s.generation, 900000)); // RTL-SDR rate gap
+    assert(!controls.setRate(s.generation, 3200001));
+    assert(!controls.takeRate());
+    assert(controls.setRate(s.generation, 1024000));
+    assert(controls.takeRate() == 1024000);
+    assert(controls.setRate(s.generation, 225001));
+    assert(controls.takeRate() == 225001);
+    controls.close();
+    assert(!controls.setRate(s.generation, 1024000));
     std::cout << "SoapySDR RX controls passed\n";
 }

@@ -59,6 +59,10 @@ protected:
     HANDLE_AACDECODER hDecoder;
     HANDLE_AACENCODER hEncoder;
     bool bUsac;
+    bool waitingForIndependent = false;
+    AAC_DECODER_ERROR lastError = AAC_DEC_OK;
+    unsigned errorCount = 0;
+    void finishErrorRun();
     int16_t decode_buf[13840];
 };
 

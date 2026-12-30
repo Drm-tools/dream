@@ -52,7 +52,7 @@
 #include <QTimer>
 #include <QMainWindow>
 #include <QMenu>
-#include <qwt_thermo.h>
+#include <qwt/qwt_thermo.h>
 
 
 /* Classes ********************************************************************/
@@ -60,6 +60,7 @@ namespace modee { struct AudioOptions; }
 class QSpinBox;
 class CTx;
 class SoapyTxButton;
+class CSoundCardSelMenu;
 
 class TransmDialog : public CWindow, public Ui_TransmDlgBase
 {
@@ -87,7 +88,6 @@ protected:
     QWidget* fileOutput;
     QLineEdit* iqPath;
     QLineEdit* modeESlide;
-    QMenu* soundMenu;
     QComboBox *modeECodec, *modeEChannels;
     QSpinBox* modeEBitrate;
     bool aacStereo = false;
@@ -113,6 +113,8 @@ protected:
 	int					iServiceDescr;
 	bool			bCloseRequested;
 	int					iButtonCodecState;
+	CSoundCardSelMenu*	pSoundCardMenu;
+	QString				strLiveInput; /* to go back to it from an audio file */
 
 	void				ShowButtonCodec(bool bShow, int iKey);
 	bool			GetMessageText(const int iID);
@@ -121,6 +123,7 @@ protected:
 	void				EnableAudio(const bool bFlag);
 	void				EnableData(const bool bFlag);
 	void				AddWhatsThisHelp();
+	void				SelectAudioFile(const QString& strFileName);
 
 public slots:
 	void OnButtonStartStop();
@@ -151,6 +154,10 @@ public slots:
 	void OnTextChangedServiceLabel(const QString& strLabel);
 	void OnTextChangedServiceID(const QString& strID);
 	void OnTextChangedSndCrdIF(const QString& strIF);
+	void OnToggleCheckBoxAudioFile(bool bState);
+	void OnToggleCheckBoxAudioFileLoop(bool bState);
+	void OnButtonBrowseAudioFile();
+	void OnInputDeviceChanged(const QString& strDevice);
 	void OnTimer();
 	void OnTimerStop();
 	void OnSysTrayActivated(QSystemTrayIcon::ActivationReason);

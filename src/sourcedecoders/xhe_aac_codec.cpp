@@ -237,7 +237,7 @@ bool StripAccessUnit(const ConfigInfo& info, const uint8_t* au, size_t n, vector
 #define XHE_CHECK(call, what) do { int r_ = (call); if (r_ >= IIS_XHEAACENC_ERROR_FIRST) { \
     cerr << "xHE-AAC encoder: " << what << " failed, code " << r_ << endl; return false; } } while (0)
 
-XheAacCodec::XheAacCodec() : hEncoder(nullptr), iChannels(2), dLoudness(-23.0) {}
+XheAacCodec::XheAacCodec() : hEncoder(nullptr), iChannels(2), dLoudness(CAudioParam::XHE_DEFAULT_LUFS) {}
 XheAacCodec::~XheAacCodec() { EncClose(); }
 
 string XheAacCodec::DecGetVersion() { return ""; }

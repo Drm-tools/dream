@@ -56,7 +56,7 @@
 #define MAX_FREQ_AQC_SE_WIN_CT		(+1e6)
 
 /* Maximum carrier frequency  */
-# define MAX_RF_FREQ				30000 /* kHz */
+# define MAX_RF_FREQ				1000000 /* kHz, including UHF bench tests */
 
 #ifdef QT_CORE_LIB
 /* Maximum minutes for delayed log file start */
@@ -134,7 +134,7 @@ public:
     CIniFile();
     virtual ~CIniFile();
     void SaveIni(std::ostream&) const;
-	void SaveIni(const char*) const;
+	bool SaveIni(const char*) const;
 	bool LoadIni(const char*);
 
 	std::string GetIniSetting(const std::string& strSection, const std::string& strKey,
@@ -142,6 +142,9 @@ public:
 	void PutIniSetting(const std::string& strSection, const std::string& strKey="",
 				const std::string& strVal = "");
 protected:
+	static void WriteIni(std::ostream&, const INIFile&);
+	INIFile Copy() const;
+
 	INIFile ini;
 	CMutex Mutex;
 };
@@ -152,8 +155,16 @@ public:
     CSettings();
     ~CSettings();
     void Load(int argc, char** argv);
-	void Save();
+	bool Save();
 	void Clear();
+
+	/* Edits made in the settings file dialog. Dream writes its running state to
+	   the settings file when it ends, so an edit is kept apart from the running
+	   settings and put on top of them each time the file is written. */
+	void PutForNextStart(const std::string& section, const std::string& key, const std::string& value);
+	/* What Save() would write now, including these edits */
+	INIFile NextStart() const;
+
 	std::string Get(const std::string& section, const std::string& key, const std::string& def="") const;
 	void Put(const std::string& section, const std::string& key, const std::string& value);
 	bool Get(const std::string& section, const std::string& key, const bool def) const;
@@ -169,6 +180,7 @@ public:
 protected:
 	int IsReceiver(const char *argv0);
 	void ParseArguments(int argc, char** argv);
+	void ApplyStartupSection();
 	void FileArg(const std::string&);
 	bool GetFlagArgument(int argc, char** argv, int& i, std::string strShortOpt,
 							 std::string strLongOpt);
@@ -179,6 +191,8 @@ protected:
 	bool GetStringArgument(int argc, char** argv, int& i,
 							   std::string strShortOpt, std::string strLongOpt,
 							   std::string& strArg);
+
+	INIFile nextStart;
 };
 
 #endif // !defined(SETTINGS_H__3B0BA660_DGEG56GE64B2B_23DSG9876D31912__INCLUDED_)

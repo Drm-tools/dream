@@ -269,7 +269,7 @@ void systemevalDlg::UpdateControls()
     CheckBoxModiMetric->setChecked(rx.isIntefererConsiderationEnabled());
     CheckBoxMuteAudio->setChecked(rx.isAudioMuted());
     SliderAudioGain->setValue(rx.GetAudioGain());
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(rx.GetAudioGain()));
+    LabelAudioGainValue->setText(QString(rx.GetAudioGain() > 0 ? "+%1 dB" : "%1 dB").arg(rx.GetAudioGain()));
     CheckBoxFlipSpec->setChecked(rx.isSpectrumFlipped());
 
     CheckBoxSaveAudioWave->setChecked(rx.isWriteWaveFile());
@@ -994,7 +994,7 @@ void systemevalDlg::OnCheckBoxMuteAudio()
 void systemevalDlg::OnSliderAudioGain(int iDb)
 {
     rx.SetAudioGain(iDb);
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(iDb));
+    LabelAudioGainValue->setText(QString(iDb > 0 ? "+%1 dB" : "%1 dB").arg(iDb));
 }
 
 void systemevalDlg::OnCheckBoxReverb()

@@ -46,24 +46,24 @@
 #include <QIcon>
 
 /* Qwt includes */
-#include <qwt_global.h>
+#include <qwt/qwt_global.h>
 #if QWT_VERSION < 0x050000
 # error QWT_VERSION < 0x050000
 #endif
-#include <qwt_legend.h>
-#include <qwt_plot.h>
-#include <qwt_plot_canvas.h>
-#include <qwt_plot_curve.h>
-#include <qwt_plot_grid.h>
-#include <qwt_plot_layout.h>
-#include <qwt_plot_marker.h>
-#include <qwt_plot_picker.h>
-#include <qwt_scale_draw.h>
-#include <qwt_symbol.h>
-#include <qwt_text.h>
+#include <qwt/qwt_legend.h>
+#include <qwt/qwt_plot.h>
+#include <qwt/qwt_plot_canvas.h>
+#include <qwt/qwt_plot_curve.h>
+#include <qwt/qwt_plot_grid.h>
+#include <qwt/qwt_plot_layout.h>
+#include <qwt/qwt_plot_marker.h>
+#include <qwt/qwt_plot_picker.h>
+#include <qwt/qwt_scale_draw.h>
+#include <qwt/qwt_symbol.h>
+#include <qwt/qwt_text.h>
 #if QWT_VERSION >= 0x060000
-#include <qwt_picker_machine.h>
-#include <qwt_text.h>
+#include <qwt/qwt_picker_machine.h>
+#include <qwt/qwt_text.h>
 #endif
 
 /* Other includes */
