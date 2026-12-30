@@ -57,7 +57,7 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
     putSetting("plotstyle", iPlotStyle, true);
     MainPlot = new CDRMPlot(nullptr, plot);
     MainPlot->SetRecObj(&rx);
-    MainPlot->SetPlotStyle(iPlotStyle);
+    UpdatePlotStyle(iPlotStyle);
 
     /* Init slider control */
     SliderNoOfIterations->setRange(0, 4);
