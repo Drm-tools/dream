@@ -83,14 +83,19 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	MainPlot = new CDRMPlot(nullptr, plot);
 
 	/* Init main plot */
-	bool waterfall = getSetting("waterfall", false);
-	ButtonWaterfall->setChecked(waterfall);
+    InputPlot->addItem(tr("Input PSD"), CDRMPlot::INPUT_SIG_PSD_ANALOG);
+    InputPlot->addItem(tr("Input Spectrum"), CDRMPlot::INPUTSPECTRUM_NO_AV);
+    InputPlot->addItem(tr("Waterfall"), CDRMPlot::INP_SPEC_WATERF);
+    const int fallback = getSetting("waterfall", false) ? CDRMPlot::INP_SPEC_WATERF
+                                                        : CDRMPlot::INPUT_SIG_PSD_ANALOG;
+    const int index = InputPlot->findData(getSetting("inputplot", fallback));
+    InputPlot->setCurrentIndex(index < 0 ? 0 : index);
 	if(MainPlot)
 	{
         MainPlot->SetRecObj(&rx);
         MainPlot->SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
 		MainPlot->SetPlotStyle(getSetting("plotstyle", 0, true));
-		MainPlot->SetupChart(waterfall?CDRMPlot::INP_SPEC_WATERF:CDRMPlot::INPUT_SIG_PSD_ANALOG);
+        OnInputPlotChanged();
 	}
 
 	/* Add tool tip to show the user the possibility of choosing the AM IF */
@@ -122,8 +127,8 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
     connect(ButtonAMSS, &QPushButton::clicked,
             &AMSSDlg, &QDialog::show);
 
-    connect(ButtonWaterfall, &QPushButton::clicked,
-            this, &AnalogDemDlg::OnButtonWaterfall);
+    connect(InputPlot, &QComboBox::currentIndexChanged,
+            this, &AnalogDemDlg::OnInputPlotChanged);
 
     connect(MainPlot, &CDRMPlot::xAxisValSet,
             this, &AnalogDemDlg::OnChartxAxisValSet);
@@ -217,8 +222,7 @@ void AnalogDemDlg::eventHide(QHideEvent*)
 	Timer.stop();
 	TimerPLLPhaseDial.stop();
 
-	bool waterfall = ButtonWaterfall->isChecked();
-	putSetting("waterfall", waterfall);
+    putSetting("inputplot", InputPlot->currentData().toInt());
 }
 
 void AnalogDemDlg::eventClose(QCloseEvent* ce)
@@ -580,13 +584,9 @@ void AnalogDemDlg::OnChartxAxisValSet(double dVal)
 	if(MainPlot) MainPlot->UpdateAnalogBWMarker();
 }
 
-void AnalogDemDlg::OnButtonWaterfall()
+void AnalogDemDlg::OnInputPlotChanged()
 {
-	/* Toggle between normal spectrum plot and waterfall spectrum plot */
-	if (MainPlot && ButtonWaterfall->isChecked())
-		MainPlot->SetupChart(CDRMPlot::INP_SPEC_WATERF);
-	else
-		MainPlot->SetupChart(CDRMPlot::INPUT_SIG_PSD_ANALOG);
+    MainPlot->SetupChart(static_cast<CDRMPlot::ECharType>(InputPlot->currentData().toInt()));
 }
 
 /* Manual carrier frequency input box */
