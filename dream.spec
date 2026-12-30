@@ -64,7 +64,7 @@ cp -p libs/fdk-aac/NOTICE NOTICE.fdk-aac
 
 %files
 %license COPYING NOTICE.fdk-aac
-%doc AUTHORS ChangeLog README.md docs/TRANSMIT-AAC.md
+%doc AUTHORS ChangeLog.md README.md docs/TRANSMIT-AAC.md
 %{_bindir}/dream
 %{_mandir}/man1/dream.1*
 
