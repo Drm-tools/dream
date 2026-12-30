@@ -8,7 +8,7 @@
  
 Originally written by Volker Fischer and Alexander Kurpiers
  
-Additional contributions by Stephane Fillod, Andrea Russo, Julian Cable, Mark J Fine, David Flamand, Andrew Murphy, Oliver Haffenden, Tomi Manninen, Robert Kesterson, Peter Adam Homolya
+Additional contributions by Julian Cable, Rafael Diniz, Stephane Fillod, Mark J Fine, David Flamand, Oliver Haffenden, Peter Adam Homolya, Robert Kesterson, Adam Kiss, Tomi Manninen, Andrew Murphy, and Andrea Russo 
    
 Dream is a free software receiver and transmitter for Digital Radio Mondiale
 (DRM). It runs on Linux, Windows and macOS, with a Qt 6 interface or on the console.
