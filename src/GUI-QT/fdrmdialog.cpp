@@ -95,6 +95,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 
     /* Analog demodulation window */
     pAnalogDemDlg = new AnalogDemDlg(rx, Settings, pFileMenu, pSoundCardMenu);
+    pFileMenu->addIQControls(pAnalogDemDlg);
 
     /* FM window */
     pFMDlg = new FMDialog(rx, Settings, pFileMenu, pSoundCardMenu);
