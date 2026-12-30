@@ -223,6 +223,14 @@ For a Debian package, install the build dependencies from `debian/control`
 with `sudo apt build-dep .`, prepare the submodule as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
 
+### Build settings
+
+Set these as appropriate for your platform.
+
+| Option | Adds |
+| `-DCMAKE_PREFIX_PATH=` | Path to Qt6 installation root, e.g. `/usr/local/Qt6/6.12.1/macos`; and/or Homebrew prefix, e.g., `$(brew --prefix)` for macOS. Path items should be separated by  semicolon (;) |
+| `-DQt6_DIR=` | Path to Qt6 cmake scripts, in case the environment variable `Qt6_DIR` is not set, e.g. `/usr/local/Qt6/6.12.1/macos/lib/cmake/Qt6`. |
+
 ### Build options
 
 Set these with `-DNAME=ON` or `-DNAME=OFF` when configuring. All are off by
@@ -263,12 +271,30 @@ command line use `dream -t -I music.wav`; `audiofileloop=0` in the
 
 ### macOS
 
-The Intel macOS build was tested with Apple Clang 21, the macOS 26.5 SDK
-and Qt 6.8.3. Use PortAudio for Core Audio. With CMake, Ninja, pkg-config,
-FFTW, PortAudio, Hamlib, SoapySDR and libsoxr installed, prepare
-the FDK submodule as above. If you installed Qt outside the default search
-path, set `CMAKE_PREFIX_PATH` to its `macos` directory. For a separate
-dependency prefix, include its `lib/pkgconfig` in `PKG_CONFIG_PATH`.
+Both the Intel and ARM macOS builds were tested with Apple Clang 21.0.0, the macOS 28.0 SDK,
+and Qt 6.8.3 through Qt 6.12.1.
+
+Ensure that CMake, Ninja, pkg-config, FFTW, PortAudio, Hamlib, SoapySDR, and libsoxr are
+installed. The user may optionally install opus, sndfile, speexdsp, libpcap, and faad2. Each
+of these can be found via the Homebrew package manager.
+
+Prepare the FDK submodule by issuing `git submodule update -- init libs/fdk-aac`, as above.
+
+If you installed Qt outside the default search path, set `CMAKE_PREFIX_PATH` to its `macos`
+directory, per the example shown under Build Settings.
+
+If Homebrew is used to install any dependencies, ensure that
+`$(brew --prefix)/Library/Homebrew/os/mac/pkgconfig/15`, `$(brew --prefix)/lib/pkgconfig`, and 
+`$(brew --prefix)/share/pkgconfig` are prepended to the `PKG_CONFIG_PATH` environment variable.
+If libpcap is included, it may additionally require `$(brew --prefix)/opt/libpcap/lib/pkgconfig`
+be added to `PKG_CONFIG_PATH`. Note that `15` above can be replaced with `26` or `27` depending
+upon the version of macOS installed, however `15` can be used for most installations.
+
+For any other locally built dependencies, ensure that `/usr/local/lib/pkgconfig` and
+`/usr/lib/pkgconfig` are likewise included within `PKG_CONFIG_PATH`.
+
+The application may then be built by issuing the following. Note that the list of cmake options
+may be modified using the list in Build Settings and Build Options (above) as appropriate:
 
 ```sh
 cmake -S . -B build/mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
