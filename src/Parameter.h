@@ -1093,6 +1093,9 @@ public:
     int iFrameIDReceiv;
 
     /* Synchronization ------------------------------------------------------ */
+    // Format of the current receiver block after input channel selection.
+    enum class InputFormat { RealIF, IQ, ShiftedIQ };
+    InputFormat inputFormat = InputFormat::RealIF;
     _REAL rFreqOffsetAcqui;
     _REAL rFreqOffsetTrack;
 

@@ -34,27 +34,25 @@
 using namespace std;
 
 /* Implementation *************************************************************/
-void CAMSSPhaseDemod::ProcessDataInternal(CParameter&)
+void CAMSSPhaseDemod::ProcessDataInternal(CParameter& Parameters)
 {
     int i;
 
-    /* Frequency offset estimation */
-    // Reinstate
-    //if (FreqOffsAcq.Run(*pvecInputData))
-    //    SetNormCurMixFreqOffs(FreqOffsAcq.GetCurResult());
+    if (FreqOffsAcq.Run(*pvecInputData, Parameters.inputFormat != CParameter::InputFormat::RealIF))
+        SetNormCurMixFreqOffs(FreqOffsAcq.GetCurResult());
 
-    /* Band-pass filter and mixer ------------------------------------------- */
-    /* Copy CVector data in CMatlibVector */
-    // TODO: do the same as in AM Demod
-    //for (i = 0; i < iInputBlockSize; i++)
-    //    rvecInpTmp[i] = (*pvecInputData)[i];
+    // Complex overlap-save filtering preserves independent positive and
+    // negative frequencies until the PLL has recovered the carrier phase.
+    for (i = 0; i < iInputBlockSize; ++i)
+    {
+        filterInput[i] = filterHistory[i];
+        filterInput[i + iInputBlockSize] = (*pvecInputData)[i];
+        filterHistory[i] = (*pvecInputData)[i];
+    }
+    const CComplexVector filtered = Ifft(Fft(filterInput, FftPlansHilFilt) *
+                                         filterResponse, FftPlansHilFilt);
+    cvecHilbert = filtered(iInputBlockSize + 1, 2 * iInputBlockSize);
 
-    /* Cut out a spectrum part of desired bandwidth */
-    cvecHilbert = CComplexVector(
-                      FftFilt(cvecBReal, rvecInpTmp, rvecZReal, FftPlansHilFilt),
-                      FftFilt(cvecBImag, rvecInpTmp, rvecZImag, FftPlansHilFilt));
-
-    // in AM demod there's a mixer here - this is included in PLL that follows
     /* Track carrier using freq-locked loop */
     AMSSPLL.Process(cvecHilbert, rvecPhase);
 
@@ -87,7 +85,8 @@ void CAMSSPhaseDemod::InitInternal(CParameter& Parameters)
     iOutputBlockSize = iMaxOutputBlockSize;
 
     /* Init temporary vector for filter input and output */
-    rvecInpTmp.Init(iSymbolBlockSize);
+    filterHistory.Init(iSymbolBlockSize, CComplex(0, 0));
+    filterInput.Init(2 * iSymbolBlockSize);
     rvecPhase.Init(iSymbolBlockSize);
     cvecHilbert.Init(iSymbolBlockSize);
 
@@ -114,13 +113,7 @@ void CAMSSPhaseDemod::InitInternal(CParameter& Parameters)
     iHilFiltBlLen = iSymbolBlockSize;
 
 
-    /* Init state vector for filtering with zeros */
-    rvecZReal.Init(iHilFiltBlLen, (CReal) 0.0);
-    rvecZImag.Init(iHilFiltBlLen, (CReal) 0.0);
-
-    /* "+ 1" because of the Nyquist frequency (filter in frequency domain) */
-    cvecBReal.Init(iHilFiltBlLen + 1);
-    cvecBImag.Init(iHilFiltBlLen + 1);
+    filterResponse.Init(2 * iHilFiltBlLen);
 
     /* FFT plans are initialized with the long length */
     FftPlansHilFilt.Init(iHilFiltBlLen * 2);
@@ -163,20 +156,13 @@ void CAMSSPhaseDemod::SetBPFilter(const CReal rNewBPNormBW,
 
     /* Copy actual filter coefficients. It is important to initialize the
        vectors with zeros because we also do a zero-padding */
-    CRealVector rvecBReal(2 * iHilFiltBlLen, (CReal) 0.0);
-    CRealVector rvecBImag(2 * iHilFiltBlLen, (CReal) 0.0);
-    for (int i = 0; i < iHilFiltBlLen; i++)
+    CComplexVector taps(2 * iHilFiltBlLen, CComplex(0, 0));
+    for (int i = 0; i < iHilFiltBlLen; ++i)
     {
-        rvecBReal[i] = vecrFilter[i] *
-                       Cos((CReal) 2.0 * crPi * rBPNormCentOffsTot * i - rStartPhase);
-
-        rvecBImag[i] = vecrFilter[i] *
-                       Sin((CReal) 2.0 * crPi * rBPNormCentOffsTot * i - rStartPhase);
+        const CReal phase = 2 * crPi * rBPNormCentOffsTot * i - rStartPhase;
+        taps[i] = vecrFilter[i] * CComplex(Cos(phase), Sin(phase));
     }
-
-    /* Transformation in frequency domain for fft filter */
-    cvecBReal = rfft(rvecBReal, FftPlansHilFilt);
-    cvecBImag = rfft(rvecBImag, FftPlansHilFilt);
+    filterResponse = Fft(taps, FftPlansHilFilt);
 }
 
 bool CAMSSPhaseDemod::GetPLLPhase(CReal& rPhaseOut)
@@ -215,7 +201,7 @@ void CAMSSExtractBits::ProcessDataInternal(CParameter& Parameters)
     /* Decimate 4 to 1 to get 12kHz (approx) samples (AMSS is well oversampled and has already been filtered) */
     for (i = 0; i < iInputBlockSize/4; i++)
     {
-        rvecInpTmp[i] = (*pvecInputData)[i*4];
+        rvecInpTmp[i] = real((*pvecInputData)[i*4]);
     }
 
     /* Differentiate over bi-phase bit period */

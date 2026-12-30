@@ -663,30 +663,39 @@ void CWriteIQFile::ProcessDataInternal(CParameter& Parameters)
         }
     }
 
-    /* Band-pass filter and mixer ------------------------------------------- */
-    /* Copy CVector data in CMatlibVector */
-    for (i = 0; i < iInputBlockSize; i++)
-        rvecInpTmp[i] = (*pvecInputData)[i];
-
-    /* Cut out a spectrum part of desired bandwidth */
-    cvecHilbert = CComplexVector(
-                      FftFilt(cvecBReal, rvecInpTmp, rvecZReal, FftPlansHilFilt),
-                      FftFilt(cvecBImag, rvecInpTmp, rvecZImag, FftPlansHilFilt));
-
-    /* Mix it down to zero frequency */
-    Mixer.SetMixFreq(CReal(0.25));
-    Mixer.Process(cvecHilbert);
+    if (Parameters.inputFormat == CParameter::InputFormat::RealIF)
+    {
+        // Form the analytic signal only for real input.
+        for (i = 0; i < iInputBlockSize; ++i)
+            rvecInpTmp[i] = real((*pvecInputData)[i]);
+        cvecHilbert = CComplexVector(
+            FftFilt(cvecBReal, rvecInpTmp, rvecZReal, FftPlansHilFilt),
+            FftFilt(cvecBImag, rvecInpTmp, rvecZImag, FftPlansHilFilt));
+        Mixer.SetMixFreq(CReal(0.25));
+        Mixer.Process(cvecHilbert);
+    }
+    else
+    {
+        // Native I/Q already contains both sides of DC. Undo only the
+        // translation introduced by the zero-IF input modes.
+        for (i = 0; i < iInputBlockSize; ++i)
+            cvecHilbert[i] = (*pvecInputData)[i];
+        if (Parameters.inputFormat == CParameter::InputFormat::ShiftedIQ)
+        {
+            Mixer.SetMixFreq(CReal(VIRTUAL_INTERMED_FREQ) / Parameters.GetSigSampleRate());
+            Mixer.Process(cvecHilbert);
+        }
+    }
 
     /* Write to the file */
 
     _SAMPLE re, im;
     _BYTE bytes[4];
 
-    CReal rScale = CReal(1.0);
     for (i=0; i<iInputBlockSize; i++)
     {
-        re = _SAMPLE(cvecHilbert[i].real() * rScale);
-        im = _SAMPLE(cvecHilbert[i].imag() * rScale);
+        re = Real2Sample(cvecHilbert[i].real());
+        im = Real2Sample(cvecHilbert[i].imag());
         bytes[0] = _BYTE(re & 0xFF);
         bytes[1] = _BYTE((re>>8) & 0xFF);
         bytes[2] = _BYTE(im & 0xFF);

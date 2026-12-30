@@ -114,7 +114,7 @@ protected:
 
 
 /* AMSS phase demodulation module --------------------------------------------------- */
-class CAMSSPhaseDemod : public CReceiverModul<_COMPLEX, _REAL>
+class CAMSSPhaseDemod : public CReceiverModul<_COMPLEX, _COMPLEX>
 {
 public:
     CAMSSPhaseDemod() :
@@ -134,12 +134,9 @@ protected:
     void SetBPFilter(const CReal rNewBPNormBW, const CReal rNewNormFreqOffset);
     void SetNormCurMixFreqOffs(const CReal rNewNormCurMixFreqOffs);
 
-    CComplexVector				cvecBReal;
-    CComplexVector				cvecBImag;
-    CRealVector					rvecZReal;
-    CRealVector					rvecZImag;
-
-    CRealVector					rvecInpTmp;
+    CComplexVector filterResponse;
+    CComplexVector filterHistory;
+    CComplexVector filterInput;
     CRealVector					rvecPhase;
     CComplexVector				cvecHilbert;
     int							iHilFiltBlLen;
@@ -166,7 +163,7 @@ protected:
 
 
 /* AMSS decoding module --------------------------------------------------- */
-class CAMSSExtractBits : public CReceiverModul<_REAL, _BINARY>
+class CAMSSExtractBits : public CReceiverModul<_COMPLEX, _BINARY>
 {
 public:
     CAMSSExtractBits()
