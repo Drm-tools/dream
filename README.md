@@ -40,6 +40,10 @@ An offset measured between two radios includes both oscillators.
 These controls apply to the open stream. Changing input or sample rate
 can reset them to the radio defaults.
 
+**System Evaluation → Volume** adjusts playback from −24 to +24 dB for
+both DRM30 and DRM+. Start at 0 dB. Reduce the gain if loud programmes
+overload the audio output. This adjustment leaves the RF gain unchanged.
+
 See [Ginga and NCLua](docs/GINGA.md) for interactive radio applications sent by WSCS.
 
 Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).

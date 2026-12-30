@@ -101,6 +101,14 @@ the same level to receivers in the DRM static configuration. In the service
 section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
 Missing or invalid values use -23 LUFS.
 
+The xHE-AAC live leveler works in both DRM30 and DRM+. The AAC-LC and
+HE-AAC encoders do not apply this target. A loud source can therefore play
+back louder on HE-AAC than on xHE-AAC. For a coverage comparison, use
+the same input, codec, channel configuration and playback gain in both
+modes. Allow the live leveler to settle before comparing loudness. When
+broadcasting with different codecs, match programme loudness before
+encoding and leave peak headroom.
+
 The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
 left after signalling and framing. If stereo cannot fit, Dream retries in mono.
 

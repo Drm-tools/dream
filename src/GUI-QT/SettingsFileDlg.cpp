@@ -114,7 +114,7 @@ const SOption options[] = {
         "4=Mix to right, left muted"), 0, 0, "0", "-u, --outchansel", ""},
     {"Receiver", "flipspectrum", TR("Flip input spectrum"), Choice, OnOff, 0, 0, "0", "-p, --flipspectrum", ""},
     {"Receiver", "muteaudio", TR("Mute audio"), Choice, OnOff, 0, 0, "0", "-m, --muteaudio", ""},
-    {"Receiver", "audiogain", TR("Audio gain (dB)"), Integer, "", 0, 24, "0", "", ""},
+    {"Receiver", "audiogain", TR("Audio gain (dB)"), Integer, "", -24, 24, "0", "", ""},
     {"Receiver", "reverb", TR("Reverberation on drop-out"), Choice, OnOff, 0, 0, "1", "-b, --reverb",
      TR("Fades the audio with reverberation when the reception drops out.")},
     {"Receiver", "filter", TR("Bandpass filter"), Choice, OnOff, 0, 0, "0", "-F, --filter",
