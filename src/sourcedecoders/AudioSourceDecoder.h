@@ -67,6 +67,9 @@ public:
     int GetNumCorDecAudio();
 #ifdef HAVE_DRTV_RX
     // Reverb::apply retains one decoded block even with the effect off.
+    unsigned DecodedSamples() const {
+        return completeAudio && inputSampleRate == 48000 ? unsigned(iOutputBlockSize/2) : 0;
+    }
     unsigned AacPlayoutDelay() const {
         return codec && inputSampleRate > 0 && outputSampleRate > 0
             ? unsigned(uint64_t(codec->DecoderDelaySamples())*outputSampleRate/inputSampleRate)
@@ -83,6 +86,9 @@ public:
     bool bWriteToFile;
 
 protected:
+#ifdef HAVE_DRTV_RX
+    bool completeAudio = false;
+#endif
 
     /* General */
     bool DoNotProcessData;

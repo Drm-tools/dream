@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "VideoTx.h"
 #include <drtv/live.hpp>
+#include <drtv/xhe.hpp>
 #include <QProcess>
 #include <QFileInfo>
 #include <QUrl>
@@ -225,6 +226,7 @@ struct Programme::State {
     CAudioParam audio;
     FdkAacEncCodec codec;
 #ifdef HAVE_LIBFDK_XHE_AAC
+    drtv::XheTiming timing;
     XheAacCodec usac;
     XHEAACSuperFrameEncoder xheMux;
 #endif
@@ -508,6 +510,10 @@ std::vector<uint8_t> Programme::next()
     const auto begin=s.superframe.begin()+(s.wide && s.frame%2 ? n : 0);
     std::vector<uint8_t> bytes(s.capacity);
     std::copy_n(begin,n,bytes.begin());
+#ifdef HAVE_LIBFDK_XHE_AAC
+    if (s.options.xhe)
+        s.timing.stamp(f.video.packets,s.frame,s.wide,bytes.front(),s.usac.samplesPerUnit);
+#endif
     std::copy(f.video.packets.begin(),f.video.packets.end(),bytes.begin()+n);
     if (s.frame%s.profile.frames()==0) s.report();
     ++s.frame;

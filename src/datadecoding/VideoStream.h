@@ -42,6 +42,9 @@ public:
     double frameRate(bool modeE) const;
     Status push(const std::vector<uint8_t>& field, uint64_t frame, bool modeE = false);
     Batch take(uint64_t frame);
+    bool startsInterval(uint64_t frame) const { return first == frame; }
+    // Present only on the first fragment of a marked interval.
+    std::optional<unsigned> xheLag() const { return lag; }
 private:
     struct Header {
         uint8_t flags, epoch;
@@ -52,6 +55,7 @@ private:
     } header{};
     uint64_t first = 0;
     Status lost();
+    std::optional<unsigned> lag;
     size_t stride = 0;
     struct Timestamp { uint64_t frame; uint32_t delta; };
     std::optional<Timestamp> previous, latest;

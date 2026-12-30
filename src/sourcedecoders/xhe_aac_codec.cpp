@@ -389,6 +389,7 @@ bool XheAacCodec::EncStartStreaming(const CAudioParam& AudioParam, int iSuperFra
     cerr << "xHE-AAC encoder: " << iChannels << " channel(s), " << iBitRate << " bit/s, "
          << iFrameSamples << " samples per frame at 48 kHz, static config " << staticConfig.size() << " bytes" << endl;
     pending.clear();
+    samplesPerUnit = unsigned(iFrameSamples);
     return true;
 }
 

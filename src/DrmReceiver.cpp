@@ -360,6 +360,22 @@ CDRMReceiver::UtilizeDRM(bool& bEnoughData)
         {
             bEnoughData = true;
 
+#ifdef HAVE_DRTV_RX
+            // Audio decoding and 400 ms device writes have different cadences.
+            if (iDataStreamID != STREAM_ID_NOT_USED) {
+                Parameters.Lock();
+                const auto audio = Parameters.GetCurSelAudioService();
+                const auto& svc = Parameters.Service[audio];
+                const auto id = svc.iServiceID;
+                const auto rate = Parameters.GetAudSampleRate();
+                const bool usac = audio == Parameters.GetCurSelDataService() &&
+                    svc.AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC &&
+                    CDataDecoder::GetAppType(svc.DataParam) == CDataDecoder::AT_VIDEO;
+                Parameters.Unlock();
+                if (usac)
+                    DataDecoder.DecodedXhe(id,AudioSourceDecoder.DecodedSamples(),unsigned(rate));
+            }
+#endif
             /* Store the number of correctly decoded audio blocks for
              *                            the history */
             PlotManager.SetCurrentCDAud(AudioSourceDecoder.GetNumCorDecAudio());
@@ -1021,13 +1037,18 @@ CDRMReceiver::process()
                 const auto& svc = Parameters.Service[audio];
                 const auto id = svc.iServiceID;
                 const auto rate = Parameters.GetAudSampleRate();
+                const auto coding = svc.AudioParam.eAudioCoding;
                 const bool paired = audio == Parameters.GetCurSelDataService() &&
-                    svc.AudioParam.eAudioCoding == CAudioParam::AC_AAC &&
                     CDataDecoder::GetAppType(svc.DataParam) == CDataDecoder::AT_VIDEO;
                 Parameters.Unlock();
                 if (paired && rate > 0) {
-                    if (const auto end = WriteData.PlaybackEnd())
-                        DataDecoder.AnchorAudio(id,36000,*end,AudioSourceDecoder.AacPlayoutDelay(),unsigned(rate));
+                    if (const auto end = WriteData.PlaybackEnd()) {
+                        const auto delay = AudioSourceDecoder.AacPlayoutDelay();
+                        if (coding == CAudioParam::AC_AAC)
+                            DataDecoder.AnchorAudio(id,36000,*end,delay,unsigned(rate));
+                        else if (coding == CAudioParam::AC_xHE_AAC)
+                            DataDecoder.AnchorXhe(id,*end,delay + unsigned(AudSoDecBuf.GetFillLevel()/2));
+                    }
                 }
             }
 #endif

@@ -69,6 +69,9 @@ void
 CAudioSourceDecoder::ProcessDataInternal(CParameter & Parameters)
 {
     bool bCurBlockOK;
+#ifdef HAVE_DRTV_RX
+    completeAudio = false;
+#endif
     bool bGoodValues = false;
 
 
@@ -106,6 +109,9 @@ CAudioSourceDecoder::ProcessDataInternal(CParameter & Parameters)
     (*pvecInputData).ResetBitAccess();
 
     bGoodValues = pAudioSuperFrame->parse(*pvecInputData);
+#ifdef HAVE_DRTV_RX
+    completeAudio = bGoodValues;
+#endif
 
     /* Audio decoding ******************************************************** */
     /* Init output block size to zero, this variable is also used for
@@ -176,6 +182,9 @@ CAudioSourceDecoder::ProcessDataInternal(CParameter & Parameters)
         // This code is independent of particular audio source type and should work with all codecs
 
         /* Postprocessing of audio blocks, status informations -------------- */
+#ifdef HAVE_DRTV_RX
+        completeAudio = completeAudio && bCurBlockOK && !bCurBlockFaulty;
+#endif
         ETypeRxStatus status = reverb.apply(bCurBlockOK, bCurBlockFaulty, vecTempResBufOutCurLeft, vecTempResBufOutCurRight);
 
         if (bCurBlockOK && !bCurBlockFaulty)
@@ -193,6 +202,9 @@ CAudioSourceDecoder::ProcessDataInternal(CParameter & Parameters)
         /* A corrupted xHE-AAC super frame can hold more frames than fit the output block */
         if (iResOutBlockSize < 0 || iOutputBlockSize + iResOutBlockSize * 2 > iMaxOutputBlockSize)
         {
+#ifdef HAVE_DRTV_RX
+            completeAudio = false;
+#endif
             break;
         }
 

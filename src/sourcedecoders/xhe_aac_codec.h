@@ -63,6 +63,7 @@ public:
     virtual bool EncIsStreaming() const { return true; }
     virtual bool EncStartStreaming(const CAudioParam& AudioParam, int iSuperFrameBytes, std::vector<uint8_t>& staticConfig,
                                    int durationMs = 400, int targetBps = 0) override;
+    unsigned samplesPerUnit = 0;
     unsigned primingSamples() const;
     virtual int EncStreamingSampleRate() const { return 48000; }
     virtual bool EncProcess(const _SAMPLE* pcm, size_t iNumInterleaved, std::vector<std::vector<uint8_t> >& frames);

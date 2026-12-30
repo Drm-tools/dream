@@ -39,6 +39,31 @@ static void timing()
     check(wide.position(end-seconds(7))==0,"early join underflow");
     auto narrow=playout::audioEnd(5,36000,end,1920,48000);
     check(narrow.position(end)==212400,"DRM30 concealment block");
+    playout::XheClock usac;
+    auto advance = [&](uint64_t frame,bool modeE,unsigned count,unsigned delay,unsigned rate) {
+        usac.decoded(frame,modeE,count,rate);
+        return usac.queued(end,delay);
+    };
+    usac.reference(41,true,13184);
+    auto first = advance(42,true,8192,0,48000);
+    check(first && first->endPts==362280,"Mode E absolute USAC position");
+    auto more = advance(44,true,12288,0,48000);
+    check(more && more->endPts==first->endPts+23040,"three complete USAC units");
+    check(!advance(48,true,8192,0,48000),"missing audio superframe");
+    check(!advance(50,true,8192,0,48000),"wait for new reference");
+    usac.reference(11,false,14592);
+    auto drm30 = advance(11,false,16384,4096,48000);
+    check(drm30 && drm30->endPts==396960,"DRM30 USAC and concealment delay");
+    // 16384 decoded samples alone cannot fill one DRM30 output block.
+    // The following 20480 leave 17664 waiting after a 19200-sample write.
+    usac.decoded(12,false,20480,48000);
+    auto queued = usac.queued(end,4096+17664);
+    check(queued && queued->endPts==drm30->endPts+5280,"pending PCM in DRM30 ring");
+    check(!advance(13,false,0,4096,48000),"bad superframe");
+    usac.reference(1,true,16768);
+    check(!advance(2,true,8192,0,48000),"late tune before local epoch");
+    check(bool(advance(4,true,8192,0,48000)),"late tune recovery");
+    check(!advance(6,true,8192,0,44100),"unsupported sample rate");
     // A device clock 100 ppm slower than the nominal sample rate.
     const auto later=playout::audioEnd(36022,9000,end+milliseconds(3600360),3602,48000);
     check(later.position(end+seconds(3600))==wide.endPts+324000000-32400,
@@ -61,6 +86,20 @@ static void packed()
             for (size_t offset=0; offset<data.size(); offset+=952)
                 s.push(fragment(data,offset,count,flags),5+offset/952);
         };
+        auto marked = [&](size_t offset,unsigned lag) {
+            auto f = fragment(data,offset,20,flags|0x40);
+            for (unsigned i=0;i<4;++i) f[4+i]=uint8_t(lag>>(24-i*8));
+            return f;
+        };
+        check(s.push(marked(0,96001),1)==Stream::Invalid && !s.xheLag(),"invalid lag");
+        check(s.push(marked(0,13184),1)==Stream::Pending && s.xheLag()==13184,"USAC lag");
+        check(s.push(marked(952,13185),2)==Stream::Invalid && !s.xheLag(),"lag changed");
+        for (size_t offset=0;offset<data.size();offset+=952)
+            s.push(marked(offset,13184),1+offset/952);
+        auto timed=s.take(3);
+        check(timed.units.size()==20 && timed.units.front().delta==180000 &&
+              timed.units.front().codec==codec && !s.xheLag(),"marked presentation delay");
+        s.reset();
         send(21);
         data[1]=0;
         send(20);

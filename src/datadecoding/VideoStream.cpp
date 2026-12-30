@@ -26,6 +26,7 @@ void trimBacklog(std::deque<AccessUnit>& units, bool incomingRAP)
 void Stream::reset()
 {
     lost();
+    first = 0;
     age = 0;
     framesSeen = 0;
     compactBytes.reset();
@@ -58,6 +59,7 @@ double Stream::frameRate(bool modeE) const
 
 Stream::Status Stream::lost()
 {
+    lag.reset();
     partial.clear();
     stride = 0;
     previous.reset();
@@ -77,6 +79,7 @@ Batch Stream::take(uint64_t frame)
 
 Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame, bool modeE)
 {
+    lag.reset();
     if (age < 40) ++age;
     if (framesSeen < 20) ++framesSeen;
     if (field.size() <= 16 || field.size() > 4095) return lost();
@@ -88,7 +91,9 @@ Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame, b
     const auto* p = field.data();
     const Header h{p[0],p[1],get16(p+2),get32(p+4),get16(p+8),get32(p+12)};
     const uint16_t offset = get16(p+10);
-    if (h.flags!=0x23 && h.flags!=0x2b) {
+    const bool marked = h.flags & 0x40;
+    const unsigned format = h.flags & ~0x40u;
+    if (format!=0x23 && format!=0x2b) {
         if ((h.flags & 0xfc)==0x24) pending.unsupported = true;
         return lost();
     }
@@ -101,9 +106,10 @@ Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame, b
     if (h.size > fields * capacity || 2*n >= h.size ||
         !std::binary_search(std::begin(counts), std::end(counts), n))
         return lost();
-    if (offset >= h.size || offset % capacity || h.delta!=180000) return lost();
+    if (offset >= h.size || offset % capacity || (marked ? h.delta>96000 : h.delta!=180000)) return lost();
     if (!offset) {
         partial.clear();
+        if (marked) lag=h.delta;
         header=h;
         first=frame;
         stride=capacity;
@@ -125,7 +131,7 @@ Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame, b
         // A compact HEVC interval can end with held picture positions.
         // Never accept an absent IDR or a hole in a prediction chain.
         if (!length) {
-            if (!i || h.flags!=0x2b) return lost();
+            if (!i || format!=0x2b) return lost();
             continue;
         }
         if (i!=coded) return lost();
@@ -137,13 +143,13 @@ Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame, b
         pending.units.clear();
         ++pending.generation;
     }
-    const Codec codec = h.flags==0x2b ? Codec::HEVC : Codec::VVC;
+    const Codec codec = format==0x2b ? Codec::HEVC : Codec::VVC;
     auto it = partial.begin()+2*n;
     for (unsigned i=0; i<coded; ++i) {
         const auto next = it+get16(partial.data()+2*i);
         previous = latest;
-        latest = Timestamp{first,h.delta+i*(180000/n)};
-        pending.units.push_back({first,h.delta+i*(180000/n),i==0,{it,next},codec});
+        latest = Timestamp{first,180000u+i*(180000/n)};
+        pending.units.push_back({first,latest->delta,i==0,{it,next},codec});
         it = next;
     }
     compactBytes = h.size-2*n;

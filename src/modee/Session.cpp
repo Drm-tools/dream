@@ -320,6 +320,7 @@ public:
         const auto previousErrors = progress.errors;
 #ifdef HAVE_DRTV_RX
         const auto previousAudio = progress.audio;
+        unsigned decodedSamples = 0;
 #endif
         for (unsigned i = 0; i < parser->getNumFrames(); ++i) {
             std::vector<uint8_t> bytes;
@@ -330,19 +331,30 @@ public:
             CVector<_REAL> left(samples), right(samples);
             const auto result = bytes.empty() ? CAudioCodec::DECODER_ERROR_CORRUPTED :
                                 codec->Decode(bytes,crc,left,right);
-            if (result == CAudioCodec::DECODER_ERROR_OK) play(left,right);
+            if (result == CAudioCodec::DECODER_ERROR_OK) {
+                play(left,right);
+#ifdef HAVE_DRTV_RX
+                decodedSamples += unsigned(left.Size());
+#endif
+            }
             else if (result != CAudioCodec::DECODER_DELAY) ++progress.errors;
         }
         progress.audioOK = parser->getNumFrames() && progress.errors == previousErrors;
 #ifdef HAVE_DRTV_RX
         // Both logical halves have now been delivered. USAC access units
         // may span superframes and need their own sample mapping.
-        if (progress.audioOK && params.eAudioCoding == CAudioParam::AC_AAC &&
+        if (progress.audioOK &&
             progress.audio-previousAudio == parser->getNumFrames() &&
             playback && options.decoder && selected == progress.dataService) {
-            if (const auto end = playback->PlaybackEnd())
-                options.decoder->AnchorAudio(uint32_t(svc.id),9000,*end,
-                                             codec->DecoderDelaySamples(),unsigned(rate));
+            if (const auto end = playback->PlaybackEnd()) {
+                const auto delay = codec->DecoderDelaySamples();
+                if (params.eAudioCoding == CAudioParam::AC_AAC)
+                    options.decoder->AnchorAudio(uint32_t(svc.id),9000,*end,delay,unsigned(rate));
+                else if (params.eAudioCoding == CAudioParam::AC_xHE_AAC) {
+                    options.decoder->DecodedXhe(uint32_t(svc.id),decodedSamples,unsigned(rate));
+                    options.decoder->AnchorXhe(uint32_t(svc.id),*end,delay);
+                }
+            }
         }
 #endif
     }

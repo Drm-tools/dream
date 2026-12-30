@@ -14,10 +14,11 @@ preferences for the request. They convey no right to transmit.
 |---|---|---|---|
 | Ginga-NCL, including NCLua | Ginga over MOT | `0x0001` | MOT entry document ending in `.ncl` |
 | Ginga-HTML5 | Ginga over MOT | Same `0x0001` | MOT entry document ending in `.html` |
-| DRTV video | DRTV | `0x0002` | Access unit codec field, 0 for H.266 |
+| DRTV video | DRTV | `0x0002` | Synchronous field format, H.265 or H.266 |
 
-[ETSI TS 101 968 V1.4.1, clauses 4 and 6](https://www.etsi.org/deliver/etsi_ts/101900_101999/101968/01.04.01_60/ts_101968v010401p.pdf)
-lists both preferences as reserved. Ask the DRM Project Office
+[ETSI TS 101 968 V1.4.1, clauses 4 and 5](https://www.etsi.org/deliver/etsi_ts/101900_101999/101968/01.04.01_60/ts_101968v010401p.pdf)
+lists both preferences as reserved. The [DRTV request](https://github.com/rafael2k/DRTV/blob/main/docs/application-request.md)
+covers the video component only. Ask the DRM Project Office
 (`applications@drm.org`) to check pending requests and assign available
 values. Supply a public transport specification, receiver behaviour and
 test vectors for each. Broaden the existing Ginga-NCL request to cover

@@ -79,6 +79,8 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 #ifdef HAVE_DRTV_RX
     drmvideo::Batch TakeVideo(uint32_t service);
     drmvideo::Rates VideoRates(uint32_t service, bool modeE);
+    void DecodedXhe(uint32_t service, unsigned count, unsigned rate);
+    void AnchorXhe(uint32_t service, playout::Time end, unsigned delaySamples);
     void AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
                      unsigned delaySamples, unsigned rate);
 #endif
@@ -137,6 +139,8 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 #ifdef HAVE_DRTV_RX
     drmvideo::Stream video;
     bool videoModeE = false;
+    playout::XheClock xheClock;
+    bool xheActive = false;
     std::optional<playout::Anchor> audioAnchor;
     uint64_t videoFrame = 0;
     uint32_t videoService = SERV_ID_NOT_USED;

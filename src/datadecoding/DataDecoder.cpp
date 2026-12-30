@@ -33,12 +33,32 @@
 #include <iostream>
 
 #ifdef HAVE_DRTV_RX
+void CDataDecoder::DecodedXhe(uint32_t service, unsigned count, unsigned rate)
+{
+    Lock();
+    if (videoFrame && service == videoService)
+        xheClock.decoded(videoFrame,videoModeE,count,rate);
+    Unlock();
+}
+
+void CDataDecoder::AnchorXhe(uint32_t service, playout::Time end, unsigned delaySamples)
+{
+    Lock();
+    if (videoFrame && service == videoService) {
+        audioAnchor = xheClock.queued(end,delaySamples);
+        xheActive = true;
+    }
+    Unlock();
+}
+
 void CDataDecoder::AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
                                unsigned delaySamples, unsigned rate)
 {
     Lock();
-    if (rate && videoFrame && service == videoService)
+    if (rate && videoFrame && service == videoService) {
         audioAnchor = playout::audioEnd(videoFrame,ticks,end,delaySamples,rate);
+        xheActive = false;
+    }
     Unlock();
 }
 
@@ -121,6 +141,12 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
         std::vector<uint8_t> bytes(iInputBlockSize/8);
         for (auto& byte : bytes) byte = static_cast<uint8_t>(pvecInputData->Separate(8));
         const auto status = video.push(bytes, ++videoFrame, videoModeE);
+        if (const auto lag = video.xheLag())
+            xheClock.reference(videoFrame,videoModeE,*lag);
+        else if (status == drmvideo::Stream::Invalid || video.startsInterval(videoFrame)) {
+            xheClock = {};
+            if (xheActive) audioAnchor.reset();
+        }
         auto& component = Parameters.DataComponentStatus[Parameters.GetCurSelDataService()];
         if (status == drmvideo::Stream::Complete) component.SetStatus(RX_OK);
         if (status == drmvideo::Stream::Invalid) component.SetStatus(CRC_ERROR);
@@ -414,6 +440,8 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 	ginga.reset();
 #ifdef HAVE_DRTV_RX
     video.reset();
+    xheClock = {};
+    xheActive = false;
     audioAnchor.reset();
     videoFrame = 0;
     videoService = SERV_ID_NOT_USED;

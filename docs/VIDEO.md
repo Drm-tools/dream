@@ -53,7 +53,7 @@ Check which library the resulting executable uses with `ldd build/video/dream`.
 ## Transmit from Dream
 
 The Qt 6 transmitter can encode a programme directly. Enable
-`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.4 with VVenC,
+`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.4.1 with VVenC,
 DRM-capable FDK AAC, the libavformat (59 or later), libavcodec and
 libavutil development packages, and `ffmpeg` on PATH. With the DRTV
 checkout next to Dream and the vendored FDK source available, run
@@ -131,7 +131,9 @@ CRC. Dream signals the USAC configuration in SDC type 9.
 The receiver shows the gross audio allocation, including framing and
 padding. For example, 280 bytes every 200 ms correspond to 11.2 kbit/s.
 USAC encoder lookahead is buffered internally. Only decoded priming samples
-advance the programme audio. See **Local timer** below for playback timing.
+advance the programme audio. For 48 kHz xHE-AAC, the video header carries
+the sample lag at the first audio superframe of each interval. This needs
+a DRTV 001 V0.7.0 video receiver. Existing DRM receivers can play the audio.
 
 The encoder adapts QP and cadence every two seconds. With the updated
 libdrtv HEVC encoder, a capacity overrun preserves the longest prefix of
@@ -177,20 +179,22 @@ replaying I/Q recordings. Fast replay can skip entire sequences.
 
 The implementation supports two-second closed sequences with HEVC Main
 (8-bit) or VVC (8-bit or 10-bit) 4:2:0 pictures up to 960 × 576. It schedules pictures using
-the DRM logical frame number and the transmitted 90 kHz timestamp offset.
+the DRM logical frame number and the fixed two-second presentation offset.
 AV2 playback is unavailable.
 
 The status line identifies the current time reference.
 
 * **Audio clock** uses the estimated playback position of the same service's
-  AAC audio. The ALSA output reports software and device queue lengths.
+  AAC or marked 48 kHz xHE-AAC audio. The ALSA output reports software and device queue lengths.
   Dream accounts for the decoder delay reported by FDK and the extra
   concealment block in DRM30. The reference is updated after a 400 ms
   superframe in modes A and B or a pair of 100 ms logical frames in mode E.
   The viewer waits if audio stalls.
 * **Local timer** uses a monotonic timer when there is no matching audio
   reference. This includes PCM piped to an external player, audio outputs
-  without queue timing and xHE-AAC. External buffering can affect lip sync.
+  without queue timing and unmarked xHE-AAC. A discontinuity invalidates
+  the USAC position until the next sample reference. External buffering can
+  affect lip sync.
 
 The sender must allow for encoder priming. See the [DRTV timing experiment](https://github.com/rafael2k/DRTV/blob/main/docs/experiments.md#audio-and-video-timing)
 for a file-based measurement. Physical display and loudspeaker delay remain
