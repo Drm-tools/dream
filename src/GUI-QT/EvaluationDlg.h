@@ -101,6 +101,7 @@ public slots:
 	void OnTreeWidgetContMenu(bool);
 	void OnCustomContextMenuRequested(const QPoint&);
 	void UpdatePlotStyle(int);
+	void UpdateDisplayColor(const QColor& color);
 signals:
 	void startLogging();
 	void stopLogging();

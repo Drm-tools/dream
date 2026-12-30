@@ -395,6 +395,25 @@ void CDRMPlot::deactivate()
 	bActive = false;
 }
 
+void CDRMPlot::SetDisplayColor(const QColor& color)
+{
+	DisplayColor = color;
+	ApplyPlotColors();
+}
+
+void CDRMPlot::ApplyPlotColors()
+{
+	// Only the green-on-black style follows the receiver display colour.
+	QColor grid = MainGridColorPlot;
+	if (BckgrdColorPlot == GREENBLACK_BCKGRD_COLOR_PLOT && DisplayColor.isValid())
+	{
+		// Half brightness preserves the original dark red for a red display.
+		grid = QColor((DisplayColor.red() + 1) / 2, (DisplayColor.green() + 1) / 2,
+		              (DisplayColor.blue() + 1) / 2);
+	}
+	plot->SetColors(BckgrdColorPlot, grid);
+}
+
 void CDRMPlot::SetPlotStyle(const int iNewStyleID)
 {
 	switch (iNewStyleID)
@@ -432,7 +451,7 @@ void CDRMPlot::SetPlotStyle(const int iNewStyleID)
 	}
 
 	/* Apply colors */
-	plot->SetColors(BckgrdColorPlot, MainGridColorPlot);
+	ApplyPlotColors();
 
 	/* Make sure that plot are being initialized again */
 	InitCharType = NONE_OLD;
@@ -493,7 +512,7 @@ void CDRMPlot::PlotDefaults()
 {
 	/* Set default value of plot items */
 	plot->Reset();
-	plot->SetColors(BckgrdColorPlot, MainGridColorPlot);
+	ApplyPlotColors();
 }
 
 void CDRMPlot::SetupAvIR()

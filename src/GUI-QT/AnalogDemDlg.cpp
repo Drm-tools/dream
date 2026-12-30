@@ -48,6 +48,7 @@
 #include <QCloseEvent>
 #include <QInputDialog>
 #include "AnalogDemDlg.h"
+#include "DialogUtil.h"
 
 /* Implementation *************************************************************/
 AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
@@ -87,6 +88,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
 	if(MainPlot)
 	{
         MainPlot->SetRecObj(&rx);
+        MainPlot->SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
 		MainPlot->SetPlotStyle(getSetting("plotstyle", 0, true));
 		MainPlot->SetupChart(waterfall?CDRMPlot::INP_SPEC_WATERF:CDRMPlot::INPUT_SIG_PSD_ANALOG);
 	}
@@ -186,7 +188,7 @@ void AnalogDemDlg::eventUpdate()
 	/* Put (re)initialization code here for the settings that might have
 	   be changed by another top level window. Called on mode switch */
     //pFileMenu->UpdateMenu();
-    cerr << "AMDialog eventUpdate" << endl;
+    MainPlot->SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
 	UpdateSliderBandwidth();
 }
 

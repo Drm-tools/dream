@@ -1329,6 +1329,7 @@ QString FDRMDialog::GetTypeString(const CService& service)
 
 void FDRMDialog::SetDisplayColor(const QColor newColor)
 {
+    pSysEvalDlg->UpdateDisplayColor(newColor);
     /* Collect pointers to the desired controls in a vector */
     vector<QWidget*> vecpWidgets;
     vecpWidgets.push_back(TextTextMessage);
