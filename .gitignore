@@ -62,3 +62,6 @@ cmake_install.cmake
 CMakeLists.txt.user
 
 /obj-*/
+
+Desktop.ini
+desktop.ini
