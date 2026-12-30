@@ -245,6 +245,12 @@ default except `ENABLE_BWS`.
 | `ENABLE_LIBPCAP` | MDI and RSCI from pcap files |
 | `ENABLE_BWS` | Broadcast website viewer (Qt WebEngine) |
 
+
+For a Fedora package, install `rpm-build`, prepare the submodule as above, commit
+your changes and run `linux/make-srpm.sh`, `sudo dnf builddep dream.spec` and
+`rpmbuild --rebuild --nosignature rpm/*.src.rpm`. The package is not signed: install it
+with `sudo dnf install ./dream-*.rpm`, because `rpm -i` refuses it on Fedora 45.
+
 ### Transmitting an audio file
 
 Tick **Audio from file** in the transmitter window and choose a WAV, FLAC, Ogg
