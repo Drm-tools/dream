@@ -228,6 +228,7 @@ run `dpkg-buildpackage -us -uc -b` from the repository root.
 Set these as appropriate for your platform.
 
 | Option | Adds |
+| --- | --- |
 | `-DCMAKE_PREFIX_PATH=` | Path to Qt6 installation root, e.g. `/usr/local/Qt6/6.12.1/macos`; and/or Homebrew prefix, e.g., `$(brew --prefix)` for macOS. Path items should be separated by  semicolon (;) |
 | `-DQt6_DIR=` | Path to Qt6 cmake scripts, in case the environment variable `Qt6_DIR` is not set, e.g. `/usr/local/Qt6/6.12.1/macos/lib/cmake/Qt6`. |
 
