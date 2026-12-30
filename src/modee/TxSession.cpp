@@ -570,14 +570,14 @@ void transmit(TxOptions options, TxControl& control)
         const auto& v=options.video;
         if (!options.slide.empty() || !options.file.empty() || options.audio.codec!=Profile::Auto ||
             options.audio.kbps || options.audio.channels!=2)
-            throw std::invalid_argument("Video supplies its own AAC and packet streams");
+            throw std::invalid_argument("Video supplies its own audio and data streams");
         if (!rf && v.source==video_tx::Options::Source::File &&
             std::filesystem::exists(options.iqFile) && std::filesystem::equivalent(v.path,options.iqFile))
             throw std::invalid_argument("Video input and I/Q output must differ");
         auto& p=options.service;
         video_tx::Programme programme(v,true,muxBytes(p.qam16,p.protection),control.stop);
         p.audioBytes=programme.plan().audioBytes;
-        p.videoBytes=programme.plan().dataBytes();
+        p.videoBytes=programme.plan().videoBytes;
         p.type9=programme.audio().getType9Bytes();
         Modulator modulator(p);
         Output output;

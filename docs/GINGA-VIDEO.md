@@ -47,15 +47,14 @@ the earlier paper's suggestion.
 | Component | SDC entity | Short ID | Stream ID | Packet ID | Lab type 5 entity, version 0 |
 |---|---|---|---|---|---|
 | Audio | 9 | 0 | 0 | — | — |
-| Video | 5 | 0 | 1 | 0 | `08 51 C0 79 FF FF` |
-| Ginga MOT | 5 | 0 | 1 | 1 | `08 51 D0 79 00 01` |
+| Video | 5 | 0 | 1 | — | `06 51 00 FF FF` |
+| Ginga MOT | 5 | 0 | 2 | 0 | `08 52 C0 79 00 01` |
 
-These stream and packet numbers are local choices. Type 0 describes two
-streams. Both type 5 entities signal packet mode, data units, no enhancement
-and a 121-byte data field (124 bytes including header and CRC). Keep
-continuity and reassembly independent per stream and packet ID. Reserve
-packet ID 3 when packet FEC is used. MOT transport IDs identify individual
-objects within the carousel. They may change with each revision.
+These stream and packet numbers are local choices. Type 0 describes three
+streams. Video occupies a dedicated synchronous stream. Ginga uses packet
+mode with data units and a 121-byte data field (124 bytes including header
+and CRC). Both applications have the enhancement flag cleared. MOT transport
+IDs identify individual objects within the carousel.
 See [ETSI ES 201 980 V4.3.1, clauses 6.4.3.6, 6.6 and Annex M](https://www.etsi.org/deliver/etsi_es/201900_201999/201980/04.03.01_60/es_201980v040301p.pdf).
 
 ## Presentation and timing
@@ -85,7 +84,7 @@ See [ETSI ES 201 980 V4.3.1, clauses 6.4.3.6, 6.6 and Annex M](https://www.etsi.
    presentation time `p0`. Use `p = p0 + unwrap33(g - g0) × S / 1000`,
    where `S` is one audio superframe in 90 kHz ticks. This gives 36 ticks
    per unit in modes A/B and 18 in E. The Ginga time-base message uses
-   the completing packet and DRTV uses the first packet of the access unit.
+   the completing packet and DRTV uses the first logical frame of the video interval.
    Derive the pair from those multiplex positions. Suspend cues on pause
    and reacquire a pair after a discontinuity. Untimed applications need
    no clock signalling. See [DRTV 001, Annex B](https://github.com/rafael2k/DRTV/blob/main/docs/report.tex)
@@ -98,13 +97,9 @@ See [ETSI ES 201 980 V4.3.1, clauses 6.4.3.6, 6.6 and Annex M](https://www.etsi.
    indexed by service, stream and packet ID. Test reversed type 5 order,
    repeated SDC, removal at reconfiguration and independent packet loss.
 2. **WSCS and libdrtv.** Build a combined MDI fixture. Reserve carousel
-   slots before video rate control and use actual packet positions for
-   timestamps. For Mode E with ten packets per frame, one MOT slot per
-   frame leaves 162 video slots per two seconds after the two-frame guard.
-   At DRM30 Mode B 10 kHz with five packets per frame, the same reservation
-   leaves only 16 slots after the one-frame guard, one per picture at 8 fps.
-   Use a slower carousel or reject the combination when a random-access
-   picture cannot fit. Never displace audio or a scheduled video packet.
+   capacity before video rate control. Each 124-byte MOT packet reserved
+   per logical frame reduces the video field by 124 bytes. Check that the
+   reduced capacity can still carry an independent picture.
 3. **Application playback.** Validate NCL overlay first, then HTML.
    Check tune-in halfway through a carousel, late arrival of video,
    4:3 and 16:9 pictures, focus, application exit, clock wrap, loss and

@@ -68,7 +68,6 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV"))
     codec = new QComboBox;
     if (drtv::hevc_available()) codec->addItem(tr("H.265 / HEVC"),int(Options::Codec::HEVC));
     codec->addItem(tr("H.266 / VVC"),int(Options::Codec::VVC));
-    codec->addItem(tr("H.266 / VVC (legacy)"),int(Options::Codec::LegacyVVC));
     codec->setCurrentIndex(codec->findData(int(o.codec)));
     form->addRow(tr("Video codec"),codec);
     audio = new QComboBox;
@@ -93,7 +92,7 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV"))
     auto controls = new QHBoxLayout;
     quality = new QSpinBox;
     quality->setRange(0,o.codec == Options::Codec::HEVC ? 51 : 63);
-    quality->setToolTip(tr("Lower QP improves quality and uses more packets. Rate and QP adapt every two seconds."));
+    quality->setToolTip(tr("Lower QP improves quality and uses more capacity. Rate and QP adapt every two seconds."));
     buffer = new QSpinBox;
     buffer->setRange(0,60);
     buffer->setSingleStep(2);

@@ -648,8 +648,11 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     case 0: /* 0 */
         DataParam.ePacketModInd = CDataParam::PM_SYNCHRON_STR_MODE;
 
-        /* Descriptor (not used) */
-        (*pbiData).Separate(7);
+        if (iLengthOfBody < 1) return true;
+        DataParam.iPacketID = DataParam.iPacketLen = 0;
+        // The DRTV profile uses the unenhanced DRM domain with zero Rfa.
+        DataParam.eAppDomain = (*pbiData).Separate(7) == 0 ?
+            CDataParam::AD_DRM_SPEC_APP : CDataParam::AD_OTHER_SPEC_APP;
         break;
 
     case 1: /* 1 */
@@ -698,8 +701,11 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     /* Application data */
     if (DataParam.ePacketModInd == CDataParam::PM_SYNCHRON_STR_MODE)
     {
-        /* Not used */
-        (*pbiData).Separate(iLengthOfBody * 8 - 8);
+        DataParam.iUserAppIdent = 0;
+        if (iLengthOfBody == 3)
+            DataParam.iUserAppIdent = (*pbiData).Separate(16);
+        else
+            for (int i=1; i<iLengthOfBody; ++i) (*pbiData).Separate(8);
     }
     else if (DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
     {

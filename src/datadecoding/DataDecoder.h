@@ -126,7 +126,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
 #ifdef HAVE_DRTV_RX
     drmvideo::Stream video;
     std::optional<playout::Anchor> audioAnchor;
-    uint64_t videoFrame = 0, videoStart = 0;
+    uint64_t videoFrame = 0;
     uint32_t videoService = SERV_ID_NOT_USED;
 #endif
     CJournaline& Journaline;

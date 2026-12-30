@@ -52,7 +52,9 @@ bool parseSDC(const Bits& bits, Multiplex& mux)
             // The enhancement bit precedes the three-bit application domain.
             auto& packet = next.services[id].packet;
             packet = {};
-            if (length >= 4 && bits[body+4] && bits[body+5]) {
+            if (length == 3 && field(bits,body+4,8) == 0) {
+                packet = {field(bits,body+2,2),0,0,field(bits,body+12,16),0,true};
+            } else if (length >= 4 && bits[body+4] && bits[body+5]) {
                 const int domain = field(bits,body+9,3);
                 const int bytes = field(bits,body+12,8);
                 // DAB uses five reserved bits and an 11-bit user application.

@@ -38,7 +38,7 @@ Options fromSettings(const CSettings& s)
     if (name == "hevc" && !hevc)
         throw std::invalid_argument("8-bit libx265 unavailable in libdrtv");
     if (name == "hevc" || (name.empty() && hevc)) o.codec = Options::Codec::HEVC;
-    else if (name == "vvc") o.codec = Options::Codec::VVC;
+    else if (name.empty() || name == "vvc") o.codec = Options::Codec::VVC;
     const int reserve = s.Get("command","video-buffer",-1);
     o.customBuffer = reserve >= 0;
     o.buffer = o.customBuffer ? unsigned(reserve) : Options::reserve(o.codec);
@@ -70,7 +70,6 @@ Plan allocation(bool wide, int bytes, bool xhe)
     // Mode E carries 250 bytes of 10 kbit/s audio plus five CRCs and six
     // header bytes per 200 ms. Round up to two equal logical frames.
     const int modeEAudio = (250 + 5 + drm_audio::headerBytes(4) + 1)/2;
-    // Keep enough packets for the legacy per-picture format at 8 fps.
     // 411 bytes give an 8 kbit/s AAC payload plus 11 bytes of overhead.
     // Mode B 10 kHz protection 1 has 1048 bytes available in total.
     // Allow room for the xHE-AAC directory, CRCs and reservoir at 10 kbit/s.
@@ -78,11 +77,11 @@ Plan allocation(bool wide, int bytes, bool xhe)
     const int audio = xhe ? (wide ? 140 : (bytes >= 1180 ? 560 : 411))
                            : wide ? modeEAudio
                            : (bytes >= 1277 ? 657 : bytes >= 1051 ? 431 : 411);
-    const int packets = (bytes-audio)/int(drtv::packet_bytes);
-    if (packets < (wide ? 2 : 5))
+    // Keep the tested minimum video capacities for the two channel widths.
+    if (bytes-audio < (wide ? 248 : 620))
         throw std::invalid_argument("Insufficient MSC capacity for video ("+std::to_string(bytes)+
             " bytes). Increase the constellation or reduce protection.");
-    return {audio, packets};
+    return {audio, bytes-audio};
 }
 
 namespace {
@@ -251,10 +250,9 @@ struct Programme::State {
     State(const Options& o, bool e, int bytes, std::atomic<bool>& stopped)
         : options(o), wide(e), allocation(video_tx::allocation(e,bytes,o.xhe)), capacity(bytes),
           stride(!o.xhe && (e || allocation.audioBytes<657) ? 2 : 1), spec(raster(o)),
-          profile{e ? 9000u : 36000u, unsigned(allocation.packets),
-                  e ? 2u : unsigned(o.codec == Options::Codec::LegacyVVC),
-                  o.codec == Options::Codec::HEVC ? drtv::Format::hevc :
-                  o.codec == Options::Codec::VVC ? drtv::Format::vvc : drtv::Format::legacy_vvc},
+          profile{e ? 9000u : 36000u, 0, e ? 2u : 0u,
+                  o.codec == Options::Codec::HEVC ? drtv::Format::hevc : drtv::Format::vvc,
+                  unsigned(allocation.videoBytes)},
           stop(stopped)
     {
         audio.iStreamID=0;
@@ -300,7 +298,7 @@ struct Programme::State {
         std::cerr << "DRTV MSC " << bytes << " bytes, " << o.width << "x" << o.height << " " << o.pictures/2.
                   << " fps, " << (o.codec == Options::Codec::HEVC ? "HEVC " : "VVC ") << (o.xhe ? "xHE-AAC " : wide ? "AAC-LC " : "HE-AAC ")
                   << rate << " bit/s, encoder advance " << delay << " samples, " << profile.budget()
-                  << " packets/2 s, programme delay " << 6+o.buffer << " s" << std::endl;
+                  << " bytes/2 s, programme delay " << 6+o.buffer << " s" << std::endl;
     }
     ~State()
     {
@@ -427,7 +425,7 @@ struct Programme::State {
         const auto s=live->stats();
         const auto text=std::to_string(s.encoded)+" encoded · "+std::to_string(s.pictures/2)+(s.pictures%2 ? ".5" : "")+
             " fps · QP "+std::to_string(s.qp)+" · "+std::to_string(s.slots)+"/"+
-            std::to_string(profile.budget())+" packets · "+std::to_string(s.overflow+s.replaced+s.late)+" dropped";
+            std::to_string(profile.budget())+" bytes · "+std::to_string(s.overflow+s.replaced+s.late)+" dropped";
         std::cerr<<"DRTV frame="<<frame<<" "<<text<<std::endl;
         if (options.monitor) {
             std::lock_guard<std::mutex> guard(options.monitor->lock);
@@ -460,11 +458,11 @@ void Programme::configure(CParameter& p)
     data=CDataParam();
     data.iStreamID=1;
     data.eAppDomain=CDataParam::AD_DRM_SPEC_APP;
-    data.iPacketLen=121;
+    data.ePacketModInd=CDataParam::PM_SYNCHRON_STR_MODE;
     data.iUserAppIdent=0xffff;
     p.Stream[0].iLenPartA=p.Stream[1].iLenPartA=0;
     p.Stream[0].iLenPartB=s.allocation.audioBytes;
-    p.Stream[1].iLenPartB=s.allocation.dataBytes();
+    p.Stream[1].iLenPartB=s.allocation.videoBytes;
 }
 
 void Programme::start(Clock clock)

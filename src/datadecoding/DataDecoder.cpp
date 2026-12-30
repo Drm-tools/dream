@@ -116,10 +116,15 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 		return;
 
 #ifdef HAVE_DRTV_RX
-    const bool isVideo = eAppType[iServPacketID] == AT_VIDEO;
-    if (isVideo) {
-        ++videoFrame;
-        video.beginFrame();
+    if (eAppType[iServPacketID] == AT_VIDEO) {
+        pvecInputData->ResetBitAccess();
+        std::vector<uint8_t> bytes(iInputBlockSize/8);
+        for (auto& byte : bytes) byte = static_cast<uint8_t>(pvecInputData->Separate(8));
+        const auto status = video.push(bytes, ++videoFrame);
+        auto& component = Parameters.DataComponentStatus[Parameters.GetCurSelDataService()];
+        if (status == drmvideo::Stream::Complete) component.SetStatus(RX_OK);
+        if (status == drmvideo::Stream::Invalid) component.SetStatus(CRC_ERROR);
+        return;
     }
 #endif
 	/* CRC check for all packets -------------------------------------------- */
@@ -184,9 +189,6 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			if ((iContInd[iPacketID] + 1) % 8 != iNewContInd)
             {
                 DataUnit[iPacketID].bOK = false;
-#ifdef HAVE_DRTV_RX
-                if (isVideo && iPacketID == iServPacketID) video.lost();
-#endif
             }
 
 			/* Store continuity index */
@@ -198,9 +200,6 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 			{
 				DataUnit[iPacketID].Reset();
                 DataUnit[iPacketID].bOK = true;
-#ifdef HAVE_DRTV_RX
-                if (isVideo && iPacketID == iServPacketID) videoStart = videoFrame;
-#endif
 			}
 
 			/* If all packets are received correctely, data unit is ready */
@@ -292,17 +291,6 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 
 				switch (eAppType[iPacketID])
 				{
-#ifdef HAVE_DRTV_RX
-                case AT_VIDEO:
-                    if (iPacketID == iServPacketID) {
-                        auto& bits = DataUnit[iPacketID].vecbiData;
-                        bits.ResetBitAccess();
-                        std::vector<uint8_t> bytes(bits.Size()/8);
-                        for (auto& byte : bytes) byte = bits.Separate(8);
-                        video.push(bytes, videoStart);
-                    }
-                    break;
-#endif
 				case AT_GINGA:
 					if (ginga && iPacketID == iServPacketID)
 						ginga->AddDataUnit(DataUnit[iPacketID].vecbiData);
@@ -349,13 +337,6 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
 		}
 		else
 		{
-#ifdef HAVE_DRTV_RX
-            // Even the ID is unreliable when the packet CRC fails.
-            if (isVideo) {
-                DataUnit[iServPacketID].Reset();
-                video.lost();
-            }
-#endif
 			/* Skip incorrect packet */
 			for (i = 0; i < iTotalPacketSize; i++)
 				(*pvecInputData).Separate(SIZEOF__BYTE);
@@ -434,7 +415,7 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 #ifdef HAVE_DRTV_RX
     video.reset();
     audioAnchor.reset();
-    videoFrame = videoStart = 0;
+    videoFrame = 0;
     videoService = SERV_ID_NOT_USED;
 #endif
 
@@ -454,8 +435,21 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 		Parameters.Service[iCurSelDataServ].DataParam.iPacketID;
 
 
-	/* Check, if service is activated. Also, only packet services can be
-	   decoded */
+#ifdef HAVE_DRTV_RX
+    // A synchronous application occupies the entire associated data stream.
+    const auto& selected = Parameters.Service[iCurSelDataServ];
+    if (iCurDataStreamID != STREAM_ID_NOT_USED && iTotalNumInputBytes > 16 &&
+        iTotalNumInputBytes <= 4095 && iTotalNumInputBits % 8 == 0 &&
+        GetAppType(selected.DataParam) == AT_VIDEO) {
+        iServPacketID = 0;
+        std::fill_n(eAppType, MAX_NUM_PACK_PER_STREAM, AT_NOT_SUP);
+        eAppType[0] = AT_VIDEO;
+        iEPGService = iEPGPacketID = -1;
+        videoService = selected.iServiceID;
+        iInputBlockSize = iTotalNumInputBits;
+        return;
+    }
+#endif
 	if (iServPacketID >= 0 && iServPacketID < MAX_NUM_PACK_PER_STREAM &&
         (iCurDataStreamID != STREAM_ID_NOT_USED) &&
 		(Parameters.Service[iCurSelDataServ].DataParam.
@@ -487,10 +481,6 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 
 			eAppType[iServPacketID] = GetAppType(Parameters.Service[iCurSelDataServ].DataParam);
 
-#ifdef HAVE_DRTV_RX
-            if (eAppType[iServPacketID] == AT_VIDEO)
-                videoService = Parameters.Service[iCurSelDataServ].iServiceID;
-#endif
 			if (eAppType[iServPacketID] == AT_GINGA)
 				ginga = std::make_unique<CGingaCarousel>(Parameters.Service[iCurSelDataServ].iServiceID);
 
@@ -624,9 +614,8 @@ CDataDecoder::EAppType CDataDecoder::GetAppType(const CDataParam& DataParam)
 #ifdef HAVE_DRTV_RX
     // Reserved sentinel used by the DRTV lab vectors. No public assignment.
     if (DataParam.eAppDomain == CDataParam::AD_DRM_SPEC_APP &&
-        DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE &&
-        DataParam.eDataUnitInd == CDataParam::DU_DATA_UNITS &&
-        DataParam.iPacketLen == 121 && DataParam.iUserAppIdent == 0xffff)
+        DataParam.ePacketModInd == CDataParam::PM_SYNCHRON_STR_MODE &&
+        DataParam.iUserAppIdent == 0xffff)
         return AT_VIDEO;
 #endif
 	if (IsGinga(DataParam))

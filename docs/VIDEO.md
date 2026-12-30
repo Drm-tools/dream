@@ -1,12 +1,16 @@
 # DRTV H.265 and H.266 video in Dream
 
 Dream can play the [DRTV format](https://github.com/rafael2k/DRTV)
-in the Qt receiver for DRM30 and DRM+ (Mode E). The profile uses DRM-domain
-packet data units, a 121-byte packet data field and the reserved identifier
-`0xffff`. This identifier has no public assignment. Use it only in lab tests.
+in the Qt receiver for DRM30 and DRM+ (Mode E). The receiver uses one native DRM audio stream
+and one synchronous video stream with the same service Short ID. A radio
+can select the programme and decode its audio independently. SDC type 9
+describes the audio. Type 5 signals stream mode in the DRM domain with
+the reserved identifier `0xffff`. This identifier has no public assignment.
+Use it only in lab tests. The original packet-mode receiver is available
+from Git tag `archive/drtv-packet-20261230`.
 
 For background on associating data applications with an audio service, see
-[the Ginga transport paper](https://arxiv.org/abs/1811.04193). DRTV uses a separate packet format
+[the Ginga transport paper](https://arxiv.org/abs/1811.04193). DRTV uses a separate synchronous stream
 and a 90 kHz presentation clock.
 The [Ginga and DRTV proposal](GINGA-VIDEO.md) describes the planned
 application identifiers and optional interactive overlay.
@@ -32,18 +36,14 @@ and `-DENABLE_VENDORED_FDK=ON` for the AAC playback example below.
 
 ```sh
 cmake -S . -B build/video -DUSE_QT=ON -DENABLE_VVC_VIDEO=ON \
-    -DENABLE_MODE_E_TESTS=ON \
-    -DDRTV_VECTORS="$PWD/../DRTV/vectors"
+    -DENABLE_MODE_E_TESTS=ON
 cmake --build build/video
 ctest --test-dir build/video -R '^video_' --output-on-failure
 ```
 
-The transport test runs without captures. Setting `DRTV_VECTORS` adds a
-test that decodes 380 pictures across Mode A, B and E packet captures.
-DRTV 001 V0.4.0 also supplies two full-rate progressive SD vectors. The
-`video_sd` test checks all 110 presentation times, the 720×576 and 720×480
-rasters and their respective 4:3 and 16:9 display aspect ratios. Reconfigure
-CMake after adding these vectors to an existing checkout.
+The transport test checks reassembly, zero fill, loss and recovery. With
+transmission enabled the tests also encode and decode HEVC and VVC where
+available, including 576p25 and 480p30 with non-square sample aspect ratios.
 
 To reproduce the pinned upstream builds, run
 `bash ../DRTV/scripts/build-vvc.sh "$PWD/build/vvc"` and pass
@@ -53,7 +53,7 @@ Check which library the resulting executable uses with `ldd build/video/dream`.
 ## Transmit from Dream
 
 The Qt 6 transmitter can encode a programme directly. Enable
-`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.3 with VVenC,
+`ENABLE_DRTV_TX` at build time. It requires libdrtv 0.4 with VVenC,
 DRM-capable FDK AAC, the libavformat (59 or later), libavcodec and
 libavutil development packages, and `ffmpeg` on PATH. With the DRTV
 checkout next to Dream and the vendored FDK source available, run
@@ -71,15 +71,13 @@ build/video/dream -t
 ```
 
 Dream defaults to **H.265 / HEVC** when libdrtv detects 8-bit x265.
-Select **H.266 / VVC** for VVenC. Both use the compact DRTV packet format.
-Older receivers require **H.266 / VVC (legacy)**, also the fallback when
-x265 is unavailable. The command-line equivalents are `--video-codec hevc`,
-`--video-codec vvc` and `--video-codec vvc-legacy`.
+Select **H.266 / VVC** for VVenC. Both use synchronous video.
+The command-line equivalents are `--video-codec hevc` and `--video-codec vvc`.
 
 In **Service 1** select **Audio + Video**, choose a source with audio,
 then select the output and press **Start**. The thumbnail shows the input.
 The counters report encoded two-second intervals, current frame rate, QP,
-packet usage and dropped intervals. Mode E provides separate I/Q file and
+video bytes used and dropped intervals. Mode E provides separate I/Q file and
 SDR outputs. DRM30 uses the usual transmitter output. For a file-only
 Mode E test without RF, use
 
@@ -108,14 +106,14 @@ one service. MDI remains available for a prebuilt multiplex.
 
 Capacity depends on the MSC configuration. Mode B at 10 kHz, 64-QAM,
 protection 1 has 1,048 bytes per 400 ms. The encoder uses 411 bytes for
-8 kbit/s HE-AAC with overhead, five 124-byte video packets and 17 bytes
-of fill. Use 16-QAM SDC when the signalling cannot fit. A wider DRM30
-channel or a more efficient MSC configuration permits more video packets.
+8 kbit/s HE-AAC with overhead and 637 bytes for video. Use 16-QAM SDC when the signalling cannot fit. A wider DRM30
+channel or a more efficient MSC configuration increases video capacity.
 Mode E uses a 100 kHz channel. With video enabled, it allocates 131 bytes
 per 100 ms to mono AAC-LC at 24 kHz and 10 kbit/s, including room for
 framing. At 16-QAM protection level 1, each 1,530-byte logical frame also carries
-eleven 124-byte video packets and 35 bytes of fill. Two guard frames
-leave 198 video packets per two-second interval.
+a 1,399-byte synchronous video field. Each active field starts with a
+16-byte header. Two zero-filled guard frames leave 24,894 bytes per
+two-second interval, including the picture length directory.
 
 To use xHE-AAC with the vendored FDK build, select **xHE-AAC mono** in
 the DRTV panel or add `--video-audio xhe-aac`. The default `aac` uses the
@@ -128,7 +126,7 @@ CRC. Dream signals the USAC configuration in SDC type 9.
 |---|---:|---:|---:|
 | E | 140 bytes per 100 ms | 280 bytes per 200 ms | 10 kbit/s |
 | DRM30 with at least 1,180 MSC bytes | 560 bytes per 400 ms | 560 bytes per 400 ms | 10 kbit/s |
-| Smaller DRM30 multiplexes with room for five video packets | 411 bytes per 400 ms | 411 bytes per 400 ms | 6 kbit/s |
+| Smaller DRM30 multiplexes with at least 620 video bytes | 411 bytes per 400 ms | 411 bytes per 400 ms | 6 kbit/s |
 
 The receiver shows the gross audio allocation, including framing and
 padding. For example, 280 bytes every 200 ms correspond to 11.2 kbit/s.
@@ -161,7 +159,7 @@ does not establish that the radio underrun counter increased.
 
 ## Playback
 
-For a Mode E recording generated with [av.sh](https://github.com/rafael2k/DRTV/blob/main/examples/av.sh),
+For a Mode E recording generated with the transmitter above,
 use the Qt receiver with AAC and an ALSA playback device on Linux.
 
 ```sh

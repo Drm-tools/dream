@@ -9,7 +9,7 @@
 namespace drmvideo {
 enum class Codec { VVC, HEVC };
 struct AccessUnit {
-    uint64_t frame;  // Logical frame of the first packet of fragment zero.
+    uint64_t frame;  // Logical frame of the first fragment.
     uint32_t delta;  // 90 kHz ticks from that frame.
     bool randomAccess;
     std::vector<uint8_t> bytes;
@@ -33,16 +33,14 @@ struct Batch {
     std::deque<AccessUnit> units;
 };
 
-// Packet CRC and first/last handling belong to CDataDecoder. This stage only
-// sees complete data units, including a timestamp for the first packet.
+// One fixed-size synchronous video field per logical frame, including fill.
 class Stream {
 public:
     void reset();
-    void beginFrame();
+    enum Status { Pending, Complete, Invalid };
     std::optional<double> bitrateKbps(bool modeE) const;
     double frameRate(bool modeE) const;
-    void push(const std::vector<uint8_t>& du, uint64_t frame);
-    void lost();
+    Status push(const std::vector<uint8_t>& field, uint64_t frame);
     Batch take(uint64_t frame);
 private:
     struct Header {
@@ -53,14 +51,13 @@ private:
         uint32_t crc;
     } header{};
     uint64_t first = 0;
-    bool synced = false;
+    Status lost();
+    size_t stride = 0;
     struct Timestamp { uint64_t frame; uint32_t delta; };
     std::optional<Timestamp> previous, latest;
-    std::array<uint32_t,20> payloadBytes{};
     size_t framesSeen = 0;
     std::vector<uint8_t> partial;
     Batch pending;
-    void enqueue(AccessUnit);
     std::optional<unsigned> compactBytes;
     unsigned age = 0;
 };

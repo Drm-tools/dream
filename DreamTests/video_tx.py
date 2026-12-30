@@ -1,4 +1,4 @@
-"""Exercise Dream's A/V source, packet budget and AAC playout without RF."""
+"""Exercise Dream's A/V source, stream budget and AAC playout without RF."""
 import array
 import math
 import os
@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory() as work:
           "--video", source, "--iq-out", iq, "--video-fps", "8", "--video-size", "160x120"]
     dream(*tx, "--video-buffer", "1", reject=True)
     dream(*tx, "--video-codec", "bogus", reject=True)
+    dream(*tx, "--video-codec", "vvc-legacy", reject=True)
     dream(*tx, "--video-audio", "bogus", reject=True)
     dream(*tx, "--video-stream", "http://localhost", reject=True)
     dream("-t", "--video", source, "--video-size", "bad", "-O", "-", reject=True)
@@ -72,10 +73,12 @@ with tempfile.TemporaryDirectory() as work:
     if ("programme delay 6 s" if hevc else "programme delay 16 s") not in log:
         raise RuntimeError(log)
     if "AAC-LC 10000 bit/s" not in log or not re.search(
-            r"1 encoded .*?\d+/198 packets .*?0 dropped", log):
+            r"1 encoded .*?\d+/24894 bytes .*?0 dropped", log):
         raise RuntimeError(log)
     pcm, log = dream("--mode-e", "-f", iq, "-O", "-")
     if not re.search(r"MSC=[1-9]\d* audio=[1-9]\d* errors=0 rate=24000", log):
+        raise RuntimeError(log)
+    if "--video-rx" in sys.argv and "DRTV synchronous video AUs=16" not in log:
         raise RuntimeError(log)
     samples = array.array("h", pcm)
     if sys.byteorder != "little":
@@ -116,7 +119,7 @@ with tempfile.TemporaryDirectory() as work:
     signal, log = dream("-t", "--video", source, "--video-buffer", "2", "-O", "-")
     if "programme delay 8 s" not in log:
         raise RuntimeError(log)
-    budget = 25 if hevc else 20
+    budget = (1048 - 411 - 16) * 5
     if not signal or "HE-AAC 8000 bit/s" not in log or not re.search(
-            rf"1 encoded .*?\d+/{budget} packets .*?0 dropped", log):
+            rf"1 encoded .*?\d+/{budget} bytes .*?0 dropped", log):
         raise RuntimeError(log)

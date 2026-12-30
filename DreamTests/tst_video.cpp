@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #ifdef HAVE_DRTV_TX
 #include <drtv/drtv.hpp>
-#include <QTemporaryDir>
 #endif
 #include "datadecoding/VideoStream.h"
 #include "GUI-QT/VideoDecoder.h"
 #include <zlib.h>
 #include <cmath>
-#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -19,13 +17,14 @@ static void check(bool result, const char* message)
     if (!result) throw std::runtime_error(message);
 }
 
-static Bytes fragment(const Bytes& data, size_t offset, uint16_t seq=0, uint8_t flags=0x13)
+static Bytes fragment(const Bytes& data, size_t offset, uint16_t seq, uint8_t flags)
 {
     auto crc=crc32(0,data.data(),data.size());
     Bytes du{flags,1,uint8_t(seq>>8),uint8_t(seq),0,2,191,32,uint8_t(data.size()>>8),
         uint8_t(data.size()),uint8_t(offset>>8),uint8_t(offset),uint8_t(crc>>24),
         uint8_t(crc>>16),uint8_t(crc>>8),uint8_t(crc)};
     du.insert(du.end(),data.begin()+offset,data.begin()+std::min(data.size(),offset+952));
+    du.resize(968);
     return du;
 }
 
@@ -46,44 +45,6 @@ static void timing()
           "refreshing the audio reference must track drift");
 }
 
-static void bitrate()
-{
-    for (bool modeE : {false,true}) {
-        Stream stream;
-        const int frames = modeE ? 20 : 5;
-        Bytes picture(1400,42);
-        stream.beginFrame();
-        stream.push(fragment(picture,0),1);
-        stream.beginFrame();
-        stream.push(fragment(picture,952),1);
-        stream.push(fragment(Bytes(100,7),0),2);
-        stream.take(2);
-        auto corrupt = fragment(Bytes(500,3),0);
-        corrupt.back() ^= 1;
-        stream.push(corrupt,2);
-        for (int i=2; i<frames; ++i) {
-            check(!stream.bitrateKbps(modeE),"incomplete bitrate window");
-            stream.beginFrame();
-            stream.push({0},i+1);
-        }
-        check(stream.bitrateKbps(modeE)==6.0,"count only valid video payload, even after take");
-        stream.beginFrame();
-        check(stream.bitrateKbps(modeE)==6.0,"count a fragmented picture at completion");
-        stream.beginFrame();
-        check(stream.bitrateKbps(modeE)==0.0,"idle frames must age out old pictures");
-        stream.reset();
-        check(!stream.bitrateKbps(modeE),"clear bitrate on service change");
-        stream.push(fragment({7},0),1);
-        auto second=fragment({8},0,1,16);
-        const unsigned delta=180000+7200-(modeE ? 9000 : 36000);
-        for (int j=0;j<4;++j) second[4+j]=uint8_t(delta>>(24-8*j));
-        stream.push(second,2);
-        check(stream.frameRate(modeE)==12.5,"presentation cadence across logical frames");
-        stream.lost();
-        check(!stream.frameRate(modeE),"discard cadence across a lost picture");
-    }
-}
-
 static void packed()
 {
     for (uint8_t flags : {0x2b,0x23}) {
@@ -92,7 +53,7 @@ static void packed()
         Bytes data;
         for (int i=0; i<20; ++i) data.insert(data.end(),{0,100});
         data.resize(2040,42);
-        for (unsigned i=0; i<5; ++i) s.beginFrame();
+        for (unsigned i=0; i<5; ++i) s.push(Bytes(968),i);
         s.push(fragment(data,0,20,flags),1);
         s.push(fragment(data,1904,20,flags),2);
         check(s.take(2).units.empty(),"missing compact fragment");
@@ -116,13 +77,13 @@ static void packed()
             check(au.frame==5 && au.delta==180000+9000*i && au.randomAccess==(!i) &&
                   au.bytes==Bytes(100,42) && au.codec==codec,"compact picture timing");
         }
-        for (int i=0; i<10; ++i) s.beginFrame();
+        for (int i=0; i<10; ++i) s.push(Bytes(968),8+i);
         check(s.bitrateKbps(false)==0.,"expire compact rate");
         // Two omitted positions still leave the original 10 fps cadence.
         data.resize(1840);
         data[37]=data[39]=0;
         auto corrupt=fragment(data,952,20,flags);
-        corrupt.back()^=1;
+        corrupt[22]^=1;
         s.push(fragment(data,0,20,flags),5);
         s.push(corrupt,6);
         check(s.take(6).units.empty(),"reject corrupted shortened payload");
@@ -143,103 +104,78 @@ static void packed()
 static void transport()
 {
     Stream stream;
-    Bytes data(1400,42);
-    auto first=fragment(data,0), last=fragment(data,952);
-    stream.push(last,0);
-    stream.push(first,1);
-    check(stream.take(1).units.empty(),"partial AU");
-    stream.push(last,2);
-    auto batch=stream.take(2);
-    check(batch.units.size()==1 && batch.units[0].frame==1 &&
-          batch.units[0].delta==180000 && batch.units[0].bytes==data,"first packet anchor");
-    stream.push(fragment({7},0,1,16),2);
-    stream.push(fragment({8},0,3,16),3);
-    stream.push(fragment({9},0,4,16),3);
-    check(stream.take(3).units.size()==1,"loss must stop prediction");
+    Bytes data;
+    for (int i=0; i<20; ++i) data.insert(data.end(),{0,70});
+    data.resize(1440,42);
+    auto first=fragment(data,0,20,0x2b), last=fragment(data,952,20,0x2b);
+    check(stream.push(Bytes(4096),0)==Stream::Invalid,"oversized field");
+    check(stream.push(Bytes(16),0)==Stream::Invalid,"empty payload");
+    check(stream.push(last,0)==Stream::Invalid,"join in the middle");
+    check(stream.push(first,1)==Stream::Pending,"partial interval");
+    check(stream.push(last,3)==Stream::Invalid,"logical frame gap");
     stream.push(first,4);
-    last.back()^=1;
-    stream.push(last,5);
-    check(stream.take(5).units.empty(),"CRC32");
+    check(stream.push(Bytes(968),5)==Stream::Invalid,"fill during reassembly");
     stream.push(first,6);
-    stream.lost();
-    stream.push(fragment(data,952),7);
-    check(stream.take(7).units.empty(),"interrupted AU");
-    stream.push(fragment({1},0,0,0x17),8);
-    check(stream.take(8).unsupported,"AV2 must not reach VVdeC");
-    for (int i=0; i<76; ++i) stream.push(fragment({42},0),9+i);
-    batch=stream.take(85);
-    check(batch.generation && batch.units.size()==1 && batch.units.front().bytes==Bytes{42},
-          "overrun must retain complete RAP");
-    for (int i=0; i<76; ++i)
-        stream.push(fragment({42},0,i,i%30==0 ? 0x12 : 0x10),i);
-    batch=stream.take(76);
-    check(batch.units.size()==16 && batch.units.front().randomAccess &&
-          batch.units.front().frame==60 && batch.units.back().frame==75,
-          "overrun must preserve the latest decodable sequence");
-}
-
-// Drive the native video stages with the same demodulated captures as DRTV.
-// The outer packet CRC and service signalling are covered by Dream's receiver.
-static void capture(const std::string& path, int slotsPerFrame, uint64_t ticks, int expected,
-                    int height=0, double aspect=0.)
-{
-    std::ifstream input(path,std::ios::binary);
-    check(bool(input),"missing capture");
-    Stream stream;
-    drmvideo::Decoder decoder;
-    Bytes packet(124),du;
-    int count=0, slot=0;
-    uint64_t start=0, prev=0;
-    while (count<expected && input.read(reinterpret_cast<char*>(packet.data()),124)) {
-        uint64_t frame=slot++/slotsPerFrame;
-        if (packet[0]&0x30) continue;
-        if (packet[0]&128) { start=frame; du.clear(); }
-        const int offset=packet[0]&8 ? 2 : 1;
-        const int n=offset==2 ? packet[1] : 121;
-        check(n<=122-offset,"padding");
-        du.insert(du.end(),packet.begin()+offset,packet.begin()+offset+n);
-        if (!(packet[0]&64)) continue;
-        stream.push(du,start);
-        auto batch=stream.take(frame);
-        for (auto& au : batch.units) {
-            for (const auto& pic : decoder.decode(au,ticks)) {
-                check(!pic.image.isNull(),"null picture");
-                if (height) {
-                    check(pic.image.size()==QSize(720,height),"SD raster");
-                    check(std::abs(pic.displayAspect-aspect)<1e-6,"SD display aspect");
-                    check(pic.pts==180000u+uint64_t(count)*(180000u/expected),"SD picture cadence");
-                } else if (count) check(pic.pts>prev && pic.pts-prev<=11250,"picture timing");
-                prev=pic.pts;
-                ++count;
-            }
-        }
+    last.back()=1;
+    check(stream.push(last,7)==Stream::Invalid,"nonzero padding");
+    last.back()=0;
+    stream.push(first,8);
+    last[1]++;
+    check(stream.push(last,9)==Stream::Invalid,"wrong epoch");
+    last[1]--;
+    auto wrongLength=last;
+    wrongLength.pop_back();
+    stream.push(first,8);
+    check(stream.push(wrongLength,9)==Stream::Invalid,"unexpected field size");
+    check(stream.take(9).units.empty(),"never deliver damaged pictures");
+    for (unsigned i=0; i<4; ++i) {
+        stream.push(first,10+5*i);
+        check(stream.push(last,11+5*i)==Stream::Complete,"rejoin after loss");
     }
-    std::cout << path << " decoded " << count << " pictures\n";
-    check(count==expected,"missing decoded pictures");
+    const auto batch=stream.take(26);
+    check(batch.generation && batch.units.size()==20 && batch.units.front().frame==25 &&
+          batch.units.front().randomAccess,"overrun retains one decodable interval");
+    stream.reset();
+    check(!stream.bitrateKbps(false) && !stream.frameRate(false),"clear metrics");
 }
 
 #ifdef HAVE_DRTV_TX
-static void roundtrip()
+static void roundtrip(bool sd)
 {
-    QTemporaryDir tmp;
-    check(tmp.isValid(),"temporary file");
-    auto path=tmp.filePath("sequence.pkt").toStdString();
     for (auto codec : {drmvideo::Codec::HEVC,drmvideo::Codec::VVC}) {
         const bool hevc=codec==drmvideo::Codec::HEVC;
         if (!drmvideo::Decoder::supports(codec) || (hevc && !drtv::hevc_available())) continue;
-        drtv::Profile p{36000,16,0,hevc ? drtv::Format::hevc : drtv::Format::vvc};
-        drtv::Video v{160,120,25,40,2};
-        Bytes source(v.input_bytes(),128);
-        auto result=drtv::Encoder(p,v).encode(source.data(),source.size());
-        drtv::Mux mux(p);
-        check(mux.submit(0,result.units)==drtv::Admission::accepted,"compact admission");
-        std::ofstream out(path,std::ios::binary);
-        for (unsigned i=0; i<p.frames(); ++i) {
-            const auto frame=mux.next();
-            out.write(reinterpret_cast<const char*>(frame.packets.data()),frame.packets.size());
+        for (unsigned bytes : {2092u,1488u,1399u}) {
+            const bool wide=bytes==1399;
+            if (sd && wide) continue;
+            const bool pal=bytes==2092;
+            drtv::Profile p{wide ? 9000u : 36000u,0,wide ? 2u : 0u,
+                            hevc ? drtv::Format::hevc : drtv::Format::vvc,bytes};
+            drtv::Video v{160,120,25,40,2};
+            if (sd) v={720,pal ? 576u : 480u,pal ? 50u : 60u,40,4,
+                       pal ? drtv::SampleAspect{16,15} : drtv::SampleAspect{32,27}};
+            Bytes source(v.input_bytes(),128);
+            auto result=drtv::Encoder(p,v).encode(source.data(),source.size());
+            drtv::Mux mux(p);
+            check(mux.submit(0,result.units)==drtv::Admission::accepted,"compact admission");
+            Stream stream;
+            for (unsigned i=0; i<p.frames(); ++i)
+                check(stream.push(mux.next().packets,i)!=Stream::Invalid,"synchronous reassembly");
+            auto batch=stream.take(p.frames());
+            drmvideo::Decoder decoder;
+            unsigned count=0;
+            for (auto& au : batch.units) {
+                for (const auto& pic : decoder.decode(au,p.frame_ticks)) {
+                    check(pic.image.size()==QSize(v.width,v.height),"raster");
+                    check(std::abs(pic.displayAspect-double(v.width)*v.sar.width/v.height/v.sar.height)<1e-6,
+                          "display aspect");
+                    check(pic.pts==180000u+count*(180000u/v.pictures),"presentation cadence");
+                    ++count;
+                }
+            }
+            check(count==v.pictures,"decoded picture count");
+            std::cout << (hevc ? "HEVC " : "VVC ") << bytes << " bytes/frame, " << count << " pictures\n";
         }
-        out.close();
-        capture(path,16,36000,25);
     }
 }
 #endif
@@ -247,22 +183,9 @@ static void roundtrip()
 int main(int argc,char** argv)
 {
     timing();
-    bitrate();
     transport();
     packed();
 #ifdef HAVE_DRTV_TX
-    if (argc==1) roundtrip();
+    roundtrip(argc==2 && std::string(argv[1])=="--sd");
 #endif
-    if (argc==6 && std::string(argv[1])=="--packets") {
-        capture(argv[2],std::stoi(argv[3]),std::stoi(argv[4]),std::stoi(argv[5]));
-    } else if (argc==3 && std::string(argv[2])=="--sd") {
-        const std::string dir=argv[1];
-        capture(dir+"/sd-720x576-25.pkt",10,9000,50,576,4./3);
-        capture(dir+"/sd-720x480-30.pkt",10,9000,60,480,16./9);
-    } else if (argc==2) {
-        const std::string dir=argv[1];
-        capture(dir+"/airspy-a.pkt",16,36000,40);
-        capture(dir+"/file-b.pkt",12,36000,40);
-        capture(dir+"/formats.pkt",10,9000,300);
-    }
 }

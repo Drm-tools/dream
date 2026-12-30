@@ -29,8 +29,8 @@
 #include "SDC.h"
 #include <iostream>
 
-// A packet component can share the short ID of the audio service.
-static bool associatedPackets(const CParameter& p)
+// A data component can share the short ID of the audio service.
+static bool associatedData(const CParameter& p)
 {
     return p.iNumAudioService == 1 && p.Service[0].DataParam.iStreamID == 1;
 }
@@ -56,7 +56,7 @@ void CSDCTransmit::SDCParam(CVector<_BINARY>* pbiData, CParameter& Parameter)
             DataEntityType9(vecbiData, 0, Parameter);
             CommitFlush();
         }
-        if (Parameter.iNumAudioService != 1 || associatedPackets(Parameter))
+        if (Parameter.iNumAudioService != 1 || associatedData(Parameter))
         {
             /* Type 5 */
             DataEntityType5(vecbiData, 0, Parameter);
@@ -237,7 +237,7 @@ void CSDCTransmit::DataEntityType0(CVector<_BINARY>& vecbiData,
                                    CParameter& Parameter)
 {
     /* 24 bits for each stream description + 4 bits for protection levels */
-    const size_t streams = associatedPackets(Parameter) ? 2 : Parameter.GetTotNumServices();
+    const size_t streams = associatedData(Parameter) ? 2 : Parameter.GetTotNumServices();
     const int iNumBitsTotal = 4 + int(streams) * 24;
 
     /* Init return vector (storing this data block) */
@@ -358,11 +358,11 @@ void CSDCTransmit::DataEntityType5(CVector<_BINARY>& vecbiData, int ServiceID,
     switch (Parameter.Service[ServiceID].DataParam.ePacketModInd)
     {
     case CDataParam::PM_SYNCHRON_STR_MODE:
-        iNumBitsTotal = 12 + 16 /* TEST */ /* + application data TODO! */;
+        iNumBitsTotal = 12 + 16;
         break;
 
     case CDataParam::PM_PACKET_MODE:
-        iNumBitsTotal = 20 + 16 /* TEST */ /* + application data TODO! */;
+        iNumBitsTotal = 20 + 16;
         break;
     }
 
@@ -395,8 +395,9 @@ void CSDCTransmit::DataEntityType5(CVector<_BINARY>& vecbiData, int ServiceID,
     case CDataParam::PM_SYNCHRON_STR_MODE:
         vecbiData.Enqueue(0 /* 0 */, 1);
 
-        /* Descriptor */
-        vecbiData.Enqueue((uint32_t) 0, 7);
+        // Three reserved bits, enhancement flag and application domain.
+        vecbiData.Enqueue(Parameter.Service[ServiceID].DataParam.eAppDomain ==
+                          CDataParam::AD_DAB_SPEC_APP ? 1u : 0u, 7);
         break;
 
     case CDataParam::PM_PACKET_MODE:

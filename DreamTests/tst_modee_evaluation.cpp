@@ -42,7 +42,7 @@ int main()
         Programme p;
         p.qam16 = qam16;
         p.robustSDC = !qam16;
-        if (qam16) p.videoBytes = 124 * 4;
+        if (qam16) p.videoBytes = 497;
         p.audioBytes = p.availableBytes();
         p.type9 = {0x23,0x80};
         Modulator tx(p);
@@ -59,8 +59,8 @@ int main()
               "primary audio service");
         if (qam16) {
             check(app.stream == 1 && app.domain == 0 && app.application == 0xffff &&
-                  app.id == 0 && app.length == 121 && received.streams[1].low == p.videoBytes,
-                  "associated DRTV packet service");
+                  app.synchronous && app.length == 0 && received.streams[1].low == p.videoBytes,
+                  "associated DRTV synchronous service");
         } else {
             check(app.stream == -1,"audio-only service");
         }

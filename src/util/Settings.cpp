@@ -312,8 +312,7 @@ CSettings::ParseArguments(int argc, char **argv)
             }
             if (arg == "--video-mic" || arg == "--video-size" || arg == "--video-dar" || arg == "--video-codec") {
                 GetStringArgument(argc,argv,i,arg,arg,strArgument);
-                if (arg == "--video-codec" && strArgument != "hevc" && strArgument != "vvc" &&
-                    strArgument != "vvc-legacy") {
+                if (arg == "--video-codec" && strArgument != "hevc" && strArgument != "vvc") {
                     cerr << "Unknown video codec" << endl;
                     exit(1);
                 }
@@ -877,7 +876,7 @@ CSettings::UsageArguments()
         "  --video-mic <input>          ALSA device (default) or pulse:source for PulseAudio\n"
         "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
         "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
-        "  --video-codec <name>         hevc (default with x265), vvc or vvc-legacy\n"
+        "  --video-codec <name>         hevc (default with x265) or vvc\n"
 #ifdef HAVE_LIBFDK_XHE_AAC
         "  --video-audio <name>         aac (default for each mode) or xhe-aac (48 kHz mono)\n"
 #endif

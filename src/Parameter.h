@@ -191,12 +191,8 @@ public:
                 return true;
             if (iPacketLen != DataParam.iPacketLen)
                 return true;
-            if (eAppDomain != DataParam.eAppDomain)
-                return true;
-            if (iUserAppIdent != DataParam.iUserAppIdent)
-                return true;
         }
-        return false;
+        return eAppDomain != DataParam.eAppDomain || iUserAppIdent != DataParam.iUserAppIdent;
     }
 };
 

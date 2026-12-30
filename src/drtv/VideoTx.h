@@ -19,13 +19,13 @@ struct Monitor {
 };
 struct Options {
     enum class Source { File, Stream, Camera };
-    enum class Codec { HEVC, VVC, LegacyVVC };
+    enum class Codec { HEVC, VVC };
     static unsigned reserve(Codec c) { return c == Codec::HEVC ? 0 : 10; }
     static int initialQp(Codec c, bool wide)
     {
         return c == Codec::HEVC ? (wide ? 36 : 47) : (wide ? 43 : 50);
     }
-    Codec codec = Codec::LegacyVVC;
+    Codec codec = Codec::VVC;
     bool customBuffer = false, xhe = false;
     Source source = Source::File;
     std::string path, microphone = "default";
@@ -38,8 +38,7 @@ struct Options {
 };
 Options fromSettings(const CSettings&);
 struct Plan {
-    int audioBytes, packets;
-    int dataBytes() const { return packets * 124; }
+    int audioBytes, videoBytes;
 };
 Plan allocation(bool modeE, int bytes, bool xhe = false);
 class Programme {

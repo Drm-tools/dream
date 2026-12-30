@@ -86,13 +86,16 @@ public:
                 data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
                 data.iUserAppIdent = packet.application;
                 data.iPacketLen = packet.length;
+                if (packet.synchronous) data.ePacketModInd = CDataParam::PM_SYNCHRON_STR_MODE;
                 const auto app = CDataDecoder::GetAppType(data);
                 const bool supported = packet.domain == 0 ? app != CDataDecoder::AT_NOT_SUP :
                     (app == CDataDecoder::AT_MOTSLIDESHOW || app == CDataDecoder::AT_JOURNALINE ||
                      app == CDataDecoder::AT_BROADCASTWEBSITE || app == CDataDecoder::AT_EPG);
                 const auto& stream = mux.streams[packet.stream];
                 const int size = stream.high + stream.low;
-                if (supported && size && packet.length > 0 && size % (packet.length+3) == 0) {
+                const bool valid = packet.synchronous ? (app == CDataDecoder::AT_VIDEO && size > 16) :
+                    (packet.length > 0 && size % (packet.length+3) == 0);
+                if (supported && size && valid) {
                     data.iStreamID = packet.stream;
                     data.iPacketID = packet.id;
                     mask |= 1U << i;
@@ -549,6 +552,14 @@ int console(const CSettings& settings)
     std::array<std::string,4> labels;
     control.update = [&](const Progress& p) {
         if (p.dataService >= 0) {
+#ifdef HAVE_DRTV_RX
+            const auto& service = p.mux.services[p.dataService];
+            if (service.packet.synchronous) {
+                const auto batch = decoder.TakeVideo(uint32_t(service.id));
+                if (!batch.units.empty())
+                    std::cerr << "DRTV synchronous video AUs=" << batch.units.size() << std::endl;
+            }
+#endif
             CMOTObject slide;
             if (decoder.GetMOTObject(slide,CDataDecoder::AT_MOTSLIDESHOW))
                 std::cerr << "Mode E MOT slideshow: " << slide.Body.vecData.size() << " bytes" << std::endl;
