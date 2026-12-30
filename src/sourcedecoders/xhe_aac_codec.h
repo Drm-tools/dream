@@ -61,7 +61,8 @@ public:
     virtual void EncSetBitrate(int) {}
     virtual void EncUpdate(CAudioParam&) {}
     virtual bool EncIsStreaming() const { return true; }
-    virtual bool EncStartStreaming(const CAudioParam& AudioParam, int iSuperFrameBytes, std::vector<uint8_t>& staticConfig);
+    virtual bool EncStartStreaming(const CAudioParam& AudioParam, int iSuperFrameBytes, std::vector<uint8_t>& staticConfig,
+                                   int durationMs = 400, int targetBps = 0) override;
     virtual int EncStreamingSampleRate() const { return 48000; }
     virtual bool EncProcess(const _SAMPLE* pcm, size_t iNumInterleaved, std::vector<std::vector<uint8_t> >& frames);
     virtual std::string fileName(const CParameter&) const { return ""; }

@@ -130,11 +130,36 @@ Documentation
 Introduction
 ------------
 
+See the [Mode E guide](docs/MODE-E.md) for DRM+ reception and transmission.
+
 AAC / HE-AAC / xHE-AAC transmit: see [docs/TRANSMIT-AAC.md](docs/TRANSMIT-AAC.md).
-With a SoapySDR receiver selected, tune in kHz at the top of the DRM window.
+With a SoapySDR input running, the DRM30, DRM+, AM and FM windows show
+the tuned frequency in kHz and **SDR rate** in kS/s. The list comes from
+the driver. For a range, select a preset or type a value in kS/s and press
+Enter. For example, enter `1024` for 1.024 MS/s or `900.001` for 900001 S/s.
+Dream checks the driver's limits, gaps and step sizes. RTL-SDR starts at
+1 MS/s when available. The selected rate is the hardware rate. With libsoxr,
+Dream converts higher rates to the receiver's signal rate (192 kS/s in
+DRM+). Without libsoxr, the device must support the signal rate directly.
+For DRM30, AM and FM, set the processing bandwidth separately under
+**Settings → Sound Card → Signal Input → Sample Rate**.
+
+For DRM30, tune the SDR to the station frequency. Dream defaults to
+**I/Q Pos Zero** for direct SDR input and remembers the sound card channel
+separately. If an older configuration expects a nonzero IF, click **Center I/Q**
+to receive a centred signal. This changes the input path and leaves the
+tuner calibration unchanged. DRM+ already uses centred I/Q.
+
 Open **Gain** to adjust the stages reported by the radio. If the driver offers
-automatic gain, turn it off to use manual gain. These controls apply to the
-open stream. Changing input or sample rate can reset them to the radio defaults.
+automatic gain, turn it off to use manual gain. Radios that support frequency
+correction show **Gain / ppm**. Use a known reference to calibrate the receiver.
+An offset measured between two radios includes both oscillators.
+These controls apply to the open stream. Changing input or sample rate
+can reset them to the radio defaults.
+
+**System Evaluation → Volume** adjusts playback from −24 to +24 dB for
+both DRM30 and DRM+. Start at 0 dB. Reduce the gain if loud programmes
+overload the audio output. This adjustment leaves the RF gain unchanged.
 
 See [Ginga and NCLua](docs/GINGA.md) for interactive radio applications sent by WSCS.
 

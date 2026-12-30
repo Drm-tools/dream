@@ -200,3 +200,33 @@ if(USE_QT AND ENABLE_PLOT_TESTS)
     target_link_libraries(tst_plot PRIVATE Qt6::Widgets Qt6::Test)
     add_test(NAME widgets_plot COMMAND tst_plot -platform offscreen)
 endif()
+
+option(ENABLE_MODE_E_TESTS "Build DRM+ receiver and transmitter tests" OFF)
+if(ENABLE_MODE_E_TESTS)
+    enable_testing()
+    add_executable(tst_modee DreamTests/tst_modee.cpp src/modee/Channel.cpp)
+    target_include_directories(tst_modee PRIVATE src)
+    add_test(NAME modee COMMAND tst_modee)
+    add_executable(tst_modee_evaluation DreamTests/tst_modee_evaluation.cpp
+        src/modee/Channel.cpp src/modee/Modulator.cpp src/modee/Receiver.cpp)
+    target_include_directories(tst_modee_evaluation PRIVATE src)
+    if(WIN32)
+        target_link_libraries(tst_modee_evaluation PRIVATE "${fftw3_LIB}")
+    else()
+        target_link_libraries(tst_modee_evaluation PRIVATE PkgConfig::fftw3)
+    endif()
+    add_test(NAME modee_evaluation COMMAND tst_modee_evaluation)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME modee_mdi COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_mdi.py" $<TARGET_FILE:dream>)
+        if(ENABLE_VENDORED_FDK)
+            add_test(NAME modee_loopback COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream>
+                $<$<BOOL:${ENABLE_SNDFILE}>:--sndfile> $<$<BOOL:${ENABLE_SPEEXDSP}>:--speex>)
+        elseif(ENABLE_FAAC3 AND NOT ENABLE_FDK_AAC)
+            add_test(NAME modee_faac COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/DreamTests/modee_loopback.py" $<TARGET_FILE:dream> --faac)
+        endif()
+    endif()
+endif()

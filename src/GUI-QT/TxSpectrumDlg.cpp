@@ -17,7 +17,7 @@ static const auto LIVE = CGraphWidget::CURVE_1;
 static const auto MAXIMUM = CGraphWidget::CURVE_2;
 
 TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
-    : QDialog(parent), tx(tx)
+    : QDialog(parent), tx(tx), config(tx.sdrConfig())
 {
     setWindowTitle(tr("Dream — TX spectrum"));
     resize(800, 480);
@@ -31,7 +31,8 @@ TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
     for (int kHz : {25, 50, 100, 500})
         span->addItem(tr("%1 kHz").arg(kHz), kHz);
     span->addItem(tr("Full rate"), 0);
-    span->setCurrentIndex(1);
+    wideband = tx.isModeE();
+    span->setCurrentIndex(wideband ? 3 : 1);
     tools->addWidget(span);
     hold = new QCheckBox(tr("Peak hold"));
     hold->setToolTip(tr("Keep the highest level observed in each FFT bin (orange)."));
@@ -76,7 +77,7 @@ TxSpectrumDlg::TxSpectrumDlg(CTx& tx, QWidget* parent)
 void TxSpectrumDlg::showEvent(QShowEvent* event)
 {
     QDialog::showEvent(event);
-    tx.sdrConfig().levels->spectrum.request();
+    config.levels->spectrum.request();
     timer->start(200);
     refresh();
 }
@@ -89,7 +90,10 @@ void TxSpectrumDlg::hideEvent(QHideEvent* event)
 
 void TxSpectrumDlg::refresh()
 {
-    auto& config = tx.sdrConfig();
+    if (wideband != tx.isModeE()) {
+        wideband = tx.isModeE();
+        span->setCurrentIndex(wideband ? 3 : 1);
+    }
     auto& tap = config.levels->spectrum;
     const unsigned current = tap.session.load();
     const bool enabled = !config.device.empty();

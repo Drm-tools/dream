@@ -52,8 +52,22 @@ public:
         CTRx& ntrx,
         CFileMenu* pFileMenu,
         QWidget* parent = 0);
-    /* the worker thread is reading from the device while transmitting */
-    void SetInputDeviceEnabled(bool b) { menuInputDev->setEnabled(b); }
+
+    void setModeE(bool wide) {
+        // The Mode E input selector owns the SDR. Playback follows the codec.
+        menuSigInput->setEnabled(!wide);
+        menuOutputSampleRate->setEnabled(!wide);
+    }
+    QList<QAction*> inputDevices() const { return menuInputDev->actions(); }
+
+    // Mode E playback follows the decoded rate. Reuse the same device
+    // and channel actions without offering a conflicting rate selector.
+    QMenu* playbackMenu(QWidget* parent) {
+        auto menu = new QMenu(tr("Audio Output"),parent);
+        menu->addMenu(menuOutputDev);
+        menu->addMenu(menuOutputChannel);
+        return menu;
+    }
 
 protected:
     CTRx&               trx;
@@ -107,9 +121,16 @@ class CFileMenu : public QMenu
 
 public:
     CFileMenu(CTRx& ntrx, QMainWindow* parent, QMenu* menuInsertBefore);
+    void setModeE(bool enabled) { modeE = enabled; }
+    void setInputEnabled(bool enabled) {
+        actionOpenFile->setEnabled(enabled);
+        actionCloseFile->setEnabled(enabled);
+    }
+    QString chooseRecording(const QString& path);
 
 protected:
     CTRx&               trx;
+    bool modeE = false;
     QAction*			actionOpenFile;
     QAction*			actionCloseFile;
 
@@ -119,6 +140,7 @@ public slots:
 
 signals:
     void soundFileChanged(QString);
+    void modeEFileChanged(QString);
 };
 
 #endif

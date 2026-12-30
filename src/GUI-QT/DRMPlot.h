@@ -188,6 +188,7 @@ public:
 	/* This function has to be called before chart can be used! */
     void SetRecObj(CRx* pNDRMRec) {pDRMRec = pNDRMRec;}
 
+    static bool supportsModeE(ECharType type);
 	void SetupChart(const ECharType eNewType);
 	ECharType GetChartType() const { return CurCharType; }
 	void UpdateAnalogBWMarker();
@@ -240,6 +241,7 @@ protected:
 	void SetupSNRAudHist();
 	void SetupPSD();
 	void SetupSNRSpectrum();
+    void SetupInputAxis();
 	void SetupInpSpec();
 	void SetupFACConst();
 	void SetupSDCConst(const ECodScheme eNewCoSc);

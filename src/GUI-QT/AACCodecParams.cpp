@@ -26,93 +26,61 @@
  *
 \******************************************************************************/
 
-#include <QPushButton>
-#include <QString>
-#include <QLabel>
-#include <QRadioButton>
-#include <QButtonGroup>
-#include <QLayout>
 #include "AACCodecParams.h"
-#include "DialogUtil.h"
-#include "../util-QT/Util.h"
-#include "../DrmTransmitter.h"
-#ifdef HAVE_LIBFDK_AAC
-# include "../sourcedecoders/fdk_aac_codec.h"
-#endif
+#include "../sourcedecoders/AudioCodec.h"
+#include <QSignalBlocker>
 
-AACCodecParams::AACCodecParams(CSettings& Settings, CParameter& Parameters,
-	int iShortID, QWidget* parent)
-	:
-	QDialog(parent), Settings(Settings), Parameters(Parameters),
-	iShortID(iShortID), bWasVisible(false), bLastPositionValid(false)
+AACCodecParams::Capabilities AACCodecParams::capabilities()
 {
-	setAttribute(Qt::WA_QuitOnClose, false);
-	setupUi(this);
+    auto* encoder = CAudioCodec::GetEncoder(CAudioParam::AC_AAC, true);
+    if (!encoder) return {false, false, false};
+    // Ask the selected backend for its fallbacks without opening a stream.
+    CAudioParam probe;
+    probe.eAudioMode = CAudioParam::AM_P_STEREO;
+    probe.eSBRFlag = CAudioParam::SB_USED;
+    encoder->EncUpdate(probe);
+    const bool sbr = probe.eSBRFlag == CAudioParam::SB_USED;
+    return {probe.eAudioMode != CAudioParam::AM_MONO, sbr,
+            sbr && probe.eAudioMode == CAudioParam::AM_P_STEREO};
+}
 
-	/* Recover window size and position */
-	CWinGeom s;
-	Settings.Get("Codec Dialog", s);
-	if (s.iXPos && s.iYPos)
-		move(s.iXPos, s.iYPos);
+AACCodecParams::AACCodecParams(CSettings& settings, QWidget* parent)
+    : QDialog(parent), Settings(settings), supported(capabilities()),
+      bWasVisible(false), bLastPositionValid(false)
+{
+    setAttribute(Qt::WA_QuitOnClose, false);
+    setupUi(this);
 
-    QString strWebSite("https://www.iis.fraunhofer.de/en/ff/amm/prod/audiocodec/audiocodecs/heaac.html");
-    LabelInfoDescription->setText(tr("AAC / HE-AAC / HE-AAC v2 (DRM)"));
-    LabelInfoVersion->setText("FDK AAC 2.0.3 (960 transform, DRM)");
-	LabelInfoWebSite->setText(Linkify(strWebSite));
+    CWinGeom s;
+    Settings.Get("Codec Dialog", s);
+    if (s.iXPos && s.iYPos)
+        move(s.iXPos, s.iYPos);
 
-	Parameters.Lock();
-	/* Channels */
-    switch (Parameters.Service[size_t(iShortID)].AudioParam.eAudioMode)
-	{
-    case CAudioParam::AM_MONO:
-		RadioButtonChannelsMono->setChecked(true);
-		break;
-    case CAudioParam::AM_STEREO:
-		RadioButtonChannelsStereo->setChecked(true);
-		break;
-    case CAudioParam::AM_P_STEREO:
-        RadioButtonChannelsParametricStereo->setChecked(true);
-        break;
-    case CAudioParam::AM_RESERVED:
-        ;
-    }
-    /* Sample Rate */
-    switch (Parameters.Service[size_t(iShortID)].AudioParam.eAudioSamplRate)
-	{
-    case CAudioParam::AS_12KHZ:
-        RadioButton12kHz->setChecked(true);
-		break;
-    case CAudioParam::AS_24KHZ:
-        RadioButton24kHz->setChecked(true);
-		break;
-    case CAudioParam::AS_9_6KHZ:
-    case CAudioParam::AS_16KHZ:
-    case CAudioParam::AS_19_2KHZ:
-    case CAudioParam::AS_32KHZ:
-    case CAudioParam::AS_38_4KHZ:
-    case CAudioParam::AS_48KHZ:
-        break;
-	}
-    /* options */
-    CheckBoxSBR->setCheckState(Parameters.Service[size_t(iShortID)].AudioParam.eSBRFlag?Qt::Checked:Qt::Unchecked);
-	Parameters.Unlock();
-
-	/* Connections */
-connect(ButtonGroupChannels, &QButtonGroup::idClicked,
-        this, &AACCodecParams::OnButtonGroupChannels);
-
-connect(ButtonGroupSampleRate, &QButtonGroup::idClicked,
-        this, &AACCodecParams::OnButtonGroupSampleRate);
-    connect(CheckBoxSBR, SIGNAL(toggled(bool)),		this, SLOT(OnCheckBoxSBR(bool)));
+    auto* encoder = CAudioCodec::GetEncoder(CAudioParam::AC_AAC, true);
+    LabelInfoVersion->setText(encoder ? QString::fromStdString(encoder->EncGetVersion()) : tr("Unavailable"));
+    RadioButtonChannelsStereo->setEnabled(supported.stereo);
+    RadioButtonChannelsParametricStereo->setEnabled(supported.ps);
 
     ButtonGroupChannels->addButton(RadioButtonChannelsMono, CAudioParam::AM_MONO);
     ButtonGroupChannels->addButton(RadioButtonChannelsStereo, CAudioParam::AM_STEREO);
     ButtonGroupChannels->addButton(RadioButtonChannelsParametricStereo, CAudioParam::AM_P_STEREO);
-
     ButtonGroupSampleRate->addButton(RadioButton12kHz, CAudioParam::AS_12KHZ);
     ButtonGroupSampleRate->addButton(RadioButton24kHz, CAudioParam::AS_24KHZ);
+    ButtonGroupSampleRate->addButton(RadioButton48kHz, CAudioParam::AS_48KHZ);
 
-    ApplyConstraints();
+    connect(ButtonGroupChannels, &QButtonGroup::idClicked, this, [this](int id) {
+        audio.eAudioMode = static_cast<CAudioParam::EAudioMode>(id);
+        applyEdit();
+    });
+    connect(ButtonGroupSampleRate, &QButtonGroup::idClicked, this, [this](int id) {
+        audio.eAudioSamplRate = static_cast<CAudioParam::EAudSamRat>(id);
+        if (id == CAudioParam::AS_48KHZ) audio.eSBRFlag = CAudioParam::SB_NOT_USED;
+        applyEdit();
+    });
+    connect(CheckBoxSBR, &QCheckBox::toggled, this, [this](bool checked) {
+        audio.eSBRFlag = checked ? CAudioParam::SB_USED : CAudioParam::SB_NOT_USED;
+        applyEdit();
+    });
 }
 
 AACCodecParams::~AACCodecParams()
@@ -140,85 +108,50 @@ void AACCodecParams::reject()
 	QDialog::reject();
 }
 
-void AACCodecParams::OnButtonGroupChannels(int iID)
+void AACCodecParams::applyEdit()
 {
-    Parameters.Lock();
-    Parameters.Service[size_t(iShortID)].AudioParam.eAudioMode = static_cast<CAudioParam::EAudioMode>(iID);
-    Parameters.Service[size_t(iShortID)].AudioParam.bParamChanged = true;
-	Parameters.Unlock();
-    ApplyConstraints();
+    // PS requires SBR. Mode E permits a 48 kHz core only for AAC-LC.
+    if (audio.eAudioMode == CAudioParam::AM_P_STEREO)
+        audio.eSBRFlag = CAudioParam::SB_USED;
+    if ((modeE && audio.eSBRFlag == CAudioParam::SB_USED) ||
+        (!modeE && audio.eAudioMode == CAudioParam::AM_STEREO))
+        audio.eAudioSamplRate = CAudioParam::AS_24KHZ;
+    updateControls();
+    emit parametersChanged(audio);
 }
 
-void AACCodecParams::OnButtonGroupSampleRate(int iID)
+void AACCodecParams::Refresh(const CAudioParam& ap, bool wideband)
 {
-	Parameters.Lock();
-    Parameters.Service[size_t(iShortID)].AudioParam.eAudioSamplRate =  static_cast<CAudioParam::EAudSamRat>(iID);
-    Parameters.Service[size_t(iShortID)].AudioParam.bParamChanged = true;
-	Parameters.Unlock();
-    ApplyConstraints();
+    audio = ap;
+    modeE = wideband;
+    if (!supported.stereo) audio.eAudioMode = CAudioParam::AM_MONO;
+    if (!supported.ps && audio.eAudioMode == CAudioParam::AM_P_STEREO)
+        audio.eAudioMode = CAudioParam::AM_STEREO;
+    if (!supported.sbr) audio.eSBRFlag = CAudioParam::SB_NOT_USED;
+    if (!modeE && audio.eAudioMode == CAudioParam::AM_STEREO)
+        audio.eAudioSamplRate = CAudioParam::AS_24KHZ;
+    if (ap.eAudioMode != audio.eAudioMode || ap.eAudioSamplRate != audio.eAudioSamplRate ||
+        ap.eSBRFlag != audio.eSBRFlag)
+        emit parametersChanged(audio);
+    updateControls();
 }
 
-void AACCodecParams::OnCheckBoxSBR(bool checked)
+void AACCodecParams::updateControls()
 {
-	Parameters.Lock();
-    Parameters.Service[size_t(iShortID)].AudioParam.eSBRFlag = checked?CAudioParam::SB_USED:CAudioParam::SB_NOT_USED;
-    Parameters.Service[size_t(iShortID)].AudioParam.bParamChanged = true;
-	Parameters.Unlock();
-    ApplyConstraints();
-}
-
-/* DRM rules (ETSI ES 201 980 5.4.1, 5.4.3): stereo needs the 24 kHz AAC sampling rate, and
-   parametric stereo is a tool of the SBR layer. Show what is possible and fix up the rest. */
-void AACCodecParams::ApplyConstraints(void)
-{
-    Parameters.Lock();
-    CAudioParam& ap = Parameters.Service[iShortID].AudioParam;
-    bool bChanged = false;
-    if (ap.eAudioMode == CAudioParam::AM_STEREO && ap.eAudioSamplRate != CAudioParam::AS_24KHZ)
-    {
-        ap.eAudioSamplRate = CAudioParam::AS_24KHZ;
-        bChanged = true;
-    }
-    if (ap.eAudioMode == CAudioParam::AM_P_STEREO && ap.eSBRFlag != CAudioParam::SB_USED)
-    {
-        ap.eSBRFlag = CAudioParam::SB_USED;
-        bChanged = true;
-    }
-    if (bChanged)
-        ap.bParamChanged = true;
-    const CAudioParam::EAudioMode eMode = ap.eAudioMode;
-    const CAudioParam::EAudSamRat eRate = ap.eAudioSamplRate;
-    const bool bSBR = ap.eSBRFlag == CAudioParam::SB_USED;
-    Parameters.Unlock();
-
-    const bool b12 = RadioButton12kHz->blockSignals(true);
-    const bool b24 = RadioButton24kHz->blockSignals(true);
-    const bool bS = CheckBoxSBR->blockSignals(true);
-    RadioButton12kHz->setChecked(eRate == CAudioParam::AS_12KHZ);
-    RadioButton24kHz->setChecked(eRate == CAudioParam::AS_24KHZ);
-    RadioButton12kHz->setEnabled(eMode != CAudioParam::AM_STEREO);
-    CheckBoxSBR->setChecked(bSBR);
-    CheckBoxSBR->setEnabled(eMode != CAudioParam::AM_P_STEREO);
-    RadioButton12kHz->blockSignals(b12);
-    RadioButton24kHz->blockSignals(b24);
-    CheckBoxSBR->blockSignals(bS);
-}
-
-void AACCodecParams::Refresh(void)
-{
-    Parameters.Lock();
-    const CAudioParam::EAudioMode eMode = Parameters.Service[iShortID].AudioParam.eAudioMode;
-    Parameters.Unlock();
-    const bool bM = RadioButtonChannelsMono->blockSignals(true);
-    const bool bS = RadioButtonChannelsStereo->blockSignals(true);
-    const bool bP = RadioButtonChannelsParametricStereo->blockSignals(true);
-    RadioButtonChannelsMono->setChecked(eMode == CAudioParam::AM_MONO);
-    RadioButtonChannelsStereo->setChecked(eMode == CAudioParam::AM_STEREO);
-    RadioButtonChannelsParametricStereo->setChecked(eMode == CAudioParam::AM_P_STEREO);
-    RadioButtonChannelsMono->blockSignals(bM);
-    RadioButtonChannelsStereo->blockSignals(bS);
-    RadioButtonChannelsParametricStereo->blockSignals(bP);
-    ApplyConstraints();
+    const bool ps = audio.eAudioMode == CAudioParam::AM_P_STEREO;
+    const bool sbr = audio.eSBRFlag == CAudioParam::SB_USED;
+    const QSignalBlocker block(CheckBoxSBR);
+    if (auto* channel = ButtonGroupChannels->button(audio.eAudioMode)) channel->setChecked(true);
+    if (auto* rate = ButtonGroupSampleRate->button(audio.eAudioSamplRate)) rate->setChecked(true);
+    RadioButton12kHz->setEnabled(!modeE && audio.eAudioMode != CAudioParam::AM_STEREO);
+    RadioButton48kHz->setEnabled(modeE && !ps);
+    CheckBoxSBR->setChecked(sbr);
+    CheckBoxSBR->setEnabled(supported.sbr && !ps);
+    const int core = audio.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12 :
+                     audio.eAudioSamplRate == CAudioParam::AS_48KHZ ? 48 : 24;
+    LabelPcmRate->setText(tr("%1 kHz").arg(sbr ? core * 2 : core));
+    LabelInfoDescription->setText(ps ? tr("HE-AAC v2 (parametric stereo)") :
+                                  sbr ? tr("HE-AAC (SBR)") : tr("AAC-LC"));
 }
 
 void AACCodecParams::Toggle(void)

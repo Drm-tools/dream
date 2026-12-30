@@ -56,6 +56,8 @@
 
 
 /* Classes ********************************************************************/
+namespace modee { struct AudioOptions; }
+class QSpinBox;
 class CTx;
 class SoapyTxButton;
 class CSoundCardSelMenu;
@@ -74,8 +76,26 @@ protected:
 	void EnableAllControlsForSet();
 	void TabWidgetEnableTabs(QTabWidget* tabWidget, bool enable);
 
+    void initModeE();
+    bool prepareModeE();
+    void prepareNarrowband();
+    void updateModeEProfile();
+    modee::AudioOptions modeEAudio() const;
+    void selectAudioFile(const QString& path);
+    void chooseIQFile();
+    void updateOutput();
+    QComboBox* modeEInput;
+    QWidget* fileOutput;
+    QLineEdit* iqPath;
+    QLineEdit* modeESlide;
+    QComboBox *modeECodec, *modeEChannels;
+    QSpinBox* modeEBitrate;
+    bool aacStereo = false;
+    QLabel *profile, *capacity;
     CTx&                tx; /* Working thread object */
 #ifdef HAVE_SDR_TX
+    QLabel* outputLabel;
+    QComboBox* destination;
     SoapyTxButton* sdrButton = nullptr;
 #endif
 	CAboutDlg			AboutDlg;

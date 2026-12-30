@@ -1,5 +1,7 @@
 #include "crx.h"
+#include "../modee/Evaluation.h"
 #include "qeventloop.h"
+#include <QThread>
 #ifdef USE_CONSOLEIO
 # include "../linux/ConsoleIO.h"
 #endif
@@ -31,8 +33,8 @@ CRx::run()
     try
     {
         const int startupKhz = rx.GetFrequency();
-        const bool direct = !inputIsRSCI() && rx.InputIsTuner();
-        const bool remote = rx.GetRSIIn()->GetOutEnabled();
+        const bool direct = !narrowbandIdle() && !inputIsRSCI() && rx.InputIsTuner();
+        const bool remote = !narrowbandIdle() && rx.GetRSIIn()->GetOutEnabled();
         if (startupKhz != -1) {
             if (direct)
                 rx.SetFrequency(startupKhz); // Also forwards to RSCI, if enabled.
@@ -41,7 +43,7 @@ CRx::run()
         }
         // A remote receiver owns its frequency. Do not replace it with a
         // local CAT readback or send a tuning command to an external rig.
-        bool syncRig = !direct && !remote && !inputIsRSCI();
+        bool syncRig = !narrowbandIdle() && !direct && !remote && !inputIsRSCI();
 
 #ifdef USE_CONSOLEIO
         if (rx.GetSettings() != nullptr)
@@ -54,6 +56,28 @@ CRx::run()
 
         do
         {
+            // Release the selected device before acknowledging Stop or a
+            // mode switch. Both input paths use this worker while idle.
+            if (narrowbandIdle()) {
+                rx.CloseSoundInterfaces();
+                auto previous = InputPath::Running;
+                while (narrowbandIdle() && !quitting) {
+                    const auto current = path.load();
+                    if (current != previous) {
+                        previous = current;
+                        emit inputReady();
+                    }
+                    eventLoop.processEvents();
+                    QThread::msleep(20);
+                }
+                if (quitting) break;
+                // Stop detaches the sound interface. Restarting with a new
+                // source already reattached it. Otherwise reopen the previous
+                // sound device or file when returning from DRM+.
+                if (!rx.GetReceiveData()->GetSoundInterface() && !inputIsRSCI())
+                    rx.SetInputDevice(rx.GetInputDevice());
+                if (previous == InputPath::ModeE) rx.SetReceiverMode(RM_DRM);
+            }
             rx.InitReceiverMode();
             rx.SetInStartMode();
 
@@ -92,11 +116,11 @@ CRx::run()
                 eRunState = CConsoleIO::Update();
 #endif
             }
-            while (eRunState == RUNNING);
+            while (eRunState == RUNNING && !narrowbandIdle() && !quitting);
 
             /* Restore some parameter previously set by SetInput() */
         }
-        while (eRunState == RESTART);
+        while ((eRunState == RESTART || narrowbandIdle()) && !quitting);
 
         rx.CloseSoundInterfaces();
 
@@ -144,8 +168,10 @@ void CRx::SetInputDevice(QString s)
 void CRx::SetInputDevice(string s)
 {
     rx.SetInputDevice(s);
+    emit InputChannelChanged(int(rx.GetReceiveData()->GetInChanSel()));
+    if (path == InputPath::Paused) path = InputPath::Running;
     eRunState = RESTART;
-    QString id = QString::fromStdString(rx.GetInputDevice());
+    QString id = QString::fromStdString(s.empty() ? rx.GetInputDevice() : s);
     emit InputDeviceChanged(id);
     emit soundFileChanged(id); // TODO only send if it is a file!!!
 }
@@ -190,8 +216,35 @@ void CRx::Restart()
     Start();
 }
 
+void CRx::setModeE(bool enabled)
+{
+    if (!enabled) modeEControl.stop = true;
+    path = enabled ? InputPath::ModeE : InputPath::Running;
+}
+
+void CRx::runModeE(modee::Options options)
+{
+    // Called via a queued invocation on the same worker as DRM, AM and FM.
+    if (!isModeE() || quitting) return;
+#ifdef USE_SOAPYSDR
+    options.sdrControls = &modeESdr;
+#endif
+    options.playback = rx.GetWriteData();
+    options.parameters = rx.GetParameters();
+    options.decoder = rx.GetDataDecoder();
+    try {
+        const int result = modee::run(options, modeEControl);
+        emit modeEFinished(modeEControl.stop ? tr("Stopped") :
+            result ? tr("No Mode E signal found") : tr("End of recording"));
+    } catch (const std::exception& e) {
+        emit modeEFinished(QString::fromLocal8Bit(e.what()));
+    }
+}
+
 void CRx::Stop()
 {
+    quitting = true;
+    modeEControl.stop = true;
     eRunState = STOP_REQUESTED;
 }
 
@@ -210,8 +263,31 @@ CParameter*	CRx::GetParameters()
     return rx.GetParameters();
 }
 
+namespace {
+void modeESpectrum(const modee::Status& status, bool average, CVector<_REAL>& data, CVector<_REAL>& scale)
+{
+    const auto& e = status.evaluation;
+    const int size = e ? modee::N : 0;
+    data.Init(size);
+    scale.Init(size);
+    for (int i = 0; i < size; ++i) {
+        data[i] = average ? e->psd[i] : e->spectrum[i];
+        scale[i] = (i-size/2)*(modee::SampleRate/1000.)/size;
+    }
+}
+
+void constellation(const modee::Status& status, std::vector<std::complex<float>> modee::Evaluation::*field,
+                   CVector<_COMPLEX>& points)
+{
+    const auto* e = status.evaluation.get();
+    points.Init(e ? int((e->*field).size()) : 0);
+    if (e) std::copy((e->*field).begin(),(e->*field).end(),points.begin());
+}
+}
+
 void    CRx::GetInputPSD(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
+    if (isModeE()) return modeESpectrum(modeEProgress.status,true,vecrData,vecrScale);
     rx.GetReceiveData()->GetInputPSD(vecrData, vecrScale);
 }
 
@@ -222,6 +298,7 @@ void    CRx::GetPowDenSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 
 void    CRx::GetInputSpec(CVector<_REAL>& vecrData, CVector<_REAL>& vecrScale)
 {
+    if (isModeE()) return modeESpectrum(modeEProgress.status,false,vecrData,vecrScale);
     rx.GetReceiveData()->GetInputSpec(vecrData, vecrScale);
 }
 
@@ -258,16 +335,19 @@ _REAL CRx::ConvertFrequency(_REAL rFrequency, bool bInvert) const
 
 void CRx::GetMSCMLCVectorSpace(CVector<_COMPLEX>& v)
 {
+    if (isModeE()) return constellation(modeEProgress.status,&modee::Evaluation::msc,v);
     rx.GetMSCMLC()->GetVectorSpace(v);
 }
 
 void CRx::GetSDCMLCVectorSpace(CVector<_COMPLEX>& v)
 {
+    if (isModeE()) return constellation(modeEProgress.status,&modee::Evaluation::sdc,v);
     rx.GetSDCMLC()->GetVectorSpace(v);
 }
 
 void CRx::GetFACMLCVectorSpace(CVector<_COMPLEX>& v)
 {
+    if (isModeE()) return constellation(modeEProgress.status,&modee::Evaluation::fac,v);
     rx.GetFACMLC()->GetVectorSpace(v);
 }
 
@@ -494,6 +574,7 @@ void CRx::SetReverberationEffect(bool b)
 
 void CRx::SetReceiverMode(ERecMode e)
 {
+    if (path == InputPath::Paused) path = InputPath::Running;
     rx.SetReceiverMode(e);
     eRunState = RESTART;
 }

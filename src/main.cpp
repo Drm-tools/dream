@@ -41,13 +41,18 @@
 #include "DrmTransmitter.h"
 #include "DrmSimulation.h"
 #include "util/Settings.h"
+#include "modee/Session.h"
+#include "modee/TxSession.h"
 #include <iostream>
 #include <ctime>
+
 
 int main(int argc, char **argv) {
   try {
     CSettings Settings;
     Settings.Load(argc, argv);
+    if (Settings.Get("command", "mode-e", false)) return Settings.Get("command", "mode") == "transmit"
+          ? modee::txConsole(Settings) : modee::console(Settings);
 
     string mode = Settings.Get("command", "mode", string());
     if (mode == "receive") {
