@@ -106,6 +106,11 @@ For a Debian package, install the build dependencies from `debian/control`
 with `sudo apt build-dep .`, prepare the submodule as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
 
+For a Fedora package, install `rpm-build`, prepare the submodule as above, commit
+your changes and run `linux/make-srpm.sh`, `sudo dnf builddep dream.spec` and
+`rpmbuild --rebuild --nosignature rpm/*.src.rpm`. The package is not signed: install it
+with `sudo dnf install ./dream-*.rpm`, because `rpm -i` refuses it on Fedora 45.
+
 ### Transmitting an audio file
 
 Tick **Audio from file** in the transmitter window and choose a WAV, FLAC, Ogg
