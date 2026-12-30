@@ -26,7 +26,7 @@
 #include <QSlider>
 #include <QTabBar>
 #include <QVBoxLayout>
-#include <qwt_thermo.h>
+#include "Gauges.h"
 #include "DialogUtil.h"
 #include "SoundCardSelMenu.h"
 #include "../util/FileTyper.h"
@@ -238,11 +238,10 @@ CInputTab::CInputTab(CRx& nrx, CSettings& Settings, CFileMenu* pFileMenu, QWidge
     pInUse = new QLabel;
     pInUse->setTextInteractionFlags(Qt::TextSelectableByMouse);
     pInUse->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    pLevel = new QwtThermo;
+    pLevel = new CLevelMeter;
     pLevel->setOrientation(Qt::Horizontal);
-    pLevel->setScalePosition(QwtThermo::TrailingScale);
+    pLevel->setScalePosition(CLevelMeter::TrailingScale);
     pLevel->setScale(-50.0, 0.0);
-    pLevel->setAlarmEnabled(true);
     pLevel->setAlarmLevel(-12.5);
     QPalette newPalette = palette();
     newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));

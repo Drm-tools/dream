@@ -8,6 +8,7 @@ dream
 qrc_icons.cpp
 build
 build/
+/rpm/
 dream-qt6.kdev4
 debian/.debhelper
 debian/debhelper-build-stamp
@@ -61,7 +62,9 @@ cmake_install.cmake
 #Qt Creator junk
 CMakeLists.txt.user
 
-# Pinned Qwt sources unpacked for release builds
-/libs/qwt-6.3.0/
-/qwt_6.3.0.orig.tar.bz2
 /obj-*/
+
+Desktop.ini
+desktop.ini
+
+rpm/*

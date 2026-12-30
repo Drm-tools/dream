@@ -589,7 +589,7 @@ CMOTDABEnc::Reset()
 /******************************************************************************\
 * Decoder                                                                      *
 \******************************************************************************/
-CMOTDABDec::CMOTDABDec():MOTmode (unknown), MOTHeaders(),
+CMOTDABDec::CMOTDABDec(bool directoryOnly):directoryOnly(directoryOnly), MOTmode (unknown), MOTHeaders(),
 MOTDirectoryEntity(), MOTDirComprEntity(),
 MOTDirectory(), MOTCarousel(), qiNewObjects()
 {
@@ -638,6 +638,8 @@ CMOTDABDec::DeliverIfReady(TTransportID TransportID)
 	CMOTObject & o = MOTCarousel[TransportID];
 	if ((!o.bComplete) && o.bHasHeader && o.Body.Ready())
 	{
+		if (directoryOnly && o.Body.vecData.Size() != o.iBodySize)
+			return;
 		o.bComplete = true;
 		if (o.Body.IsZipped())
 		{
@@ -645,6 +647,10 @@ CMOTDABDec::DeliverIfReady(TTransportID TransportID)
 				/* Can't unzip so change the filename */
 				o.strName = string(o.strName.c_str()) + ".gz";
 		}
+		// Directory clients read a consistent snapshot. Never queue individual
+		// objects or write a broadcaster-provided filename to disk for them.
+		if (directoryOnly)
+			return;
 		//cerr << o << endl;;
 		ostringstream ss; ss << o << endl;
 #ifdef QT_CORE_LIB
@@ -867,7 +873,6 @@ CMOTDABDec::AddDataUnit(CVector < _BINARY > &vecbiNewData)
 				if (MOTDirectory.TransportID != TransportID)
 				{
 					/* we never got all the previous directory */
-					cout << " we never got all the previous directory " << TransportID << ", " << MOTDirectory.  TransportID << endl;
 					MOTDirectory.Reset();
 					MOTDirectory.TransportID = TransportID;
 					MOTDirectoryEntity.Reset();

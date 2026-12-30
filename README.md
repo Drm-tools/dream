@@ -8,8 +8,125 @@
  
 Originally written by Volker Fischer and Alexander Kurpiers
  
-Additional contributions by Stephane Fillod, Andrea Russo, Julian Cable, Mark J Fine, David Flamand, Andrew Murphy, Oliver Haffenden, Tomi Manninen, Robert Kesterson
+Additional contributions by Julian Cable, Rafael Diniz, Stephane Fillod, Mark J Fine, David Flamand, Oliver Haffenden, Peter Adam Homolya, Robert Kesterson, Adam Kiss, Tomi Manninen, Andrew Murphy, and Andrea Russo 
    
+Dream is a free software receiver and transmitter for Digital Radio Mondiale
+(DRM). It runs on Linux, Windows and macOS, with a Qt 6 interface or on the console.
+
+[Features](#features) ·
+[New since release 2.3](#new-since-release-23) ·
+[Documentation](#documentation) ·
+[Building](#building-the-qt-6-application) ·
+[Releases](https://github.com/Drm-tools/dream/releases)
+
+Features
+--------
+
+Items marked * need an optional library, see [Build options](#build-options).
+
+**Receiver**
+
+- DRM robustness modes A to D, 4.5 to 20 kHz bandwidth
+- AAC, HE-AAC, xHE-AAC and Opus audio*
+- Analogue AM, LSB, USB, CW and FM, with noise reduction and AMSS decoding
+- Text messages, Journaline, MOT slideshow, programme guide (EPG),
+  broadcast websites* and Ginga applications (with an external player)
+- Station list, live schedule and alternative frequencies (AFS)
+- System Evaluation: signal values and charts of spectrum, SNR, constellations,
+  impulse response and their history
+- Reception log, with GPS position*
+
+**Transmitter**
+
+- DRM modes A to D with AAC, HE-AAC, xHE-AAC or Opus audio*, text messages
+  and slideshow
+- Audio from a sound card, a file or standard input
+- Modulator for a ready-made multiplex from a content server (MDI)
+- Real or I/Q output to a sound card or standard output, or directly to an
+  SDR transmitter*
+
+**Inputs, outputs and control**
+
+- Sound with PulseAudio, ALSA, JACK or PortAudio*, or the built-in Windows driver
+- SoapySDR radios*
+- Recordings in WAV, FLAC and other formats*
+- MDI and RSCI over the network or from files, including pcap captures*
+- Remote control of receivers with Hamlib*
+
+New since release 2.3
+---------------------
+
+Release 2.3 repaired xHE-AAC reception. The features below were added to the
+`main` branch after it, on the way to 2.4.0.
+
+**Transmitting**
+
+- AAC, HE-AAC, HE-AAC v2 and xHE-AAC encoding with the DRM fork of fdk-aac
+  ([guide](docs/TRANSMIT-AAC.md),
+  [#54](https://github.com/Drm-tools/dream/pull/54)). FAAC and FAAD3 can be
+  used for AAC instead ([#100](https://github.com/Drm-tools/dream/pull/100)).
+- MDI input: Dream modulates the multiplex of a content server
+  ([usage](docs/TRANSMIT-AAC.md#mdi-input---mdiin),
+  [#54](https://github.com/Drm-tools/dream/pull/54))
+- Direct transmission with SoapySDR radios, for audio and MDI
+  ([guide](docs/SOAPY-TX.md),
+  [#69](https://github.com/Drm-tools/dream/pull/69))
+- Spectrum, occupied bandwidth and peak level of the transmitted I/Q
+  ([guide](docs/SOAPY-TX.md#checking-the-transmitted-iq),
+  [#77](https://github.com/Drm-tools/dream/pull/77))
+- Separate IF gain and RF amplifier controls for the HackRF, and channel and
+  loudness settings for xHE-AAC
+  ([#102](https://github.com/Drm-tools/dream/pull/102))
+- Programme audio from a file, once or repeated
+  ([usage](#transmitting-an-audio-file),
+  [#85](https://github.com/Drm-tools/dream/pull/85))
+
+**Receiving**
+
+- SoapySDR input ([#28](https://github.com/Drm-tools/dream/pull/28)), with
+  tuning and gain in the DRM window
+  ([#102](https://github.com/Drm-tools/dream/pull/102))
+- Ginga-NCL interactive applications ([guide](docs/GINGA.md),
+  [#117](https://github.com/Drm-tools/dream/pull/117))
+- The broadcast website viewer works again, now with Qt WebEngine
+  ([#64](https://github.com/Drm-tools/dream/pull/64))
+- Fixes for AMSS, Opus and programme guide decoding
+  ([#83](https://github.com/Drm-tools/dream/pull/83),
+  [#92](https://github.com/Drm-tools/dream/pull/92)), pcap input
+  ([#63](https://github.com/Drm-tools/dream/pull/63)) and audio stalls
+  ([#80](https://github.com/Drm-tools/dream/pull/80))
+
+**Program and packages**
+
+- Qt 6 and CMake ([#76](https://github.com/Drm-tools/dream/pull/76))
+- Several sound systems in one build
+  ([#28](https://github.com/Drm-tools/dream/pull/28))
+- Editor for `Dream.ini` under **Settings → Settings File…**
+  ([#96](https://github.com/Drm-tools/dream/pull/96))
+- Console use in scripts: audio and signal through standard input and output,
+  and on Linux the receiver status as JSON with `--status-file`
+  ([#54](https://github.com/Drm-tools/dream/pull/54))
+- Automatic builds for Windows x64, Ubuntu 26.04 (amd64) and Debian 13 (amd64
+  and arm64) ([#66](https://github.com/Drm-tools/dream/pull/66),
+  [#76](https://github.com/Drm-tools/dream/pull/76))
+
+DRM+ (robustness mode E) is not in `main` yet. It is in the pre-releases from
+2.4.0pre18, see the
+[Mode E guide](https://github.com/Drm-tools/dream/blob/2.4.0pre23/docs/MODE-E.md).
+
+See more in the [ChangeLog](ChangeLog).
+
+Documentation
+-------------
+
+| Document | Contents |
+| --- | --- |
+| [AAC, HE-AAC and xHE-AAC transmit](docs/TRANSMIT-AAC.md) | Building the codecs, FAAC and FAAD3, settings, limits, MDI input |
+| [Direct SDR transmission](docs/SOAPY-TX.md) | Supported radios, gain and level, TX spectrum, clock correction, command line |
+| [Ginga interactive radio](docs/GINGA.md) | Installing a player, receiving and transmitting applications |
+| [MDI input design](docs/MDI-INPUT-DESIGN.md) | For developers: how the modulator follows a content server |
+| [Windows package](windows/README.txt) | Running the ZIP, SDR drivers and firmware |
+
 Introduction
 ------------
 
@@ -18,6 +135,8 @@ With a SoapySDR receiver selected, tune in kHz at the top of the DRM window.
 Open **Gain** to adjust the stages reported by the radio. If the driver offers
 automatic gain, turn it off to use manual gain. These controls apply to the
 open stream. Changing input or sample rate can reset them to the radio defaults.
+
+See [Ginga and NCLua](docs/GINGA.md) for interactive radio applications sent by WSCS.
 
 Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).
 
@@ -73,8 +192,7 @@ Building the Qt 6 application
 -----------------------------
 
 Use CMake 3.18 or newer, a C++17 compiler and Qt 6.4 or newer. The GUI
-uses Qwt for plots and gauges. On Debian 13, build Qwt 6.3 with Qt 6
-using the pinned source archive. The following commands build a receiver
+draws plots and gauges with Qt Widgets. The following commands build a receiver
 and transmitter with PulseAudio, SoapySDR and the optional
 [DRM AAC codecs](docs/TRANSMIT-AAC.md).
 
@@ -82,40 +200,79 @@ and transmitter with PulseAudio, SoapySDR and the optional
 sudo apt install build-essential cmake ninja-build pkg-config qt6-base-dev \
     qt6-webengine-dev libfftw3-dev zlib1g-dev libpulse-dev libsoapysdr-dev libsoxr-dev
 git submodule update --init libs/fdk-aac
-cmake -P cmake/FetchQwt.cmake
 cmake -S . -B build/qt6 -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DQWT_SOURCE_DIR="$PWD/libs/qwt-6.3.0" -DENABLE_VENDORED_FDK=ON \
+    -DENABLE_VENDORED_FDK=ON \
     -DENABLE_PULSEAUDIO=ON -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
 cmake --build build/qt6
 build/qt6/dream
 ```
 
 Run `build/qt6/dream -t` for the transmitter or `build/qt6/dream -n --help`
-for command-line options. With a system Qwt built for Qt 6, skip the
-fetch step and omit `QWT_SOURCE_DIR`. Use `-DENABLE_BWS=OFF` to omit the
+for command-line options. Use `-DENABLE_BWS=OFF` to omit the
 broadcast website viewer and its Qt WebEngine dependency. A standalone
-console build uses `-DUSE_QT=OFF` and needs neither Qt nor Qwt.
+console build uses `-DUSE_QT=OFF` and does not need Qt.
+
+To run the plot and gauge tests, configure with `-DENABLE_PLOT_TESTS=ON`,
+build and run `ctest --test-dir build/qt6 -R widgets_plot --output-on-failure`.
 
 To run the AAC and xHE-AAC round-trip tests, add
 `-DENABLE_CODEC_TESTS=ON` to the configure command, build and run
 `(cd build/qt6 && ctest --output-on-failure)`.
 
 For a Debian package, install the build dependencies from `debian/control`
-with `sudo apt build-dep .`, prepare the submodule and Qwt as above and
+with `sudo apt build-dep .`, prepare the submodule as above and
 run `dpkg-buildpackage -us -uc -b` from the repository root.
+
+### Build options
+
+Set these with `-DNAME=ON` or `-DNAME=OFF` when configuring. All are off by
+default except `ENABLE_BWS`.
+
+| Option | Adds |
+| --- | --- |
+| `ENABLE_VENDORED_FDK` | AAC, HE-AAC and xHE-AAC, receive and transmit, from `libs/fdk-aac` |
+| `ENABLE_FDK_AAC` | The system fdk-aac instead |
+| `ENABLE_FAAC3` | AAC and HE-AAC with [FAAC and FAAD3](docs/TRANSMIT-AAC.md#native-faac-and-faad3) |
+| `ENABLE_FAAD2` | AAC reception linked to the system FAAD2 (otherwise loaded at run time if found) |
+| `ENABLE_OPUS` | Opus, receive and transmit |
+| `ENABLE_PULSEAUDIO`, `ENABLE_ALSA`, `ENABLE_JACK`, `ENABLE_PORTAUDIO` | Sound systems |
+| `ENABLE_SOAPYSDR` | Reception with SoapySDR radios |
+| `ENABLE_SDR_TX` | [Transmission with SoapySDR radios](docs/SOAPY-TX.md), also needs libsoxr |
+| `ENABLE_SNDFILE` | WAV, FLAC, Ogg and other audio files |
+| `ENABLE_SPEEXDSP` | Speex noise reduction for AM, and SpeexDSP resampling |
+| `ENABLE_HAMLIB` | Remote control of receivers |
+| `ENABLE_GPS` | Position from gpsd |
+| `ENABLE_LIBPCAP` | MDI and RSCI from pcap files |
+| `ENABLE_BWS` | Broadcast website viewer (Qt WebEngine) |
+
+
+For a Fedora package, install `rpm-build`, prepare the submodule as above, commit
+your changes and run `linux/make-srpm.sh`, `sudo dnf builddep dream.spec` and
+`rpmbuild --rebuild --nosignature rpm/*.src.rpm`. The package is not signed: install it
+with `sudo dnf install ./dream-*.rpm`, because `rpm -i` refuses it on Fedora 45.
+
+### Transmitting an audio file
+
+Tick **Audio from file** in the transmitter window and choose a WAV, FLAC, Ogg
+or other mono or stereo file which libsndfile can read (configure with
+`-DENABLE_SNDFILE=ON`; without it only raw 16-bit files such as `.pcm` work).
+Each start begins at the start of the file. With **Repeat** the file is played
+again and again, without it the transmitter stops at the end of the file. On the
+command line use `dream -t -I music.wav`; `audiofileloop=0` in the
+`[Transmitter]` section of `Dream.ini` turns the repetition off.
 
 ### macOS
 
 The Intel macOS build was tested with Apple Clang 21, the macOS 26.5 SDK
 and Qt 6.8.3. Use PortAudio for Core Audio. With CMake, Ninja, pkg-config,
-FFTW, PortAudio, Hamlib, SoapySDR and libsoxr installed, prepare Qwt and
+FFTW, PortAudio, Hamlib, SoapySDR and libsoxr installed, prepare
 the FDK submodule as above. If you installed Qt outside the default search
 path, set `CMAKE_PREFIX_PATH` to its `macos` directory. For a separate
 dependency prefix, include its `lib/pkgconfig` in `PKG_CONFIG_PATH`.
 
 ```sh
 cmake -S . -B build/mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DQWT_SOURCE_DIR="$PWD/libs/qwt-6.3.0" -DENABLE_VENDORED_FDK=ON \
+    -DENABLE_VENDORED_FDK=ON \
     -DENABLE_PORTAUDIO=ON -DENABLE_HAMLIB=ON -DENABLE_CODEC_TESTS=ON \
     -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
 cmake --build build/mac

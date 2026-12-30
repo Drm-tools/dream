@@ -58,11 +58,7 @@ bReInitOnFrequencyChange(false),
 bRigSubscribed(false)
 {
 	setupUi(this);
-#if QWT_VERSION < 0x060100
-    ProgrSigStrength->setScalePosition(QwtThermo::TopScale);
-#else
-    ProgrSigStrength->setScalePosition(QwtThermo::TrailingScale);
-#endif
+    ProgrSigStrength->setScalePosition(CLevelMeter::TrailingScale);
 
 	/* Load settings */
 	LoadSettings();
@@ -73,17 +69,8 @@ bRigSubscribed(false)
 	ProgrSigStrength->hide();
 	TextLabelSMeter->hide();
 
-	/* Set up frequency selector control (QWTCounter control) */
-#if QWT_VERSION < 0x060100
-	QwtCounterFrequency->setRange(0.0, MAX_RF_FREQ, 1.0);
-#else
-	QwtCounterFrequency->setRange(0.0, MAX_RF_FREQ);
-	QwtCounterFrequency->setSingleStep(1.0);
-#endif
-	QwtCounterFrequency->setNumButtons(3); /* Three buttons on each side */
-	QwtCounterFrequency->setIncSteps(QwtCounter::Button1, 1); /* Increment */
-	QwtCounterFrequency->setIncSteps(QwtCounter::Button2, 10);
-	QwtCounterFrequency->setIncSteps(QwtCounter::Button3, 100);
+	/* Set up frequency selector control */
+	CounterFrequency->setRange(0.0, MAX_RF_FREQ);
 
 	ListViewStations->setAllColumnsShowFocus(true);
 	ListViewStations->setColumnCount(9);
@@ -174,7 +161,7 @@ bRigSubscribed(false)
 	/* Connections ---------------------------------------------------------- */
 
 	connect(&Timer, SIGNAL(timeout()), this, SLOT(OnTimer()));
-	connect(QwtCounterFrequency, SIGNAL(valueChanged(double)),
+	connect(CounterFrequency, SIGNAL(valueChanged(double)),
 		this, SLOT(OnFreqCntNewValue(double)));
 
 	okMessage = tr("Update successful.");
@@ -378,7 +365,7 @@ void StationsDlg::ShowFrequency(int iFrequency)
     /* The counter cannot show FM frequencies. It would change them to its
        own maximum and tune the receiver to that. */
     if (iFrequency <= MAX_RF_FREQ)
-        QwtCounterFrequency->setValue(iFrequency);
+        CounterFrequency->setValue(iFrequency);
 }
 
 void StationsDlg::OnTimer()
@@ -398,7 +385,7 @@ void StationsDlg::OnTimer()
 
 	/* frequency could be changed by evaluation dialog or RSCI */
     int iFrequency = rx.GetFrequency();
-	int iCurFrequency = QwtCounterFrequency->value();
+	int iCurFrequency = CounterFrequency->value();
 
 	if (iFrequency != iCurFrequency)
 	{
@@ -787,7 +774,7 @@ void StationsDlg::ColumnParamToStr(QString& strColumnParam)
 
 void StationsDlg::SetFrequencyFromGUI(int iFreq)
 {
-	QwtCounterFrequency->setValue(iFreq);
+	CounterFrequency->setValue(iFreq);
 
 	/* If the mode has changed re-initialise the receiver */
     ERecMode eCurrentMode = rx.GetReceiverMode();
@@ -912,7 +899,7 @@ void StationsDlg::AddWhatsThisHelp()
 		"is not available, the controls are disabled.");
 
 	ListViewStations->setWhatsThis(strList);
-	QwtCounterFrequency->setWhatsThis(strCounter);
+	CounterFrequency->setWhatsThis(strCounter);
 	TextLabelUTCTime->setWhatsThis(strTime);
 	TextLabelSMeter->setWhatsThis(strSMeter);
 	ProgrSigStrength->setWhatsThis(strSMeter);

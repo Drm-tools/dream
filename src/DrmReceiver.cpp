@@ -1326,8 +1326,14 @@ CDRMReceiver::InitsForDataParam()
 
 void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
 {
-    if (pTuner != nullptr)
+    freq = -1;
+    if (pTuner != nullptr) {
         pTuner->GetTunedFrequency(freq, useOffset);
+        // Undo the front-end offset added in SetFrequency. Hamlib already
+        // accounts for its own mode-specific offset on a successful read.
+        if (freq > 0)
+            freq -= int(Parameters.FrontEndParameters.rTunerFrequencyOffset);
+    }
 }
 
 bool CDRMReceiver::InputIsTuner()

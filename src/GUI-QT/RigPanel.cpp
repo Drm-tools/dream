@@ -21,7 +21,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <map>
-#include <qwt_thermo.h>
+#include "Gauges.h"
 #include "DialogUtil.h"
 
 CRigPanel::CRigPanel(CRx& nrx, CRig& nrig, QWidget* parent) :
@@ -58,9 +58,9 @@ CRigPanel::CRigPanel(CRx& nrx, CRig& nrig, QWidget* parent) :
     pOffset->setKeyboardTracking(false);
 
     pEnableSMeter = new QCheckBox(tr("S-Meter"));
-    pSMeter = new QwtThermo;
+    pSMeter = new CLevelMeter;
     pSMeter->setOrientation(Qt::Horizontal);
-    pSMeter->setScalePosition(QwtThermo::TrailingScale);
+    pSMeter->setScalePosition(CLevelMeter::TrailingScale);
     InitSMeter(this, pSMeter);
 
     QPushButton* pTest = new QPushButton(tr("Test"));

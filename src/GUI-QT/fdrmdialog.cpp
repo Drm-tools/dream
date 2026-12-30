@@ -48,7 +48,9 @@
 #include <QVBoxLayout>
 #include <cmath>
 #include "ReceiverTabs.h"
+#include "SettingsFileDlg.h"
 #include "SlideShowViewer.h"
+#include "GingaViewer.h"
 #include "JLViewer.h"
 #ifdef QT_WEBENGINEWIDGETS_LIB
 # include "BWSViewer.h"
@@ -96,6 +98,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
 
     /* Creation of file menu */
     pFileMenu = new CFileMenu(rx, this, menu_View);
+    SettingsFileDlg::addToMenu(menu_Settings, rx, Settings, this);
     connect(&rx, SIGNAL(soundFileChanged(QString)), this, SLOT(OnSoundFileChanged(QString)));
     connect(&rx, SIGNAL(finished()), this, SLOT(OnWorkingThreadFinished()));
 
@@ -131,6 +134,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     pJLDlg = new JLViewer(rx, Settings, pDRMWindows);
 
     /* MOT slide show window */
+    pGingaDlg = new GingaViewer(rx, this);
     pSlideShowDlg = new SlideShowViewer(rx, Settings, pDRMWindows);
 
     /* Programme Guide Window */
@@ -205,27 +209,17 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
             this, &FDRMDialog::OnSelectDataService);
 
     /* Init progress bar for input signal level */
-#if QWT_VERSION < 0x060100
-    ProgrInputLevel->setRange(-50.0, 0.0);
-    ProgrInputLevel->setOrientation(Qt::Vertical, QwtThermo::LeftScale);
-#else
     ProgrInputLevel->setScale(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Vertical);
-    ProgrInputLevel->setScalePosition(QwtThermo::TrailingScale);
-#endif
+    ProgrInputLevel->setScalePosition(CLevelMeter::TrailingScale);
     ProgrInputLevel->setAlarmLevel(-12.5);
     QColor alarmColor(QColor(255, 0, 0));
     QColor fillColor(QColor(0, 190, 0));
-#if QWT_VERSION < 0x060000
-    ProgrInputLevel->setAlarmColor(alarmColor);
-    ProgrInputLevel->setFillColor(fillColor);
-#else
     QPalette newPalette = FrameMainDisplay->palette();
     newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));
     newPalette.setColor(QPalette::ButtonText, fillColor);
     newPalette.setColor(QPalette::Highlight, alarmColor);
     ProgrInputLevel->setPalette(newPalette);
-#endif
 
 #ifdef HAVE_LIBHAMLIB
     connect(pStationsDlg, SIGNAL(subscribeRig()), &rig, SLOT(subscribe()));
@@ -815,11 +809,12 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
             /* Show, if a multimedia stream is connected to this service */
             if (service.DataParam.iStreamID != STREAM_ID_NOT_USED)
             {
-                if (service.DataParam.iUserAppIdent == DAB_AT_EPG)
+                if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP &&
+                    service.DataParam.iUserAppIdent == DAB_AT_EPG)
                     text += tr(" + EPG"); /* EPG service */
                 else
                 {
-                    text += tr(" + MM"); /* other multimedia service */
+                    text += CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM"); /* other multimedia service */
                     /* Set multimedia service bit */
                     iMultimediaServiceBit |= 1 << i;
                 }
@@ -833,7 +828,9 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
         {
             if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
             {
-                if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
+                if (CDataDecoder::IsGinga(service.DataParam))
+                    iMultimediaServiceBit |= 1 << i;
+                else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
                 {
                     switch (service.DataParam.iUserAppIdent)
                     {
@@ -1168,24 +1165,28 @@ void FDRMDialog::OnSelectDataService(int shortId)
 
     Parameters.Lock();
 
-    int iAppIdent = Parameters.Service[shortId].DataParam.iUserAppIdent;
-
-    switch(iAppIdent)
+    const auto& data = Parameters.Service[shortId].DataParam;
+    if (CDataDecoder::IsGinga(data))
+        pDlg = pGingaDlg;
+    else if (data.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
     {
-    case DAB_AT_EPG:
-        pDlg = pEPGDlg;
-        break;
-    case DAB_AT_BROADCASTWEBSITE:
+        switch(data.iUserAppIdent)
+        {
+        case DAB_AT_EPG:
+            pDlg = pEPGDlg;
+            break;
+        case DAB_AT_BROADCASTWEBSITE:
 #ifdef QT_WEBENGINEWIDGETS_LIB
-        pDlg = pBWSDlg;
+            pDlg = pBWSDlg;
 #endif
-        break;
-    case DAB_AT_JOURNALINE:
-        pDlg = pJLDlg;
-        break;
-    case DAB_AT_MOTSLIDESHOW:
-        pDlg = pSlideShowDlg;
-        break;
+            break;
+        case DAB_AT_JOURNALINE:
+            pDlg = pJLDlg;
+            break;
+        case DAB_AT_MOTSLIDESHOW:
+            pDlg = pSlideShowDlg;
+            break;
+        }
     }
 
     if(pDlg != nullptr)
@@ -1430,7 +1431,9 @@ QString FDRMDialog::GetTypeString(const CService& service)
         /* Data service */
         if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
         {
-            if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
+            if (CDataDecoder::IsGinga(service.DataParam))
+                strReturn = tr("Ginga (NCL)");
+            else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
             {
                 switch (service.DataParam.iUserAppIdent)
                 {

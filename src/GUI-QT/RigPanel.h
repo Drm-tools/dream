@@ -18,7 +18,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QSpinBox;
-class QwtThermo;
+class CLevelMeter;
 
 /* Settings of the radio controlled with Hamlib, including a NET rigctl
    server (rigctld). All changes take effect at once. */
@@ -37,7 +37,7 @@ protected:
     QComboBox*  pPort;
     QSpinBox*   pOffset;
     QCheckBox*  pEnableSMeter;
-    QwtThermo*  pSMeter;
+    CLevelMeter*  pSMeter;
     QLabel*     pAnswer;
 
     void FillPorts();

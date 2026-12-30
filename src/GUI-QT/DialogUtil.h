@@ -45,7 +45,7 @@
 #include <QTimer>
 #include <QAction>
 
-#include <qwt_thermo.h> /* S-Meter */
+#include "Gauges.h" /* S-Meter */
 
 class CRig;
 typedef uint32_t rig_model_t;
@@ -133,6 +133,6 @@ public:
 #define S_METER_THERMO_MAX				((_REAL) 60.0) /* dB */
 #define S_METER_THERMO_ALARM			((_REAL) 0.0) /* dB */
 
-void InitSMeter(QWidget* parent, QwtThermo* sMeter);
+void InitSMeter(QWidget* parent, CLevelMeter* sMeter);
 
 #endif // DIALOGUTIL_H__FD6B23452398345OIJ9453_804E1606C2AC__INCLUDED_

@@ -32,7 +32,7 @@ jobs:
         gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || \
           gh release create "$GITHUB_REF_NAME" --draft $PRE --verify-tag --title "Dream $GITHUB_REF_NAME" --notes "Notes to be written"
 
-  build:
+  deb:
     needs: draft # one draft release, and all the builds attach to it
     name: ${{ matrix.distro }} ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
@@ -83,9 +83,6 @@ jobs:
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
           libjack-jackd2-dev libasound2-dev
 
-    - name: Fetch pinned Qwt sources for Qt 6
-      run: cmake -P cmake/FetchQwt.cmake
-
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
       run: |
@@ -94,6 +91,13 @@ jobs:
         g++ -std=c++17 -O2 -DNO_QT -pthread DreamTests/tst_portaudio.cpp \
           src/sound/drm_portaudio.cpp ring.o -lportaudio -o test-portaudio
         ./test-portaudio
+
+    - name: Check Ginga directory assembly without a player
+      run: |
+        g++ -std=c++17 -O1 -DNO_QT DreamTests/tst_ginga.cpp src/datadecoding/DABMOT.cpp \
+         src/util/CRC.cpp src/util/Utilities.cpp src/matlib/MatlibStdToolbox.cpp \
+         src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-ginga
+        ./test-ginga
 
     - name: Check PulseAudio capture across monitor gaps
       run: |
@@ -241,3 +245,79 @@ jobs:
         DEB=dream_${GITHUB_REF_NAME}_${ARCH}_${{ matrix.distro }}.deb
         mv artifacts/*.deb "$DEB"
         gh release upload "$GITHUB_REF_NAME" "$DEB" --clobber
+
+  rpm:
+    needs: draft
+    name: fedora-${{ matrix.fedora }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: fedora:${{ matrix.fedora }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - fedora: 45
+          arch: x86_64
+          runner: ubuntu-24.04
+        - fedora: 45
+          arch: aarch64
+          runner: ubuntu-24.04-arm
+
+    steps:
+    - name: Prepare the container
+      run: |
+        dnf install -y git-core gh rpm-build rpmlint dnf5-plugins
+        git config --global --add safe.directory '*'
+
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - name: Check the spec file
+      run: rpmlint dream.spec
+
+    - name: Make the source package
+      run: |
+        TAG=
+        if [ "$GITHUB_REF_TYPE" = tag ]; then TAG=$GITHUB_REF_NAME; fi
+        linux/make-srpm.sh "$TAG" srpm
+
+    - name: Install dependencies
+      run: dnf builddep -y dream.spec
+
+    # also runs the codec and plot tests; Fedora 45 wants a signature, our packages have none
+    - name: Package
+      run: |
+        rpmbuild --rebuild --nosignature --define "_rpmdir $PWD/rpms" srpm/*.src.rpm
+        mkdir artifacts
+        cp srpm/*.src.rpm artifacts
+        find rpms -name '*.rpm' ! -name '*-debug*' -exec cp {} artifacts \;
+
+    - name: Check that the package can be installed
+      run: |
+        dnf install -y artifacts/*.${{ matrix.arch }}.rpm
+        ! ldd /usr/bin/dream | grep "not found"
+        /usr/bin/dream -n --help > dream-help.txt 2>&1
+        grep -q -- '--sdr-tx' dream-help.txt
+
+    - name: Check that the package has fdk-aac, the website viewer and the Qt 6 GUI
+      run: |
+        grep -a -q "AAC Decoder Lib" /usr/bin/dream
+        grep -a -q "AAC Encoder" /usr/bin/dream
+        grep -a -q "dream-bws" /usr/bin/dream
+        ldd /usr/bin/dream | grep -q libQt6Widgets
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: dream_${{ matrix.arch }}_fedora-${{ matrix.fedora }}
+        path: artifacts
+
+    - name: Attach to the draft release
+      if: ${{ github.ref_type == 'tag' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "$GITHUB_REF_NAME" artifacts/*.${{ matrix.arch }}.rpm --clobber

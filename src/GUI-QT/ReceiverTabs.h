@@ -24,7 +24,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSlider;
-class QwtThermo;
+class CLevelMeter;
 class CFileMenu;
 class CRig;
 class CSettings;
@@ -86,7 +86,7 @@ protected:
     QWidget*            pRigPanel;
     QLabel*             pInUse;
     QLabel*             pLevelLabel;
-    QwtThermo*          pLevel;
+    CLevelMeter*          pLevel;
     QLabel*             pPackets;
 
     ESource SourceOf(const QString& name) const;
