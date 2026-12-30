@@ -64,5 +64,7 @@ CMakeLists.txt.user
 
 /obj-*/
 
+Desktop.ini
+desktop.ini
 
 rpm/*
