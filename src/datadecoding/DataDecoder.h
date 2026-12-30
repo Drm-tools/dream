@@ -82,6 +82,17 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     void AnchorAudio(uint32_t service, uint64_t ticks, playout::Time end,
                      unsigned delaySamples, unsigned rate);
 #endif
+    // Mode E supplies MSC data from its own session, independently of
+    // the DRM30 cell mapping in CParameter.
+    bool WriteFrame(CParameter& params, CBuffer<_BINARY>& input, ERobMode mode)
+    {
+#ifdef HAVE_DRTV_RX
+        videoModeE = mode == RM_ROBUSTNESS_MODE_E;
+#else
+        (void)mode;
+#endif
+        return WriteData(params, input);
+    }
     static bool IsGinga(const CDataParam&);
     GingaApplication GetGingaApplication(uint32_t service, bool includeFiles = false);
 
@@ -125,6 +136,7 @@ class CDataDecoder:public CReceiverModul < _BINARY, _BINARY >
     std::unique_ptr<CGingaCarousel> ginga;
 #ifdef HAVE_DRTV_RX
     drmvideo::Stream video;
+    bool videoModeE = false;
     std::optional<playout::Anchor> audioAnchor;
     uint64_t videoFrame = 0;
     uint32_t videoService = SERV_ID_NOT_USED;

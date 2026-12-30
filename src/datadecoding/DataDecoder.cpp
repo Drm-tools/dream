@@ -120,7 +120,7 @@ CDataDecoder::ProcessDataInternal(CParameter & Parameters)
         pvecInputData->ResetBitAccess();
         std::vector<uint8_t> bytes(iInputBlockSize/8);
         for (auto& byte : bytes) byte = static_cast<uint8_t>(pvecInputData->Separate(8));
-        const auto status = video.push(bytes, ++videoFrame);
+        const auto status = video.push(bytes, ++videoFrame, videoModeE);
         auto& component = Parameters.DataComponentStatus[Parameters.GetCurSelDataService()];
         if (status == drmvideo::Stream::Complete) component.SetStatus(RX_OK);
         if (status == drmvideo::Stream::Invalid) component.SetStatus(CRC_ERROR);

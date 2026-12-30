@@ -75,7 +75,7 @@ Batch Stream::take(uint64_t frame)
     return result;
 }
 
-Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame)
+Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame, bool modeE)
 {
     if (age < 40) ++age;
     if (framesSeen < 20) ++framesSeen;
@@ -93,6 +93,14 @@ Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame)
         return lost();
     }
     const size_t capacity = field.size()-16;
+    // DRTV 001, clauses 6.2 and 8.1. The transmitter's optional guard
+    // is not signalled. Only the complete two-second interval is known.
+    const size_t fields = modeE ? 20 : 5;
+    const unsigned n = h.sequence;
+    static constexpr unsigned counts[] = {16,20,25,30,50,60};
+    if (h.size > fields * capacity || 2*n >= h.size ||
+        !std::binary_search(std::begin(counts), std::end(counts), n))
+        return lost();
     if (offset >= h.size || offset % capacity || h.delta!=180000) return lost();
     if (!offset) {
         partial.clear();
@@ -109,10 +117,6 @@ Stream::Status Stream::push(const std::vector<uint8_t>& field, uint64_t frame)
     partial.insert(partial.end(),field.begin()+16,last);
     if (partial.size()<h.size) return Pending;
     if (crc32(0,partial.data(),header.size)!=header.crc) return lost();
-    const unsigned n = h.sequence;
-    static constexpr unsigned counts[] = {16,20,25,30,50,60};
-    if (!std::binary_search(std::begin(counts),std::end(counts),n) ||
-        2*n>=partial.size()) return lost();
     // Validate the entire directory before publishing even the IDR.
     size_t endOfData = 2*n;
     unsigned coded = 0;

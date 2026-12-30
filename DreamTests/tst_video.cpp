@@ -101,6 +101,32 @@ static void packed()
     }
 }
 
+static void intervalCapacity()
+{
+    // At 968 bytes per field each logical frame can carry 952 payload bytes.
+    for (bool modeE : {false,true}) {
+        Stream stream;
+        const unsigned fields = modeE ? 20 : 5;
+        Bytes data(952*fields+1, 0);
+        auto setLength = [&] {
+            // One complete HEVC AU followed by 19 held positions.
+            data[0] = uint8_t((data.size()-40)>>8);
+            data[1] = uint8_t(data.size()-40);
+        };
+        setLength();
+        check(stream.push(fragment(data,0,20,0x2b),0,modeE)==Stream::Invalid,
+              "reject a sequence one byte over the two-second budget immediately");
+        data.pop_back();
+        setLength();
+        for (unsigned j=0; j<fields; ++j) {
+            const auto status=stream.push(fragment(data,952*j,20,0x2b),fields+j,modeE);
+            check(status==(j+1==fields ? Stream::Complete : Stream::Pending),
+                  "accept all available fields, including optional transmitter guards");
+        }
+        check(stream.take(2*fields-1).units.size()==1,"recovery at exact capacity");
+    }
+}
+
 static void transport()
 {
     Stream stream;
@@ -160,7 +186,7 @@ static void roundtrip(bool sd)
             check(mux.submit(0,result.units)==drtv::Admission::accepted,"compact admission");
             Stream stream;
             for (unsigned i=0; i<p.frames(); ++i)
-                check(stream.push(mux.next().packets,i)!=Stream::Invalid,"synchronous reassembly");
+                check(stream.push(mux.next().packets,i,wide)!=Stream::Invalid,"synchronous reassembly");
             auto batch=stream.take(p.frames());
             drmvideo::Decoder decoder;
             unsigned count=0;
@@ -184,6 +210,7 @@ int main(int argc,char** argv)
 {
     timing();
     transport();
+    intervalCapacity();
     packed();
 #ifdef HAVE_DRTV_TX
     roundtrip(argc==2 && std::string(argv[1])=="--sd");

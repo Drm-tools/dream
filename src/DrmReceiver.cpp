@@ -347,7 +347,7 @@ CDRMReceiver::UtilizeDRM(bool& bEnoughData)
     /* Data decoding */
     if (iDataStreamID != STREAM_ID_NOT_USED)
     {
-        if (DataDecoder.WriteData(Parameters, MSCUseBuf[iDataStreamID]))
+        if (DataDecoder.WriteFrame(Parameters, MSCUseBuf[iDataStreamID], Parameters.GetWaveMode()))
             bEnoughData = true;
     }
     /* Source decoding (audio) */

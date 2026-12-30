@@ -40,7 +40,7 @@ public:
     enum Status { Pending, Complete, Invalid };
     std::optional<double> bitrateKbps(bool modeE) const;
     double frameRate(bool modeE) const;
-    Status push(const std::vector<uint8_t>& field, uint64_t frame);
+    Status push(const std::vector<uint8_t>& field, uint64_t frame, bool modeE = false);
     Batch take(uint64_t frame);
 private:
     struct Header {

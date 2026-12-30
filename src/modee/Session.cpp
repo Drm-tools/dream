@@ -155,7 +155,7 @@ public:
         out = std::copy_n(payload.begin()+8*pos.a,8*stream.high,out);
         std::copy_n(payload.begin()+8*pos.b,8*stream.low,out);
         buffer.Put(bits);
-        options.decoder->WriteData(params,buffer);
+        options.decoder->WriteFrame(params, buffer, RM_ROBUSTNESS_MODE_E);
     }
 };
 
