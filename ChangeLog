@@ -1,3 +1,57 @@
+2.4
+ - Transmitter
+   - AAC, HE-AAC, HE-AAC v2 and xHE-AAC encoders, using the DRM fork of fdk-aac (#54)
+   - optional AAC encoder and decoder from FAAC and FAAD3 (#100)
+   - loudness and mono/stereo settings for xHE-AAC (#102)
+   - MDI input from a content server, with --mdiin (#54)
+   - direct transmission with SoapySDR radios, for audio and MDI input (#69)
+   - live I/Q gain, peak level and clock correction for SDR transmission (#69)
+   - separate IF gain and RF amplifier controls for the HackRF (#102)
+   - TX spectrum window (#77)
+   - audio from a file can be selected in the transmitter window (#85)
+   - transmission begins with the Start button, not with the program (#54)
+   - separate level bars for the left and right input (#54)
+   - fix the bit rate passed to FAAC in stereo (#59)
+   - fix a freeze when changing the codec back to AAC (#65)
+ - Receiver
+   - SoapySDR input (#28), with tuning and gain in the DRM window (#102)
+   - Ginga-NCL applications, shown by an external player (#117)
+   - broadcast website viewer works again, with Qt WebEngine (#64)
+   - xHE-AAC: check the CRCs, fix lost audio (#54)
+   - fix the fade-out and muting of bad audio blocks (#54)
+   - audio output gain in the evaluation dialog (#54)
+   - stations dialog: station name filter, frequency sync with the receiver,
+     DRM tuning offset (#54)
+   - live schedule: apply the preview setting at once (#94)
+   - EPG: read the guide from the right directory and service (#92)
+   - fix decoding of AMSS, Opus and EPG recordings (#83)
+   - text messages: remove the end of an older, longer message (#63)
+   - fix audio stalls, buzz after closing a file and a crash when going
+     back to live input (#80)
+   - fix tuning of the front-end at start (#95, #109)
+   - audio codec added to the log file
+ - MDI/RSCI
+   - fix crashes with .pcap files and files of an unknown type (#54, #63)
+   - make the data directory for recordings, report files which can not
+     be written (#54)
+ - Console
+   - transmitter reads audio from stdin and writes the signal to stdout (#54)
+   - --status-file writes the receiver status as JSON, Linux only (#54)
+ - User interface
+   - moved to Qt 6 (#76)
+   - plots and gauges drawn with Qt Widgets, Qwt is not needed any more (#124)
+   - dialog to edit Dream.ini (#96)
+   - fix restoring minimized windows on macOS (#125)
+ - Sound
+   - several sound systems can be used in one build (#28)
+   - PortAudio works again, JACK is skipped when no server is running (#54)
+ - Build and packages
+   - CMake replaces qmake and autoconf (#76)
+   - automatic builds for Windows x64, Ubuntu 26.04 amd64, Debian 13 amd64
+     and arm64 (#54, #66, #76)
+2.3
+ - fix xHE-AAC reception, including a fix from KiwiSDR
+ - Debian package uses fdk-aac instead of FAAD2
 2.2
  - support for modern compilers
  - support for fdk-aac v2 for HE-AACv2
