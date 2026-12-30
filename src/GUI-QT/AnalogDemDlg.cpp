@@ -78,6 +78,7 @@ AnalogDemDlg::AnalogDemDlg(CRx& nrx, CSettings& Settings,
     connect(pSoundCardMenu, SIGNAL(soundInSampleRateChanged(int)), this, SLOT(OnSampleRateInChanged(int)));
     connect(pSoundCardMenu, SIGNAL(soundOutSampleRateChanged(int)), this, SLOT(OnSampleRateOutChanged(int)));
 	connect(actionAbout_Dream, SIGNAL(triggered()), this, SLOT(OnHelpAbout()));
+    CHelpUsage::addToMenu(menuHelp, Settings, this);
 	connect(actionWhats_This, SIGNAL(triggered()), this, SLOT(OnWhatsThis()));
 	SliderBandwidth->setTickPosition(QSlider::TicksBothSides);
 	MainPlot = new CDRMPlot(nullptr, plot);

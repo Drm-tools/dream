@@ -136,6 +136,9 @@ Open **Gain** to adjust the stages reported by the radio. If the driver offers
 automatic gain, turn it off to use manual gain. These controls apply to the
 open stream. Changing input or sample rate can reset them to the radio defaults.
 
+Choose **Help → Command Line Options…** in the DRM, Analog, FM or transmitter
+window to read the same options as `dream --help` while Dream is running.
+
 ### Receiver I/Q files
 
 The DRM and Analog windows share three controls on the bottom toolbar

@@ -41,6 +41,7 @@
 #include "../Version.h"
 #include "../util-QT/Util.h"
 #include "DialogUtil.h"
+#include "../util/Settings.h"
 #ifdef HAVE_LIBHAMLIB
 # include "../util-QT/Rig.h"
 #endif
@@ -292,6 +293,24 @@ CAboutDlg::CAboutDlg(QWidget* parent):
 }
 
 /* Help Usage --------------------------------------------------------------- */
+void CHelpUsage::addToMenu(QMenu* menu, CSettings& settings, QWidget* window)
+{
+    auto* action = new QAction(tr("Command Line Options…"), menu);
+    // Keep this item in Help when Qt merges macOS application menu roles.
+    action->setMenuRole(QAction::NoRole);
+    menu->insertAction(menu->actions().value(0), action);
+    connect(action, &QAction::triggered, window, [window, &settings] {
+        auto* help = window->findChild<CHelpUsage*>(QString(), Qt::FindDirectChildrenOnly);
+        if (!help) {
+            const auto exe = QCoreApplication::applicationFilePath().toUtf8();
+            help = new CHelpUsage(settings.UsageArguments(), exe.constData(), window);
+        }
+        help->show();
+        help->raise();
+        help->activateWindow();
+    });
+}
+
 CHelpUsage::CHelpUsage(const char* usage, const char* argv0, QWidget* parent)
     : CAboutDlg(parent)
 {

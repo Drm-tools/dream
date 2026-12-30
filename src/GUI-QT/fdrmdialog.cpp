@@ -188,6 +188,7 @@ FDRMDialog::FDRMDialog(CTRx* pRx, CSettings& Settings, QWidget* parent)
     }
 
     connect(actionAbout_Dream, SIGNAL(triggered()), this, SLOT(OnHelpAbout()));
+    CHelpUsage::addToMenu(menuHelp, Settings, this);
     connect(actionWhats_This, SIGNAL(triggered()), this, SLOT(OnWhatsThis()));
 
     connect(this, SIGNAL(plotStyleChanged(int)), pSysEvalDlg, SLOT(UpdatePlotStyle(int)));
