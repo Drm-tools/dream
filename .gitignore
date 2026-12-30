@@ -8,6 +8,7 @@ dream
 qrc_icons.cpp
 build
 build/
+/rpm/
 dream-qt6.kdev4
 debian/.debhelper
 debian/debhelper-build-stamp
@@ -62,3 +63,6 @@ cmake_install.cmake
 CMakeLists.txt.user
 
 /obj-*/
+
+
+rpm/*
