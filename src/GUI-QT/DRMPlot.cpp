@@ -395,6 +395,18 @@ void CDRMPlot::deactivate()
 	bActive = false;
 }
 
+void CDRMPlot::SetDisplayColor(const QColor& color)
+{
+	// Keep the grid at half brightness on black, as for the original red.
+	greenBlackGrid = QColor((color.red() + 1) / 2, (color.green() + 1) / 2,
+	                        (color.blue() + 1) / 2);
+	if (BckgrdColorPlot == GREENBLACK_BCKGRD_COLOR_PLOT)
+	{
+		MainGridColorPlot = greenBlackGrid;
+		plot->SetColors(BckgrdColorPlot, MainGridColorPlot);
+	}
+}
+
 void CDRMPlot::SetPlotStyle(const int iNewStyleID)
 {
 	switch (iNewStyleID)
@@ -403,7 +415,7 @@ void CDRMPlot::SetPlotStyle(const int iNewStyleID)
 		MainPenColorPlot = GREENBLACK_MAIN_PEN_COLOR_PLOT;
 		MainPenColorConst = GREENBLACK_MAIN_PEN_COLOR_CONSTELLATION;
 		BckgrdColorPlot = GREENBLACK_BCKGRD_COLOR_PLOT;
-		MainGridColorPlot = GREENBLACK_MAIN_GRID_COLOR_PLOT;
+		MainGridColorPlot = greenBlackGrid;
 		SpecLine1ColorPlot = GREENBLACK_SPEC_LINE1_COLOR_PLOT;
 		SpecLine2ColorPlot = GREENBLACK_SPEC_LINE2_COLOR_PLOT;
 		PassBandColorPlot = GREENBLACK_PASS_BAND_COLOR_PLOT;
