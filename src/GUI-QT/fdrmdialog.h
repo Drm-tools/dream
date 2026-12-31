@@ -43,7 +43,7 @@
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QCloseEvent>
-#include <qwt/qwt_thermo.h>
+#include "Gauges.h"
 #include "ui_DRMMainWindow.h"
 
 #include "CWindow.h"

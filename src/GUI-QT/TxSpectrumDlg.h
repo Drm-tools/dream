@@ -10,8 +10,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QTimer;
-class QwtPlot;
-class QwtPlotCurve;
+class CGraphWidget;
 
 class TxSpectrumDlg : public QDialog {
 public:
@@ -31,8 +30,7 @@ private:
     std::vector<double> held;
     unsigned session = 0;
     QTimer* timer;
-    QwtPlot* plot;
-    QwtPlotCurve *live, *maximum;
+    CGraphWidget* plot;
     QCheckBox* hold;
     QComboBox* span;
     QLabel *status, *metrics, *warning;

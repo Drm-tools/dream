@@ -41,11 +41,7 @@ RigDlg::RigDlg(CRig& nrig, QWidget* parent) :
 {
     setAttribute(Qt::WA_QuitOnClose, false);
     setupUi(this);
-#if QWT_VERSION < 0x060100
-    sMeter->setScalePosition(QwtThermo::TopScale);
-#else
-    sMeter->setScalePosition(QwtThermo::TrailingScale);
-#endif
+    sMeter->setScalePosition(CLevelMeter::TrailingScale);
 
     map<rig_model_t,CHamlib::SDrRigCaps> r;
 

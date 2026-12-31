@@ -441,7 +441,7 @@ CSoundOutJack::~CSoundOutJack() {
     cerr << "Jack: cannot deactivate client" << endl;
   }
   common_data.is_active = false;
-  common_data.capture_data = NULL;
+  common_data.play_data = NULL;
   if (jack_activate(common_data.client)) {
     cerr << "Jack: cannot activate client" << endl;
   }
