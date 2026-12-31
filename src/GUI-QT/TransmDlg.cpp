@@ -445,6 +445,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 #endif
 
 	connect(actionAbout_Dream, &QAction::triggered, &AboutDlg, &QDialog::show);
+    CHelpUsage::addToMenu(menuHelp, Settings, this);
 	connect(actionWhats_This, &QAction::triggered, this, &TransmDialog::OnWhatsThis);
 
 	/* Connections ---------------------------------------------------------- */

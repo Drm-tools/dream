@@ -185,9 +185,9 @@ void FDRMDialog::initReceiverInput()
         if (index == 0) {
             const auto path = pFileMenu->chooseRecording(file->text());
             if (path.isEmpty()) populate(QString::fromStdString(rx.GetInputDevice()));
-            else pSoundCardMenu->OnSoundFileChanged(path);
+            else pFileMenu->selectFile(path);
         } else {
-            pSoundCardMenu->OnSoundFileChanged(selected());
+            pFileMenu->selectFile(selected());
         }
     });
     rx.modeEControl.update = [this,status](const modee::Progress& p) {
@@ -253,7 +253,7 @@ void FDRMDialog::initReceiverInput()
         clear();
         running(true);
         if (!rx.isModeE()) {
-            pSoundCardMenu->OnSoundFileChanged(selected());
+            pFileMenu->selectFile(selected());
             return;
         }
         options.file = source->currentIndex() ? "" : file->text().toStdString();

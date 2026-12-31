@@ -96,6 +96,8 @@ public slots:
     virtual void SetInputDevice(std::string) override;
     virtual void SetOutputDevice(std::string) override;
     virtual void SetInputDevice(QString);
+    void SetIQRecording(bool enabled);
+    void OpenReceiverFile(QString path);
     virtual void SetOutputDevice(QString);
     virtual void Start();
     virtual void Stop();
@@ -134,6 +136,12 @@ public slots:
     virtual void SetSoundSignalUpscale(int) override;
 
 private:
+    void ReportIQRecording();
+    QString recordingPath;
+    bool recording = false;
+    void restoreInput();
+    int previousInputChannel = -1;
+    int previousRate = 0, previousUpscale = 1, previousDownscale = 1;
     CDRMReceiver& rx;
     std::atomic<ERunState> eRunState;
     enum class InputPath { Running, Paused, ModeE };
@@ -145,6 +153,8 @@ signals:
     void outputSampleRateChanged(int);
     void soundUpscaleRatioChanged(int);
     void soundFileChanged(QString);
+    void recordingChanged(bool active, QString path);
+    void receiverFileError(QString message);
     void InputDeviceChanged(QString);
     void OutputDeviceChanged(QString);
     void AMBWParametersChanged(double rCenterFreq, double rBW);

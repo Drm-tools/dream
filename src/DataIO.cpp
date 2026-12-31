@@ -30,6 +30,7 @@
 #include "DataIO.h"
 #include <iomanip>
 #include <ctime>
+#include <cerrno>
 #include <iostream>
 #include "datadecoding/epgutil.h"
 
@@ -521,7 +522,7 @@ void CUtilizeSDCData::InitInternal(CParameter& Parameters)
 
 /* CWriteIQFile : module for writing an IQ or IF file */
 
-CWriteIQFile::CWriteIQFile() : pFile(0), iFrequency(0), bIsRecording(false), bChangeReceived(false)
+CWriteIQFile::CWriteIQFile() : pFile(0), iFrequency(0), bIsRecording(false)
 {
 }
 
@@ -534,7 +535,6 @@ CWriteIQFile::~CWriteIQFile()
 void CWriteIQFile::StartRecording(CParameter&)
 {
     bIsRecording = true;
-    bChangeReceived = true;
 }
 
 void CWriteIQFile::OpenFile(CParameter& Parameters)
@@ -553,20 +553,31 @@ void CWriteIQFile::OpenFile(CParameter& Parameters)
     filename << "-" << setw(2) << setfill('0')<< gmtCur->tm_mday << "_";
     filename << setw(2) << setfill('0') << gmtCur->tm_hour << "-" << setw(2) << setfill('0')<< gmtCur->tm_min;
     filename << "-" << setw(2) << setfill('0')<< gmtCur->tm_sec << "_";
-    filename << setw(8) << setfill('0') << (iFrequency*1000) << ".iq" << (Parameters.GetSigSampleRate()/1000);
-
-    mkdirsForFile(filename.str()); /* the data directory may not exist yet */
-    pFile = fopen(filename.str().c_str(), "wb");
-    if (pFile == nullptr)
-        cerr << "I/Q recording: can not write " << filename.str() << endl;
-    else
-        cerr << "I/Q recording to " << filename.str() << endl;
+    filename << setw(8) << setfill('0') << (iFrequency*1000);
+    recordingRate = Parameters.GetSigSampleRate();
+    const string suffix = ".iq" + to_string(recordingRate/1000);
+    mkdirsForFile(filename.str()+suffix);
+    // Two manual starts can share a UTC second. Never truncate an earlier take.
+    for (unsigned n=0; n<1000; ++n) {
+        recordingPath = filename.str() + (n ? "_" + to_string(n) : "") + suffix;
+        pFile = fopen(recordingPath.c_str(), "wbx");
+        if (pFile || errno != EEXIST) break;
+    }
+    if (!pFile) {
+        cerr << "I/Q recording: cannot write " << recordingPath << endl;
+        recordingPath.clear();
+    } else {
+        cerr << "I/Q recording to " << recordingPath << endl;
+    }
 }
 
 void CWriteIQFile::StopRecording()
 {
+    // Once disabled the receiver no longer calls ProcessDataInternal.
     bIsRecording = false;
-    bChangeReceived = true;
+    if (pFile) fclose(pFile);
+    pFile = nullptr;
+    recordingPath.clear();
 }
 
 void CWriteIQFile::NewFrequency(CParameter &)
@@ -641,32 +652,12 @@ void CWriteIQFile::ProcessDataInternal(CParameter& Parameters)
 {
     int i;
 
-    if (bChangeReceived) // file is open but we want to start a new one
-    {
-        bChangeReceived = false;
-        if (pFile != nullptr)
-        {
-            fclose(pFile);
-        }
-        pFile = nullptr;
-    }
-
-    // is recording switched on?
-    if (!bIsRecording)
-    {
-        if (pFile != nullptr)
-        {
-            fclose(pFile); // close file if currently open
-            pFile = nullptr;
-        }
-        return;
-    }
-
+    if (!bIsRecording) return;
 
     // Has the frequency changed? If so, close any open file (a new one will be opened)
     int iNewFrequency = Parameters.GetFrequency();
 
-    if (iNewFrequency != iFrequency)
+    if (iNewFrequency != iFrequency || recordingRate != Parameters.GetSigSampleRate())
     {
         iFrequency = iNewFrequency;
         // If file is currently open, close it
@@ -716,7 +707,11 @@ void CWriteIQFile::ProcessDataInternal(CParameter& Parameters)
         bytes[2] = _BYTE(im & 0xFF);
         bytes[3] = _BYTE((im>>8) & 0xFF);
 
-        fwrite(bytes, 4, sizeof(_BYTE), pFile);
+        if (fwrite(bytes, sizeof(bytes), 1, pFile) != 1) {
+            cerr << "I/Q recording: write failed for " << recordingPath << endl;
+            StopRecording();
+            return;
+        }
     }
 }
 

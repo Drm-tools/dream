@@ -190,6 +190,8 @@ public:
         return Parameters.GetFrequency();
     }
     void SetIQRecording(bool);
+    bool IsIQRecording() const { return WriteIQFile.IsRecording(); }
+    const std::string& IQRecordingPath() const { return WriteIQFile.RecordingPath(); }
     void SetRSIRecording(bool, const char);
 
     /* Channel Estimation */

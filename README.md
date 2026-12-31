@@ -161,6 +161,28 @@ can reset them to the radio defaults.
 both DRM30 and DRM+. Start at 0 dB. Reduce the gain if loud programmes
 overload the audio output. This adjustment leaves the RF gain unchanged.
 
+Choose **Help → Command Line Options…** in the DRM, Analog, FM or transmitter
+window to read the same options as `dream --help` while Dream is running.
+
+### Receiver I/Q files
+
+The DRM and Analog windows share three controls on the bottom toolbar
+and in **File**. **Record I/Q** starts a capture in the receiver data
+directory. Hover over the elapsed time and filename to see the path.
+**Stop** closes the recording. **Play I/Q** opens a recorded file and
+loops it. Press **Stop** again to return to the previous input and channel.
+
+Dream writes interleaved I then Q, signed 16-bit little-endian, without a
+header. The suffix gives the rate in kHz. A `.iq48` recording uses 192,000
+bytes per second. The recorder centres the signal at one quarter of the
+sample rate. Playback selects **I/Q Pos Split** to reverse that shift.
+The command-line equivalents are `--recordiq 1` for recording and
+`-f capture.iq48 -c 8` for replay at a receiver rate of 48 kHz.
+
+In **Analog**, select **Input PSD** for an averaged trace, **Input Spectrum**
+for an unaveraged trace or **Waterfall** for the frequency history. Click
+the plot to tune. The two traces show the carrier and filter passband.
+
 See [Ginga and NCLua](docs/GINGA.md) for interactive radio applications sent by WSCS.
 
 Direct SDR transmission from audio or MDI input is described in [SoapySDR TX](docs/SOAPY-TX.md).

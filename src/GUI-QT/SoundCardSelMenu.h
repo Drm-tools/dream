@@ -29,6 +29,7 @@
 #define SOUNDCARDMENU_H
 
 #include <QMenu>
+#include <QElapsedTimer>
 #include <QMenuBar>
 #include <QActionGroup>
 #include <QMainWindow>
@@ -121,18 +122,30 @@ class CFileMenu : public QMenu
 
 public:
     CFileMenu(CTRx& ntrx, QMainWindow* parent, QMenu* menuInsertBefore);
-    void setModeE(bool enabled) { modeE = enabled; }
+    void setModeE(bool enabled) {
+        modeE = enabled;
+        emit showIQControls(!enabled);
+        updateControls();
+    }
     void setInputEnabled(bool enabled) {
-        actionOpenFile->setEnabled(enabled);
-        actionCloseFile->setEnabled(enabled);
+        inputEnabled = enabled;
+        updateControls();
     }
     QString chooseRecording(const QString& path);
+    void addIQControls(QMainWindow* window);
 
 protected:
     CTRx&               trx;
     bool modeE = false;
+    bool inputEnabled = true;
     QAction*			actionOpenFile;
     QAction*			actionCloseFile;
+    QAction *recordIQ, *playIQ, *stopIQ;
+    bool recording = false;
+    QString inputPath, capturePath;
+    QElapsedTimer elapsed;
+    void updateControls();
+    void openFile(bool iqOnly);
 
 public slots:
     void OnOpenFile();
@@ -141,6 +154,10 @@ public slots:
 signals:
     void soundFileChanged(QString);
     void modeEFileChanged(QString);
+    void showIQControls(bool);
+    void selectFile(QString);
+    void recordRequested(bool enabled);
+    void statusChanged(QString text, QString path);
 };
 
 #endif

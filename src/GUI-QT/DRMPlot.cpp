@@ -78,7 +78,7 @@ CDRMPlot::~CDRMPlot()
 
 void CDRMPlot::UpdateAnalogBWMarker()
 {
-	if (CurCharType == INPUT_SIG_PSD_ANALOG)
+	if (CurCharType == INPUT_SIG_PSD_ANALOG || CurCharType == INPUTSPECTRUM_NO_AV)
 	{
 		_REAL rCenterFreq, rBandwidth;
 		/* Get data and parameters from modules */
@@ -132,7 +132,6 @@ void CDRMPlot::OnTimerChart()
 	_REAL		rStartGuard, rEndGuard;
 	_REAL		rPDSBegin, rPDSEnd;
 	_REAL		rFreqAcquVal;
-	_REAL		rCenterFreq, rBandwidth;
 
     _REAL rDCFrequency;
     ECodScheme eSDCCodingScheme, eMSCCodingScheme;
@@ -248,8 +247,12 @@ void CDRMPlot::OnTimerChart()
             SetupInpSpec();
             if (wide) plot->SetAxisTitle(CGraphWidget::Y_LEFT,tr("Input spectrum [dBFS]"));
         }
-		/* Prepare graph and set data */
-		SetDCCarrier(rDCFrequency);
+        if (pDRMRec->GetReceiverMode() == RM_AM)
+            UpdateAnalogBWMarker();
+        else {
+            plot->ClearBand();
+            SetDCCarrier(rDCFrequency);
+        }
 		SetData(vecrData, vecrScale);
 		break;
 
@@ -286,12 +289,8 @@ void CDRMPlot::OnTimerChart()
 	case INPUT_SIG_PSD_ANALOG:
 		/* Get data and parameters from modules */
         pDRMRec->GetInputPSD(vecrData, vecrScale);
-        pDRMRec->GetAMBWParameters(rCenterFreq, rBandwidth);
-
-		if (change) SetupInpPSD();
-		/* Prepare graph and set data */
-        SetDCCarrier(pDRMRec->GetAMMixerFrequencyOffset());
-		SetBWMarker(rCenterFreq, rBandwidth);
+        if (change) SetupInpPSD();
+        UpdateAnalogBWMarker();
 		SetData(vecrData, vecrScale);
 		break;
 

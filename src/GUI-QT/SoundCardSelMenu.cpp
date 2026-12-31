@@ -32,6 +32,12 @@
 #include "SoundCardSelMenu.h"
 #include "DialogUtil.h"
 #include <QFileDialog>
+#include <QApplication>
+#include <QLabel>
+#include <QMessageBox>
+#include <QStyle>
+#include <QTimer>
+#include <QToolBar>
 #include "../util-QT/Util.h"
 #include "../util/FileTyper.h"
 #include "../main-Qt/crx.h"
@@ -46,9 +52,9 @@
 # define PCAP_FILES ""
 #endif
 #ifdef HAVE_LIBSNDFILE
-# define SND_FILES "*.iq* *.if* *.aif* *.au *.flac *.ogg *.rf64 *.snd *.wav"
+# define SND_FILES "*.iq* *.IQ* *.if* *.aif* *.au *.flac *.ogg *.rf64 *.snd *.wav"
 #else
-# define SND_FILES "*.if* *.iq* *.pcm* *.txt"
+# define SND_FILES "*.if* *.iq* *.IQ* *.pcm* *.txt"
 #endif
 #define SND_FILE1 SND_FILES " "
 #define SND_FILE2 "Sound Files (" SND_FILES ");;"
@@ -345,6 +351,7 @@ void CSoundCardSelMenu::OnSoundOutSampleRateChanged(int sr)
 
 void CSoundCardSelMenu::OnSoundUpscaleRatioChanged(int upscaleRatio)
 {
+    const QSignalBlocker block(actionUpscale);
     actionUpscale->setChecked(upscaleRatio == 2);
 }
 
@@ -373,7 +380,6 @@ void CSoundCardSelMenu::OnSoundFileChanged(QString filename)
             menuInputSampleRate->setEnabled(false);
         }
     }
-    emit soundInDeviceChanged(filename);
 }
 
 /* CFileMenu ******************************************************************/
@@ -386,11 +392,11 @@ CFileMenu::CFileMenu(CTRx& ntrx, QMainWindow* parent,
     setTitle(tr("&File"));
     if (trx.IsReceiver())
     {
-        QString openFile(tr("&Open File..."));
+        QString openText(tr("&Open File..."));
         QString closeFile(tr("&Close File"));
 
         // Create actions
-        actionOpenFile = addAction(openFile);
+        actionOpenFile = addAction(openText);
         actionCloseFile = addAction(closeFile);
 
         // Set shortcuts
@@ -401,6 +407,42 @@ CFileMenu::CFileMenu(CTRx& ntrx, QMainWindow* parent,
         connect(actionOpenFile, &QAction::triggered, this, &CFileMenu::OnOpenFile);
         connect(actionCloseFile, &QAction::triggered, this, &CFileMenu::OnCloseFile);
 
+        addSeparator();
+        auto& receiver = dynamic_cast<CRx&>(trx);
+        recordIQ = addAction(tr("Record I/Q"));
+        recordIQ->setToolTip(tr("Record I/Q in the receiver data directory"));
+        playIQ = addAction(style()->standardIcon(QStyle::SP_MediaPlay), tr("Play I/Q…"));
+        playIQ->setToolTip(tr("Play a Dream recording (interleaved 16-bit I/Q)"));
+        stopIQ = addAction(style()->standardIcon(QStyle::SP_MediaStop), tr("Stop"));
+        stopIQ->setToolTip(tr("Stop recording or return to live input"));
+        connect(recordIQ, &QAction::triggered, this, [this] { emit recordRequested(true); });
+        connect(playIQ, &QAction::triggered, this, [this] { openFile(true); });
+        connect(stopIQ, &QAction::triggered, this, [this] {
+            if (recording) emit recordRequested(false);
+            else OnCloseFile();
+        });
+        connect(this, &CFileMenu::selectFile, &receiver, &CRx::OpenReceiverFile);
+        connect(this, &CFileMenu::recordRequested, &receiver, &CRx::SetIQRecording);
+        connect(&receiver, &CRx::recordingChanged, this, [this](bool active, const QString& path) {
+            recording = active;
+            capturePath = path;
+            elapsed.start();
+            updateControls();
+        });
+        connect(&receiver, &CRx::soundFileChanged, this, [this](const QString& path) {
+            inputPath = path;
+            elapsed.start();
+            updateControls();
+            emit soundFileChanged(path);
+        });
+        connect(&receiver, &CRx::receiverFileError, this, [this](const QString& message) {
+            QMessageBox::warning(QApplication::activeWindow(), tr("Receiver file"), message);
+        });
+        auto* refresh = new QTimer(this);
+        connect(refresh, &QTimer::timeout, this, &CFileMenu::updateControls);
+        refresh->start(1000);
+        addIQControls(parent);
+        updateControls();
         addSeparator();
     }
     QAction *exitAction = addAction(tr("&Exit"));
@@ -427,18 +469,83 @@ QString CFileMenu::chooseRecording(const QString& path)
     return QFileDialog::getOpenFileName(this,tr("Open recording"),path,filter);
 }
 
+void CFileMenu::addIQControls(QMainWindow* window)
+{
+    auto* bar = new QToolBar(tr("I/Q files"), window);
+    connect(this, &CFileMenu::showIQControls, bar, &QToolBar::setVisible);
+    bar->setMovable(false);
+    bar->setIconSize(QSize(16,16));
+    bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    bar->addActions({recordIQ,playIQ,stopIQ});
+    auto* status = new QLabel(bar);
+    status->setTextFormat(Qt::PlainText);
+    status->setMinimumWidth(90);
+    status->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+    bar->addWidget(status);
+    connect(this, &CFileMenu::statusChanged, status, [status](const QString& text, const QString& path) {
+        status->setText(status->fontMetrics().elidedText(text,Qt::ElideMiddle,status->width()));
+        status->setToolTip(path);
+    });
+    window->addToolBar(Qt::BottomToolBarArea,bar);
+}
+
+void CFileMenu::updateControls()
+{
+    const bool playing = !inputPath.isEmpty();
+    for (auto action : {recordIQ, playIQ, stopIQ}) action->setVisible(!modeE);
+    recordIQ->setEnabled(inputEnabled && !modeE && !playing && !recording);
+    playIQ->setEnabled(inputEnabled && !modeE && !recording);
+    stopIQ->setEnabled(inputEnabled && !modeE && (playing || recording));
+    actionOpenFile->setEnabled(inputEnabled && !recording);
+    actionCloseFile->setEnabled(inputEnabled && (modeE || playing) && !recording);
+    const QString path = recording ? capturePath : inputPath;
+    if (!playing && !recording) {
+        emit statusChanged(QString(),QString());
+        return;
+    }
+    const auto seconds = elapsed.elapsed()/1000;
+    const auto time = QStringLiteral("%1:%2").arg(seconds/60,2,10,QChar('0')).arg(seconds%60,2,10,QChar('0'));
+    const auto state = recording ? tr("REC") : tr("Playing");
+    emit statusChanged(tr("%1 %2  %3").arg(state,time,QFileInfo(path).fileName()),path);
+}
+
 void CFileMenu::OnOpenFile()
 {
-    const auto filename = chooseRecording({});
-    if (filename.isEmpty()) return;
-    if (modeE) emit modeEFileChanged(filename);
-    else emit soundFileChanged(filename);
-    actionCloseFile->setEnabled(true);
+    if (modeE) {
+        const auto filename = chooseRecording({});
+        if (!filename.isEmpty()) emit modeEFileChanged(filename);
+    } else {
+        openFile(false);
+    }
+}
+
+void CFileMenu::openFile(bool iqOnly)
+{
+    const QString filter = iqOnly ? tr("Dream I/Q files (*.iq* *.IQ*)") :
+        tr("Supported Files (" SND_FILE1 RSCI_FILE1 ");;" SND_FILE2 RSCI_FILE2 "All Files (*)");
+    const auto path = QFileDialog::getOpenFileName(QApplication::activeWindow(),
+        iqOnly ? tr("Play I/Q") : tr("Open File"), QString(), filter);
+    if (path.isEmpty()) return;
+    const QFileInfo file(path);
+    if (!file.isFile() || !file.isReadable() || !file.size()) {
+        QMessageBox::warning(QApplication::activeWindow(),tr("Open File"),tr("Choose a readable, non-empty file."));
+        return;
+    }
+    const QString ext = file.suffix().toLower();
+    if (iqOnly || ext.startsWith("iq")) {
+        const auto rate = ext.mid(2).toInt();
+        if (!ext.startsWith("iq") || file.size()%4 ||
+            (ext != "iq" && (rate < 10 || rate > 999 || ext.size() > 5))) {
+            QMessageBox::warning(QApplication::activeWindow(),tr("Play I/Q"),
+                tr("Choose a 16-bit I/Q recording with the sample rate in kHz, such as .iq48."));
+            return;
+        }
+    }
+    emit selectFile(path);
 }
 
 void CFileMenu::OnCloseFile()
 {
     if (modeE) emit modeEFileChanged({});
-    else emit soundFileChanged("");
-    actionCloseFile->setEnabled(false);
+    else emit selectFile(QString());
 }

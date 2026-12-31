@@ -317,7 +317,8 @@ public:
 
     void NewFrequency(CParameter &Parameters);
 
-    bool IsRecording() {
+    const std::string& RecordingPath() const { return recordingPath; }
+    bool IsRecording() const {
         return bIsRecording;
     }
 
@@ -344,7 +345,8 @@ protected:
 
     int iFrequency; // For use in generating filename
     bool bIsRecording;
-    bool bChangeReceived;
+    std::string recordingPath;
+    int recordingRate = 0;
 
 };
 

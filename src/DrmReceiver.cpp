@@ -156,6 +156,10 @@ CDRMReceiver::SetInputDevice(string s)
         pUpstreamRSCI = new CUpstreamDI();
     }
     string device = s;
+    // Pipe inputs are omitted from normal enumeration. Restore the explicit
+    // stream on Close File just as we restore a sound card or SDR below.
+    if (device.empty() && (lastLiveInput == "-" || lastLiveInput == "-mono"))
+        device = lastLiveInput;
     FileTyper::type t = FileTyper::resolve(device);
     if (t == FileTyper::unrecognised) {
         vector<string> names;
@@ -195,7 +199,7 @@ CDRMReceiver::SetInputDevice(string s)
         CSoundInInterface* pSound = soundinfactory.GetItem();
         ReceiveData.SetSoundInterface(pSound);
         CTuner *pTuner = dynamic_cast<CTuner*>(pSound);
-        if (soundinfactory.IsSoundCard() || pTuner)
+        if (soundinfactory.IsSoundCard() || pTuner || device == "-" || device == "-mono")
             lastLiveInput = device;
         fprintf(stderr, "Read pTuner = %p\n", pTuner);
         if (pTuner)
@@ -1400,7 +1404,12 @@ void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 void
 CDRMReceiver::SetIQRecording(bool bON)
 {
-    InitsForAllModules(); // the data path gets changed, so maybe best to reset all
+    // Only the input routing changes. Preserve demodulator and audio state.
+    ReceiveData.SetInitFlag();
+    SplitForIQRecord.SetInitFlag();
+    WriteIQFile.SetInitFlag();
+    RecDataBuf.Clear();
+    IQRecordDataBuf.Clear();
     if (bON)
     {
         cout<<"Starting I/Q recording"<<endl;

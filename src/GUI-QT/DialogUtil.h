@@ -80,6 +80,7 @@ class CHelpUsage : public CAboutDlg
 public:
 	CHelpUsage(const char* usage, const char* argv0, QWidget* parent = 0);
 	virtual ~CHelpUsage() {}
+    static void addToMenu(QMenu* menu, CSettings& settings, QWidget* window);
 };
 
 /* System Tray -------------------------------------------------------------- */
