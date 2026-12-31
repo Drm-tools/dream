@@ -96,12 +96,29 @@ class CShortLog: public CReceptLog
 {
 public:
     CShortLog(CParameter& p):CReceptLog(p) {}
+    bool checkServiceChange();
 protected:
     virtual void init();
     virtual void writeParameters();
     virtual void writeHeader();
     virtual void writeTrailer();
     int iCount;
+
+private:
+    struct ServiceInfo
+    {
+        uint32_t id = SERV_ID_NOT_USED;
+        std::string label, codec, audioMode;
+        _REAL bitrate = 0, partARatio = 0;
+        char mode = 'X';
+        ESpecOcc occupancy = SO_5;
+        bool audio = false;
+        bool complete() const;
+        bool operator==(const ServiceInfo& other) const;
+    };
+    ServiceInfo currentService();
+    void writeBlockHeader(const ServiceInfo& service);
+    ServiceInfo logged, pending;
 };
 
 class CLongLog: public CReceptLog
