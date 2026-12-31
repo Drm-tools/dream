@@ -3,7 +3,7 @@ Section: hamradio
 Priority: optional
 Maintainer: Julian Cable <julian.cable@yahoo.com>
 Build-Depends: debhelper-compat (= 13), cmake (>= 3.18), ninja-build, pkg-config,
- qt6-base-dev (>= 6.4), qt6-base-dev-tools, qt6-webengine-dev,
+ qt6-base-dev (>= 6.4), qt6-base-dev-tools, qt6-webengine-dev,  liblitehtml-dev,
  zlib1g-dev, libhamlib-dev, libpulse-dev, libfftw3-dev, libopus-dev,
  libsndfile1-dev, libspeexdsp-dev, libgps-dev, libpcap-dev,
  libsoapysdr-dev, libsoxr-dev, libasound2-dev, libjack-jackd2-dev
