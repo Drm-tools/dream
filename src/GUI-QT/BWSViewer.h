@@ -34,10 +34,6 @@
 #include "CWindow.h"
 #include "../util/Utilities.h"
 #include <QMutex>
-#include <QWebEngineUrlSchemeHandler>
-#include <QWebEngineUrlRequestInterceptor>
-#include <QWebEngineUrlRequestJob>
-#include <atomic>
 #include <map>
 #include <string>
 
@@ -45,8 +41,6 @@
 class CMOTObject;
 class CRx;
 class CDataDecoder;
-class QWebEngineProfile;
-
 
 class CWebsiteObject
 {
@@ -87,40 +81,6 @@ signals:
 	void ObjectAdded(QString strObjName);
 };
 
-
-/* Answers the requests of the web view with the objects received by radio.
-   A request for an object not received yet waits for it */
-class CBWSSchemeHandler : public QWebEngineUrlSchemeHandler
-{
-    Q_OBJECT
-
-public:
-    CBWSSchemeHandler(CWebsiteCache& cache, CCounter& waitobjs, QObject* parent = nullptr);
-    void requestStarted(QWebEngineUrlRequestJob* job) override;
-
-protected:
-    bool Reply(const QString& path, QWebEngineUrlRequestJob* job);
-    CWebsiteCache&      cache;
-    CCounter&           waitobjs;
-    std::multimap<QString, QWebEngineUrlRequestJob*> waiting;
-
-public slots:
-    void OnObjectAdded(QString strObjName);
-};
-
-
-/* Keeps the web view off the network when external content is not allowed.
-   Qt can call it from another thread */
-class CBWSRequestInterceptor : public QWebEngineUrlRequestInterceptor
-{
-public:
-    CBWSRequestInterceptor(QObject* parent = nullptr)
-        : QWebEngineUrlRequestInterceptor(parent), bAllowExternalContent(false) {}
-    void interceptRequest(QWebEngineUrlRequestInfo& info) override;
-    std::atomic<bool>   bAllowExternalContent;
-};
-
-
 class BWSViewer : public CWindow, public Ui_BWSViewer
 {
     Q_OBJECT
@@ -128,8 +88,6 @@ class BWSViewer : public CWindow, public Ui_BWSViewer
 public:
     BWSViewer(CRx&, CSettings&, QWidget* parent = 0);
     virtual ~BWSViewer();
-    /* Must be called before the QApplication is created */
-    static void RegisterUrlScheme();
 
 protected:
     QTimer          Timer;
@@ -145,8 +103,6 @@ protected:
     bool            bDirectoryIndexChanged;
     unsigned int    iLastAwaitingOjects;
     CCounter        waitobjs;
-    QWebEngineProfile*      profile;
-    CBWSRequestInterceptor* interceptor;
     uint32_t        iLastServiceID;
     uint32_t        iCurrentDataServiceID;
     bool            bLastServiceValid;

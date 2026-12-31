@@ -34,11 +34,6 @@
 #include <QFile>
 #include <QMessageBox>
 #include <QBuffer>
-#include <QWebEngineHistory>
-#include <QWebEnginePage>
-#include <QWebEngineProfile>
-#include <QWebEngineUrlScheme>
-
 
 /* The received website is at dream-bws://received/, no server is involved */
 #define BWS_SCHEME          "dream-bws"
@@ -56,27 +51,13 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     rx(nrx), decoder(nullptr), bHomeSet(false), bPageLoading(false),
     bSaveFileToDisk(false), bRestrictedProfile(false), bAllowExternalContent(true),
     bClearCacheOnNewService(true), bDirectoryIndexChanged(false),
-    iLastAwaitingOjects(0), profile(nullptr), interceptor(nullptr),
+    iLastAwaitingOjects(0),
     iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0)
 {
     setupUi(this);
 
-    /* Setup webView, with a profile that keeps nothing on disk */
-    profile = new QWebEngineProfile(this);
-    profile->installUrlSchemeHandler(BWS_SCHEME, new CBWSSchemeHandler(cache, waitobjs, profile));
-    interceptor = new CBWSRequestInterceptor(profile);
-    interceptor->bAllowExternalContent = bAllowExternalContent;
-#if QT_VERSION >= QT_VERSION_CHECK(5, 13, 0)
-    profile->setUrlRequestInterceptor(interceptor);
-#else
-    profile->setRequestInterceptor(interceptor);
-#endif
     webView->setPage(new QWebEnginePage(profile, webView));
-    webView->pageAction(QWebEnginePage::OpenLinkInNewWindow)->setVisible(false);
-    webView->pageAction(QWebEnginePage::DownloadLinkToDisk)->setVisible(false);
-    webView->pageAction(QWebEnginePage::OpenLinkInNewWindow)->setVisible(false);
-    webView->pageAction(QWebEnginePage::DownloadImageToDisk)->setVisible(false);
- 
+
     /* Update time for color LED */
     LEDStatus->SetUpdateTime(1000);
 
@@ -107,16 +88,7 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
 
 BWSViewer::~BWSViewer()
 {
-    /* The page must go before its profile, and both before the cache */
     delete webView;
-    delete profile;
-}
-
-void BWSViewer::RegisterUrlScheme()
-{
-    QWebEngineUrlScheme scheme(BWS_SCHEME);
-    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
-    QWebEngineUrlScheme::registerScheme(scheme);
 }
 
 void BWSViewer::UpdateButtons()
@@ -283,7 +255,7 @@ void BWSViewer::OnForward()
 
 void BWSViewer::OnClearCache()
 {
-    webView->setHtml("");
+    webView->clear();
     webView->history()->clear();
     cache.ClearAll();
     bHomeSet = false;

@@ -201,6 +201,7 @@ jobs:
         tar xf ../dream_${{ github.run_id }}.orig.tar.gz
         dpkg-buildpackage -us -uc -b
         cd ..
+        ls
         mkdir artifacts
         mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
 
