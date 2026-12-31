@@ -130,8 +130,10 @@ if(USE_QT)
         src/GUI-QT/DialogUtil.cpp
         src/GUI-QT/EPGDlg.cpp
         src/GUI-QT/EvaluationDlg.cpp
+        src/GUI-QT/Gauges.cpp
         src/GUI-QT/GeneralSettingsDlg.cpp
         src/GUI-QT/GingaViewer.cpp
+        src/GUI-QT/GraphWidget.cpp
         src/GUI-QT/JLViewer.cpp
         src/GUI-QT/LiveScheduleDlg.cpp
         src/GUI-QT/MDITxDlg.cpp

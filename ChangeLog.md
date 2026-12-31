@@ -1,7 +1,65 @@
-2.2
+Changelog
+=========
+
+# 2.4
+ - Moved to GitHub from SourceForge
+ - Transmitter
+   - AAC, HE-AAC, HE-AAC v2 and xHE-AAC encoders, using the DRM fork of fdk-aac (#54)
+   - optional AAC encoder and decoder from FAAC and FAAD3 (#100)
+   - loudness and mono/stereo settings for xHE-AAC (#102)
+   - MDI input from a content server, with --mdiin (#54)
+   - direct transmission with SoapySDR radios, for audio and MDI input (#69)
+   - live I/Q gain, peak level and clock correction for SDR transmission (#69)
+   - separate IF gain and RF amplifier controls for the HackRF (#102)
+   - TX spectrum window (#77)
+   - audio from a file can be selected in the transmitter window (#85)
+   - transmission begins with the Start button, not with the program (#54)
+   - separate level bars for the left and right input (#54)
+   - fix the bit rate passed to FAAC in stereo (#59)
+   - fix a freeze when changing the codec back to AAC (#65)
+ - Receiver
+   - SoapySDR input (#28), with tuning and gain in the DRM window (#102)
+   - Support for Ginga digital TV using Ginga-NCL, as shown by an external player (#117)
+   - broadcast website viewer works again, with Qt WebEngine (#64)
+   - xHE-AAC: check the CRCs, fix lost audio (#54)
+   - fix the fade-out and muting of bad audio blocks (#54)
+   - audio output gain in the evaluation dialog (#54)
+   - stations dialog: station name filter, frequency sync with the receiver,
+     DRM tuning offset (#54)
+   - live schedule: apply the preview setting at once (#94)
+   - EPG: read the guide from the right directory and service on non-ARM machines (#92)
+   - fix decoding of AMSS, Opus and EPG recordings (#83)
+   - text messages: removed the remnants of older, longer messages (#63)
+   - fix audio stalls, buzz after closing a file and a crash when going
+     back to live input (#80)
+   - fix tuning of the front-end at start (#95, #109)
+   - audio codec added to the log file
+ - MDI/RSCI
+   - fix crashes with .pcap files and files of an unknown type (#54, #63)
+   - make the data directory for recordings, report files which can not
+     be written (#54)
+ - Console
+   - transmitter reads audio from stdin and writes the signal to stdout (#54)
+   - --status-file writes the receiver status as JSON, Linux only (#54)
+ - User interface
+   - moved to Qt 6 (#76)
+   - plots and gauges drawn with Qt Widgets, Qwt is no longer needed (#124)
+   - dialog to edit Dream.ini (#96)
+   - fix restoring minimized windows on macOS (#125)
+ - Sound
+   - several sound systems can be used in one build (#28)
+   - PortAudio works again, JACK is skipped when no server is running (#54)
+ - Build and packages
+   - CMake replaces qmake and autoconf, dream.pro is no longer needed (#76)
+   - automatic builds for Windows x64, Ubuntu 26.04 amd64, Debian 13 amd64
+     and arm64, as well as an macOS 28 app bundle (#54, #66, #76)
+# 2.3
+ - fix xHE-AAC reception, including a fix from KiwiSDR
+ - Debian package uses fdk-aac instead of FAAD2
+# 2.2
  - support for modern compilers
  - support for fdk-aac v2 for HE-AACv2
-2.1
+# 2.1
  - Tickets #170, #183, #184, #155, #177, #178
  - added 2X upsampler
  - added console terminal user interface
@@ -19,7 +77,7 @@
  - proper handling of frequencies for analog demod
  - set the default mlc iteration to one
  - transmitter now correctly transmits audio in console mode
-1.17
+# 1.17
  - Add support for running a schedule. Not finished - needs to turn logging off during idle schedule periodsZ
  - GUI changes
  -   added RSCI file menu options
@@ -27,10 +85,10 @@
  -   Broadcast Website viewer enhancements
  -   Slideshow viewer enhancements
  -   Stations Dialog enhancements
- -     stations can be sorted by online/offline
- -     add a message box if the schedule file can't be found.
+ -   stations can be sorted by online/offline
+ -   add a message box if the schedule file can't be found.
  -   AM Main Window Enhancements
- -     fixed bandwidth slide bar not updating on sample rate change.
+ -   fixed bandwidth slide bar not updating on sample rate change.
  -   Evaluation Dialog now updates on logging change
  - Command line enhancements
  -  fileio fixes
@@ -50,7 +108,7 @@
  - pulseaudio: added reporting of recording overrun error, support for stdin/stdout sound device
  - Transmitter enhancements - transmit current time, added high quality I/Q output, added +14dB amplified output
  - Windows mmsystem sound updates, simplified process priority
-1.16
+# 1.16
   - Full support of Qt4 and Qwt 5/6
   - Default use of fftw3
   - Better looking logo and icons
@@ -74,15 +132,11 @@
     - better frequency resolution and dynamic range of audio spectrum plot
     - support of links in text messages (qt4 only)
     - added display of UTC offset on received time in system evaluation dialogue
-
-1.15
+# 1.15
   - moved from CVS to subversion
-
-1.14
+# 1.14
   - allows building with Qt4
-
-1.13
- 
+# 1.13
   - change name of faac and faad libraries to permit cooexistance of normal and drm versions
   - support run-time loading of faac and faad libraries to enable binary dream downloads
   - support of WinRadio G313 on linux
@@ -103,23 +157,17 @@
   - tcp mode for RSCI/MDI subscription
   -prefix source/destination with t
   - Power Impulse response tag in RSCI
-  - # suffix in pcap file name should allow filtering on UDP port (does this work yet?)
+  - \# suffix in pcap file name should allow filtering on UDP port (does this work yet?)
   - report AF sequence number discontinuities with print statements
   - handle ETSI filenames for EPG files as well as the old dream ones.
- 
-1.12
-
+# 1.12
   - Fixed problem where users directories being cleared when clearing cache
   - Fixed timezone problems with EPG
   - Fixed problem when EPG is 4th service
-
-1.11
-
+# 1.11
   - Fix log file to add header when retuning
   - Improvements to EPG Decoding
-
-1.10.9
-
+# 1.10.9
   - Implementation of the ETSI Receiver Status and Control Interface (RSCI)
   - Fully integrated ETSI compliant Journaline Decoding from Fraunhofer IIS
   - Decoding and display of AM Signalling System (AMSS) data
@@ -131,17 +179,13 @@
   - Support for Visual Studio Express 2008 on Microsoft Windows
   - Optional Support of libsndfile for reading different audio file formats
   - Improvement to MOT decoding when directory is divided into more segments
-
-1.6.25
-
+# 1.6.25
   - Decoding and display of ETSI Electronic Programme Guide (EPG)
   - Display of Alternative Frequency (AFS) data
   - Support for receiving multicast MDI/RSCI for reception
   - Optional support for reading pcap capture files for MDI/RSCI reception
   - Support for Dev-C++/MinGW on Microsoft Windows
-
-1.2.4
-
+# 1.2.4
   - added reverbration effect for masking audio drop-outs. A switch was
     added to the evaluation dialog to enable or disable this feature.
   - added error detection for SDC channel (show yellow light (LED) if SDC data seems to be corrupted)
@@ -206,48 +250,41 @@
   - added SDC type 7 (not used right now)
   - added class for storing alternative frequencies transmitted in SDC type 3
   - store plot type selection for evaluation dialog
-
-1.2.2
+# 1.2.2
   - Lots of changes for AM demodulation: a separate main window for AM, noise reduction,
     PLL and CW demodulation, changed AM bandpass filter
   - SNR spectrum plot implemented in DRM-mode, which information is used to improve
     reception under interference situations
   - Added history plots for SNR/Audio, Delay/Doppler and Frequency/Sample Rate
   - Small improvements and bug fixes
-
-1.1
+# 1.1
   - AAC encoder for Dream TX (using faac library)
   - jpg-support for Windows version (using Freeimage library)
   - including Hamlib library for front-end remote control
   - Journaline library
   - Dream init file, storing some settings and window sizes/positions
-
-1.0.6
+# 1.0.6
   - Improved AM demodulation (introduced new window) -> AM, USB, LSB; different filters
   - Stations dialog with update function (using DRM schedule powered by Klaus Schneider www.drm-dx.de)
   - Remote control for different front-ends (e.g., Winradio, AOR7030, Elektor)
   - GUI for DRM transmitter (start with command line flag '-t')
   - MOT Slide Show encoder + lots of fixes for DRM transmitter
-
-1.0
+# 1.0
   - New SNR estimation
   - New algorithm for sample rate offset estimation
   - I/O interface indicator
-
-0.9.3
+# 0.9.3
   - SBR support (needs new faad2 library)
   - AM mode  (analog demodulation)
   - MOT Slide Show decoding (DAB)
   - improved log file
   - command line parameters
-
-0.9.2
+# 0.9.2
   - Time synchronization acquisition algorithm improved
   - Channel estimation: wiener filter with adaptation
   - Log file support
   - Improved metric for MLC decoder
   - Improved (sample) frequency offset tracking, better averaging functions
   - Bug fix in Windows sound interface
-
-0.9.1
+# 0.9.1
   Initial version
