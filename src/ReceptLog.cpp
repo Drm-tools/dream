@@ -530,7 +530,8 @@ CLongLog::writeParameters()
             iCurMSCSc = 3;
             break;
 
-        case CS_1_SM:			/* TODO */
+        case CS_1_SM:
+            iCurMSCSc = 4; // Private DRM30 4-QAM
             break;
         }
     }

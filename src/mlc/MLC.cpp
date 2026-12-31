@@ -27,6 +27,8 @@
 \******************************************************************************/
 
 #include "MLC.h"
+#include "../modee/Channel.h"
+#include <utility>
 
 
 /* Implementation *************************************************************/
@@ -37,6 +39,17 @@ void CMLCEncoder::ProcessDataInternal(CParameter&)
 {
     int	i, j;
     int iElementCounter;
+
+    if (useMSC4())
+    {
+        modee::Bits bits(iInputBlockSize);
+        for (i = 0; i < iInputBlockSize; ++i)
+            bits[i] = (*pvecInputData)[i];
+        const auto cells = modee::encodeMSC4(std::move(bits), iN_mux, msc4Protection);
+        for (i = 0; i < iN_mux; ++i)
+            (*pvecOutputData)[i] = cells[i];
+        return;
+    }
 
     /* Energy dispersal ----------------------------------------------------- */
     /* VSPP is treated as a separate part for energy dispersal */
@@ -148,6 +161,12 @@ void CMLCEncoder::InitInternal(CParameter& TransmParam)
     TransmParam.Unlock();
 
     iNumInBits = iL[0] + iL[1] + iL[2];
+    if (useMSC4())
+    {
+        iInputBlockSize = iNumInBits;
+        iOutputBlockSize = iN_mux;
+        return;
+    }
 
 
     /* Init modules --------------------------------------------------------- */
@@ -209,6 +228,19 @@ void CMLCDecoder::ProcessDataInternal(CParameter&)
     for (i = 0; i < iInputBlockSize; i++)
         vecSigSpacBuf[i] = (*pvecInputData)[i].cSig;
 
+    if (useMSC4())
+    {
+        modee::Cells cells(iN_mux);
+        for (i = 0; i < iN_mux; ++i)
+        {
+            const auto& cell = (*pvecInputData)[i];
+            cells[i] = {std::complex<float>(cell.cSig), float(cell.rChan)};
+        }
+        const auto bits = modee::decodeMSC4(cells, msc4Protection);
+        for (i = 0; i < iNumOutBits; ++i)
+            (*pvecOutputData)[i] = bits[i];
+        return;
+    }
 
 
 #if 0
@@ -360,6 +392,15 @@ void CMLCDecoder::InitInternal(CParameter& Parameters)
     Parameters.Lock();
     CalculateParam(Parameters, eChannelType);
     Parameters.Unlock();
+
+    if (useMSC4())
+    {
+        iInputBlockSize = iN_mux;
+        iNumOutBits = iOutputBlockSize = iL[1];
+        rAccMetric = 0;
+        vecSigSpacBuf.Init(iN_mux);
+        return;
+    }
 
     /* Reasonable number of iterations depends on coding scheme. With a
        4-QAM no iteration is possible */
@@ -626,6 +667,14 @@ void CMLC::CalculateParam(CParameter& Parameter, int iNewChannelType)
 
         switch (eCodingScheme)
         {
+        case CS_1_SM:
+            // Private DRM30 profile. Use Mode E equal protection with the
+            // actual DRM30 cell budget, retaining the DRM30 symbol interleaver.
+            msc4Protection = Parameter.MSCPrLe.iPartB;
+            iL[0] = iL[2] = 0;
+            iL[1] = 8 * modee::msc4Bytes(iN_mux, msc4Protection);
+            break;
+
         case CS_2_SM:
             iLevels = 2;
 

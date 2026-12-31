@@ -1468,6 +1468,8 @@ CDRMReceiver::LoadSettings()
     if (pSettings == nullptr) return;
     CSettings& s = *pSettings;
 
+    Parameters.allowDRM30MSC4 = s.Get("command", "drm30-4qam-msc", false);
+
     /* Serial Number */
     string sValue = s.Get("Receiver", "serialnumber");
     if (sValue != "")

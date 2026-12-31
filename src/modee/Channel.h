@@ -24,6 +24,11 @@ Bits decodeMSC(const Cells& cells, bool qam16, int protectionA, int protectionB,
 using SymbolsIQ = std::vector<std::complex<double>>;
 SymbolsIQ encodeFAC(Bits bits);
 SymbolsIQ encodeSDC(Bits bits, bool robust);
+// Equal protection 4-QAM for a caller-supplied multiplex cell count.
+// Byte interfaces exclude tail bits and partial-byte fill.
+int msc4Bytes(int cells, int protection);
+SymbolsIQ encodeMSC4(Bits bits, int cells, int protection);
+Bits decodeMSC4(const Cells& cells, int protection);
 int muxBytes(bool qam16, int protection);
 SymbolsIQ encodeMSC(Bits bits, bool qam16, int protection);
 }

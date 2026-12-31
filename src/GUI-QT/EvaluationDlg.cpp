@@ -661,8 +661,8 @@ void systemevalDlg::OnTimer()
 
         /* Metric values */
         ValueFreqOffset->setText(tr("Metrics [dB]: MSC: ") +
-                                 QString().setNum(
-                                     rx.GetMSCMLC()->GetAccMetric(), 'f', 2) +	"\nSDC: " +
+                                 (Parameters.eMSCCodingScheme == CS_1_SM ? tr("n/a") :
+                                  QString().setNum(rx.GetMSCMLC()->GetAccMetric(), 'f', 2)) +	"\nSDC: " +
                                  QString().setNum(
                                      rx.GetSDCMLC()->GetAccMetric(), 'f', 2) +	" / FAC: " +
                                  QString().setNum(
@@ -735,6 +735,10 @@ void systemevalDlg::OnTimer()
         /* MSC */
         switch (Parameters.eMSCCodingScheme)
         {
+        case CS_1_SM:
+            strFACInfo += "4-QAM (lab)";
+            break;
+
         case CS_2_SM:
             strFACInfo += "SM 16-QAM";
             break;

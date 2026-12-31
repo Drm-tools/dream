@@ -208,6 +208,7 @@ CConsoleIO::WriteStatusFile()
 		default:      strSDC = "?";      }
 		const char *strMSC;
 		switch (Parameters.eMSCCodingScheme) {
+		case CS_1_SM:    strMSC = "4-QAM";         break;
 		case CS_2_SM:    strMSC = "16-QAM";        break;
 		case CS_3_SM:    strMSC = "64-QAM";        break;
 		case CS_3_HMSYM: strMSC = "HMsym 64-QAM";  break;
@@ -498,6 +499,7 @@ CConsoleIO::Update()
 			default:      strSDC = "?";      }
 			const char *strMSC;
 			switch (Parameters.eMSCCodingScheme) {
+			case CS_1_SM:    strMSC = "4-QAM (lab)";  break;
 			case CS_2_SM:    strMSC = "SM 16-QAM";    break;
 			case CS_3_SM:    strMSC = "SM 64-QAM";    break;
 			case CS_3_HMSYM: strMSC = "HMsym 64-QAM"; break;

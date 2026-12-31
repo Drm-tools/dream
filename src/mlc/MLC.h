@@ -61,6 +61,8 @@ protected:
     int iN[2];
     int iL[3];
     int iN_mux;
+    int msc4Protection = 0;
+    bool useMSC4() const { return eChannelType == CT_MSC && eCodingScheme == CS_1_SM; }
     int iCodeRate[MC_MAX_NUM_LEVELS][2];
 
     const int* piInterlSequ;

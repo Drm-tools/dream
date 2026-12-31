@@ -112,6 +112,7 @@ void CFACTransmit::FACParam(CVector<_BINARY>* pbiFACData, CParameter& Parameter)
         (*pbiFACData).Enqueue(0 /* 00 */, 2);
         break;
 
+    case CS_1_SM: // Private profile, distinguished by the marker below
     case CS_3_HMMIX:
         (*pbiFACData).Enqueue(1 /* 01 */, 2);
         break;
@@ -151,8 +152,8 @@ void CFACTransmit::FACParam(CVector<_BINARY>* pbiFACData, CParameter& Parameter)
     /* Reconfiguration index (not used) */
     (*pbiFACData).Enqueue((uint32_t) 0, 3);
 
-    /* rfu */
-    (*pbiFACData).Enqueue((uint32_t) 0, 2);
+    // Toggle flag = 0. Only the private 4-QAM profile sets the RFU bit.
+    (*pbiFACData).Enqueue(Parameter.eMSCCodingScheme == CS_1_SM ? 1u : 0u, 2);
 
     /* Service parameters --------------------------------------------------- */
     /* Transmit service-information of service signalled in the FAC-repetition
@@ -401,7 +402,16 @@ bool CFACReceive::FACParam(CVector<_BINARY>* pbiFACData,
         /* Reset separation function */
         (*pbiFACData).ResetBitAccess();
 
+        // FAC bits 8..9 = 01 alone also occur in legacy HMmix. Require
+        // toggle/RFU = 01 and explicit opt-in before changing RX state.
+        const auto& fac = *pbiFACData;
+        const bool msc4 = !fac[8] && fac[9] && !fac[18] && fac[19];
         Parameter.Lock();
+        if (msc4 != Parameter.allowDRM30MSC4)
+        {
+            Parameter.Unlock();
+            return false;
+        }
 
         /* Channel parameters ----------------------------------------------- */
         /* Base/Enhancement flag (not used) */
@@ -475,7 +485,7 @@ bool CFACReceive::FACParam(CVector<_BINARY>* pbiFACData,
             break;
 
         case 1: /* 01 */
-            Parameter.SetMSCCodingScheme(CS_3_HMMIX);
+            Parameter.SetMSCCodingScheme(msc4 ? CS_1_SM : CS_3_HMMIX);
             break;
 
         case 2: /* 10 */
@@ -510,8 +520,7 @@ bool CFACReceive::FACParam(CVector<_BINARY>* pbiFACData,
         /* Reconfiguration index (not used, yet) */
         (*pbiFACData).Separate(3);
 
-        /* rfu */
-        /* Do not use rfu */
+        /* Toggle and RFU bits were checked above for the private profile. */
         (*pbiFACData).Separate(2);
 
 

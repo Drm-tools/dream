@@ -158,6 +158,7 @@ CParameter::~CParameter()
 CParameter::CParameter(const CParameter& p):
     pDRMRec(p.pDRMRec),
     eSymbolInterlMode(p.eSymbolInterlMode),
+    allowDRM30MSC4(p.allowDRM30MSC4),
     eMSCCodingScheme(p.eMSCCodingScheme),
     eSDCCodingScheme(p.eSDCCodingScheme),
     iNumAudioService(p.iNumAudioService),
@@ -268,6 +269,7 @@ CParameter& CParameter::operator=(const CParameter& p)
     gps_data = p.gps_data;
     pDRMRec = p.pDRMRec;
     eSymbolInterlMode = p.eSymbolInterlMode;
+    allowDRM30MSC4 = p.allowDRM30MSC4;
     eMSCCodingScheme = p.eMSCCodingScheme;
     eSDCCodingScheme = p.eSDCCodingScheme;
     iNumAudioService = p.iNumAudioService;

@@ -136,6 +136,29 @@ int main()
         check(decodeSDC(transmit(),robust).empty(),"bad SDC CRC");
     }
 
+    // Private DRM30 profile. Tables 41 and 42 supply the cell counts
+    // for A10, A20, B10 and B20. Use the four Mode E 4-QAM EEP rates.
+    constexpr int frames[][5] = {
+        {2959,184,246,295,369}, {6118,382,509,611,764},
+        {2337,145,194,233,291}, {4774,298,397,476,596}
+    };
+    for (const auto& frame : frames) for (int p = 0; p < 4; ++p) {
+        const int n = frame[0];
+        check(msc4Bytes(n,p) == frame[p+1],"DRM30 4-QAM byte capacity");
+        auto data = pattern(8*frame[p+1]);
+        auto grid = received(encodeMSC4(data,n,p));
+        check(int(grid.size()) == n,"DRM30 4-QAM cell count");
+        if (p == 3) {
+            data.resize(n-6);
+            const auto refCells = modulate(encode(randomize(data),{"01"},21));
+            for (int i = 0; i < n; ++i)
+                check(std::abs(grid[i].value-refCells[i].value) < 1e-6f,"rate 1/2 vector");
+            data.resize(8*frame[p+1]);
+        }
+        grid[n/2].value *= -1.f;
+        check(decodeMSC4(grid,p) == data,"DRM30 4-QAM bit correction");
+    }
+
     // Annex J.5 capacities. Zero coded bits give the PRBS at the output.
     constexpr int sizes[][4] = {{3727,4969,5962,7454},{9938,12243,14907,18635}};
     for (int q : {0,1}) for (int p = 0; p < 4; ++p) {

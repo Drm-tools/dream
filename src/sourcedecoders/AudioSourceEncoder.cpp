@@ -425,6 +425,8 @@ CAudioSourceEncoderImplementation::InitInternalTx(CParameter & Parameters,
                 AudioParam.xHE_AAC_config = config;
                 xheMux.init(unsigned(iAudioPayloadLen));
             }
+            else if (Parameters.eMSCCodingScheme == CS_1_SM)
+                AudioParam.xHE_AAC_config.clear(); // TX checks after releasing the parameter lock
             else
                 std::cerr << "xHE-AAC encoder could not be started, sending silence" << std::endl;
 

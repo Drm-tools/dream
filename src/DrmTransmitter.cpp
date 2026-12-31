@@ -367,6 +367,8 @@ void CDRMTransmitter::Init() {
       Parameters.Service[0].eAudDataFlag == CService::SF_AUDIO;
   ReadData.SetAudioClock(live ? TransmitData.sdrConfig.levels : nullptr);
 #endif
+  if (IsMDIInput() && Parameters.eMSCCodingScheme == CS_1_SM)
+    throw CGenErr("DRM30-4QAM_MSC requires local multiplexing. MDI supplies its own FAC.");
   if (IsMDIInput())
     InitMDI();
   else
@@ -374,7 +376,9 @@ void CDRMTransmitter::Init() {
 
   /* The xHE-AAC audio entity (SDC type 9) does not fit in the 4-QAM SDC of
      the narrow channels and of robustness mode D: use the 16-QAM SDC then */
-  if (!IsMDIInput() && Parameters.eSDCCodingScheme == CS_1_SM &&
+  // For the 4-QAM MSC profile, check the actual xHE configuration below.
+  const bool lab = Parameters.eMSCCodingScheme == CS_1_SM;
+  if (!IsMDIInput() && !lab && Parameters.eSDCCodingScheme == CS_1_SM &&
       Parameters.Service[0].AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC) {
     std::cerr << "xHE-AAC needs the 16-QAM SDC: using sdc=CS_2_SM" << std::endl;
     Parameters.eSDCCodingScheme = CS_2_SM;
@@ -391,6 +395,9 @@ void CDRMTransmitter::Init() {
   SDCMLCEncoder.Init(Parameters, SDCMapBuf);
 
   MSCMLCEncoder.Init(Parameters, MLCEncBuf);
+  if (lab)
+    std::cerr << "DRM30-4QAM_MSC (private): " << MSCMLCEncoder.GetInputBits()/8
+              << " bytes per 400 ms multiplex frame" << std::endl;
   SymbInterleaver.Init(Parameters, IntlBuf);
   FACMLCEncoder.Init(Parameters, FACMapBuf);
   OFDMModulation.Init(Parameters, OFDMModBuf);
@@ -406,6 +413,16 @@ void CDRMTransmitter::Init() {
     GenerateFACData.Init(Parameters, GenFACDataBuf);
     GenerateSDCData.Init(Parameters, GenSDCDataBuf);
     AudioSourceEncoder.Init(Parameters, AudSrcBuf);
+    const auto& audio = Parameters.Service[0].AudioParam;
+    if (lab && Parameters.iNumAudioService == 1 && audio.eAudioCoding == CAudioParam::AC_xHE_AAC) {
+      if (audio.xHE_AAC_config.empty())
+        throw CGenErr("Cannot start xHE-AAC for this 4-QAM MSC. Check encoder support, increase the protection level number or widen the channel.");
+      // Single-stream SDC requires 20 framing bits plus type 0 (5 bytes)
+      // and type 9 (4 bytes followed by the static USAC configuration).
+      const int required = 20 + 8 * (9 + int(audio.xHE_AAC_config.size()));
+      if (Parameters.iNumSDCBitsPerSFrame < required)
+        throw CGenErr("The xHE-AAC configuration does not fit in the SDC. Select 16-QAM SDC or a wider channel.");
+    }
     ReadData.Init(Parameters, DataBuf);
   }
   if (IsMDIInput()) {
@@ -542,6 +559,12 @@ void CDRMTransmitter::LoadSettings() {
     Parameters.eMSCCodingScheme = CS_3_HMSYM;
   } else if (value == "CS_3_HMMIX") {
     Parameters.eMSCCodingScheme = CS_3_HMMIX;
+  }
+
+  if (s.Get("command", "drm30-4qam-msc", false)) {
+    Parameters.eMSCCodingScheme = CS_1_SM;
+    const int level = s.Get(Transmitter, "msc4protlevel", 3);
+    Parameters.MSCPrLe.iPartB = (level >= 0 && level <= 3) ? level : 3;
   }
 
   /* SDC modulation scheme */
@@ -764,7 +787,8 @@ void CDRMTransmitter::SaveSettings() {
   s.Put(Transmitter, "spectocc", value);
 
   /* Protection level for MSC */
-  s.Put(Transmitter, "protlevel", int(Parameters.MSCPrLe.iPartB));
+  s.Put(Transmitter, Parameters.eMSCCodingScheme == CS_1_SM ? "msc4protlevel" : "protlevel",
+        int(Parameters.MSCPrLe.iPartB));
 
   /* Interleaver mode of MSC service */
   switch (Parameters.eSymbolInterlMode) {
@@ -796,7 +820,9 @@ void CDRMTransmitter::SaveSettings() {
   default:
     value = "";
   }
-  s.Put(Transmitter, "msc", value);
+  // Never opt into the lab profile just by reopening Dream.
+  if (Parameters.eMSCCodingScheme != CS_1_SM)
+    s.Put(Transmitter, "msc", value);
 
   /* SDC modulation scheme */
   switch (Parameters.eSDCCodingScheme) {

@@ -128,8 +128,15 @@ void COFDMCellMapping::InitInternal(CParameter& TransmParam)
 	/* Choose right dummy cells for MSC QAM scheme */
 	switch (TransmParam.eMSCCodingScheme)
 	{
-	case CS_1_SM: /* no 4QAM in MSC */
+	case CS_1_SM:
+	{
+		static _COMPLEX dummy[] = {
+			_COMPLEX(0.7071067812f, 0.7071067812f),
+			_COMPLEX(0.7071067812f, -0.7071067812f)
+		};
+		pcDummyCells = dummy;
 		break;
+	}
 
 	case CS_2_SM:
 		pcDummyCells = (_COMPLEX*) &cDummyCells16QAM[0];

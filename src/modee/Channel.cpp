@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace modee {
 // ETSI ES 201 980 V4.3.1, 7.3.3 and 7.6. Permutation maps received
@@ -273,25 +274,48 @@ SymbolsIQ encodeSDC(Bits bits, bool robust)
     return control(bits,Level(1872,0,r12,robust ? r14 : r12,21),16,0x1021);
 }
 
+int msc4Bytes(int cells, int p)
+{
+    if (cells < 20 || cells > MuxCells || p < 0 || p > 3)
+        throw std::invalid_argument("Invalid 4-QAM multiplex");
+    const Rate r = qpsk[p];
+    return (2*cells-12)/r.y*r.x/8;
+}
+
+SymbolsIQ encodeMSC4(Bits bits, int cells, int p)
+{
+    if (int(bits.size()) != 8*msc4Bytes(cells,p))
+        throw std::invalid_argument("Invalid 4-QAM multiplex size");
+    Level level(2*cells,0,r12,qpsk[p],21);
+    bits.resize(level.masks.size()-6);
+    disperse(bits);
+    return constellation(encode(level,bits.data()));
+}
+
+Bits decodeMSC4(const Cells& cells, int p)
+{
+    const int count = int(cells.size());
+    const int length = 8*msc4Bytes(count,p);
+    Bits bits = decodeQPSK(cells,Level(2*count,0,r12,qpsk[p],21));
+    bits.resize(length);
+    return bits;
+}
+
 int muxBytes(bool qam16, int p)
 {
     if (p < 0 || p > 3) throw std::invalid_argument("Mode E protection must be 0 to 3");
     auto capacity = [](Rate r) { return (2*MuxCells-12)/r.y*r.x; };
-    return (qam16 ? capacity(qam[p])+capacity(second[p]) : capacity(qpsk[p]))/8;
+    return qam16 ? (capacity(qam[p])+capacity(second[p]))/8 : msc4Bytes(MuxCells,p);
 }
 
 SymbolsIQ encodeMSC(Bits bits, bool qam16, int p)
 {
+    if (!qam16) return encodeMSC4(std::move(bits),MuxCells,p);
     if (int(bits.size()) != 8*muxBytes(qam16,p))
         throw std::invalid_argument("Invalid Mode E multiplex size");
     const int size = 2*MuxCells;
-    Level first(size,0,r12,qam16 ? qam[p] : qpsk[p],qam16 ? 13 : 21);
+    Level first(size,0,r12,qam[p],13);
     const auto split = first.masks.size()-6;
-    if (!qam16) {
-        bits.resize(split);
-        disperse(bits);
-        return constellation(encode(first,bits.data()));
-    }
     Level last(size,0,r12,second[p],21);
     bits.resize(split+last.masks.size()-6);
     disperse(bits);

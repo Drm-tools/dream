@@ -236,10 +236,14 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 // DF: I reenabled those, because it seems to work, at least with dream
 	ComboBoxMSCConstellation->insertItem(2, tr("HMsym 64-QAM"));
 	ComboBoxMSCConstellation->insertItem(3, tr("HMmix 64-QAM"));
+	ComboBoxMSCConstellation->insertItem(4, tr("DRM30-4QAM_MSC (lab)"));
+	ComboBoxMSCConstellation->setItemData(4,
+		tr("Private profile. Select DRM30-4QAM_MSC on the receiver too."), Qt::ToolTipRole);
 
 	switch (Parameters.eMSCCodingScheme)
 	{
 	case CS_1_SM:
+		ComboBoxMSCConstellation->setCurrentIndex(4);
 		break;
 
 	case CS_2_SM:
@@ -1656,6 +1660,11 @@ void TransmDialog::OnComboBoxMSCConstellationActivated(int iID)
 
 	case 3:
 		Parameters.eMSCCodingScheme = CS_3_HMMIX;
+		break;
+
+	case 4:
+		Parameters.eMSCCodingScheme = CS_1_SM;
+		Parameters.MSCPrLe.iPartB = 3;
 		break;
 	}
 	Parameters.Unlock();

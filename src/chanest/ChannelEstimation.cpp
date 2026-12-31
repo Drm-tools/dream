@@ -421,14 +421,17 @@ void CChannelEstimation::ProcessDataInternal(CParameter& Parameters)
             CReal rCurErrPow = 0.0;
 
             /* Get tentative decision for this MSC QAM symbol and calculate
-               squared distance as a measure for the noise. MSC can be 16 or
-               64 QAM */
+               squared distance as a measure for the noise. */
             switch (Parameters.eMSCCodingScheme)
             {
             case CS_3_SM:
             case CS_3_HMSYM:
             case CS_3_HMMIX:
                 rCurErrPow = SqMag(MinDist64QAM((*pvecOutputData)[i].cSig));
+                break;
+
+            case CS_1_SM:
+                rCurErrPow = SqMag(MinDist4QAM((*pvecOutputData)[i].cSig));
                 break;
 
             case CS_2_SM:
