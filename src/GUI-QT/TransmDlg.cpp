@@ -238,7 +238,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	ComboBoxMSCConstellation->insertItem(3, tr("HMmix 64-QAM"));
 	ComboBoxMSCConstellation->insertItem(4, tr("DRM30-4QAM_MSC (lab)"));
 	ComboBoxMSCConstellation->setItemData(4,
-		tr("Private profile. Select DRM30-4QAM_MSC on the receiver too."), Qt::ToolTipRole);
+		tr("Private profile. Updated Dream receivers detect it automatically in DRM30 mode."), Qt::ToolTipRole);
 
 	switch (Parameters.eMSCCodingScheme)
 	{

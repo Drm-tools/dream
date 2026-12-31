@@ -243,6 +243,13 @@ bool CSDCReceive::DataEntityType0(CVector<_BINARY>* pbiData,
     bool bWithHierarch = false;
 
     Parameter.Lock();
+    // Ignore a stale 4/64-QAM protection index after switching to 16-QAM.
+    if (Parameter.eMSCCodingScheme == CS_2_SM &&
+        (MSCPrLe.iPartA > 1 || MSCPrLe.iPartB > 1))
+    {
+        Parameter.Unlock();
+        return true;
+    }
     /* Get stream parameters */
     for (int i = 0; i < iNumStreams; i++)
     {

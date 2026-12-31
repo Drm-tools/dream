@@ -282,6 +282,8 @@ void CDRMTransmitter::InitMDI() {
     bHaveSDC = true;
     if (!FACReceive.FACParam(&MDISource.FAC(), Parameters))
       throw string("MDI input: bad FAC");
+    if (Parameters.eMSCCodingScheme == CS_1_SM)
+      throw string("MDI input: DRM30-4QAM_MSC requires local multiplexing");
     if (MDISource.HasRobMode())
       Parameters.SetWaveMode(MDISource.RobMode());
     /* the SDC block size depends on the mode, the bandwidth and the SDC modulation */

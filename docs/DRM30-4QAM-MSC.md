@@ -1,21 +1,28 @@
 # DRM30 with a 4-QAM MSC
 
 `DRM30-4QAM_MSC` is a private Dream profile for laboratory comparisons.
-Both endpoints must select it. Conventional DRM30 receivers may reject
-the multiplex or interpret it as legacy hierarchical 64-QAM.
+Enable it explicitly on the transmitter. Updated Dream receivers detect it
+automatically in DRM30 mode. Conventional DRM30 receivers may reject the
+multiplex or interpret it as legacy hierarchical 64-QAM.
 
 ## Operation
 
 In `dream -t`, select robustness mode A or B and the desired bandwidth.
 Choose **DRM30-4QAM_MSC (lab)** in the MSC constellation menu. Select
 **4-QAM** for the SDC and **xHE-AAC mono** for audio. Start with protection
-level 3. In the receiver, select **DRM30-4QAM_MSC (lab)** in the mode menu.
-The receiver uses the ordinary DRM30 inputs and obtains the protection
-level from the SDC. Each new session requires explicit profile selection.
+level 3. The transmitter command is `dream -t --drm30-4qam-msc`. The
+profile requires local multiplexing. MDI input supplies its own FAC.
 
-The equivalent commands are `dream -t --drm30-4qam-msc` and
-`dream --drm30-4qam-msc`. The transmitter uses local multiplexing.
-MDI input supplies its own FAC and is outside this profile.
+For reception, start `dream` and leave **DRM30 (A–D)** selected. Use the
+ordinary DRM30 inputs. Dream reads the profile from the FAC, obtains
+the protection level from the SDC and displays **4-QAM (lab)** under
+**System Evaluation**. The receiver follows changes of MSC constellation
+on the same input.
+
+The original 2.4.1pre1.4qam1 receiver still requires manual selection of
+**DRM30-4QAM_MSC (lab)** or `dream --drm30-4qam-msc`. Updated receivers
+accept the old command line and use automatic detection. The signal format
+is unchanged.
 
 Example transmitter settings for Mode A at 20 kHz in `Dream.ini`
 
@@ -44,7 +51,8 @@ soft decoder with the cell count from tables 41 and 42.
 
 The private FAC marker uses the reserved combination of RM flag 0 and
 MSC mode 01, with toggle 0 and the following RFU bit set to 1 (bit 19
-counting from zero). The marker is covered by the FAC CRC. The RFU bit
+counting from zero). Detection requires a valid FAC CRC and DRM30 spectrum
+occupancy 0 through 5, including on lenient RSCI inputs. The RFU bit
 distinguishes this profile from Dream's legacy HMmix mapping. This use
 of reserved values has no ETSI assignment. The GUI identifies
 this combination as a profile of the selected OFDM robustness mode.
@@ -79,7 +87,8 @@ reports an error before writing IF samples in these cases.
 On Linux, build with `ENABLE_VENDORED_FDK=ON` and `ENABLE_MODE_E_TESTS=ON`.
 Run `ctest --test-dir build -R '^(modee|drm30_msc4)$' --output-on-failure`.
 The channel tests verify byte budgets, rate-½ reference vectors and
-correction of a flipped cell. The loopback test sends a 997 Hz tone through
-the transmitter and receiver using 48 kHz stereo PCM and real IF, checks
-profile isolation and verifies a conventional 16-QAM control. RF acquisition,
+correction of a flipped cell. The loopback test uses 48 kHz stereo PCM and
+real IF. It checks automatic decoding with a 997 Hz tone, switches between
+4-QAM and 16-QAM with distinct tones in both directions, and verifies
+64-QAM including legacy HMmix and HMsym signals. RF acquisition,
 fading performance and the minimum usable SNR require separate measurements.

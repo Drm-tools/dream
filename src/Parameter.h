@@ -1027,7 +1027,6 @@ public:
     /* Symbol interleaver mode (long or short interleaving) */
     ESymIntMod eSymbolInterlMode;
 
-    bool allowDRM30MSC4 = false; // Opt-in reception of the private 4-QAM profile
     ECodScheme eMSCCodingScheme;	/* MSC coding scheme */
     ECodScheme eSDCCodingScheme;	/* SDC coding scheme */
 

@@ -17,11 +17,11 @@ os.environ["JACK_NO_START_SERVER"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
-def transmit(work, pcm, mode, occupancy, level, lab=True):
+def transmit(work, pcm, mode, occupancy, level, standard_msc=None):
     (work / "Dream.ini").write_text(f"""[Transmitter]
 robustness=RM_ROBUSTNESS_MODE_{mode}
 spectocc=SO_{occupancy}
-msc=CS_2_SM
+msc={standard_msc or "CS_2_SM"}
 protlevel=1
 msc4protlevel={level}
 sdc=CS_1_SM
@@ -30,17 +30,17 @@ codec=xHE-AAC
 audiomode=mono
 label=Test
 """)
-    return subprocess.run([*BASE, "-t", *(LAB if lab else [])], input=pcm,
+    return subprocess.run([*BASE, "-t", *([] if standard_msc else LAB)], input=pcm,
                           capture_output=True, timeout=60, cwd=work)
 
 
-def receive(work, signal, lab=True):
+def receive(work, signal, legacy_option=False):
     # The receiver treats EOF as silence. Stop it after it consumes the IF.
     with tempfile.TemporaryFile() as raw, tempfile.TemporaryFile() as output, \
             tempfile.TemporaryFile() as log:
         raw.write(signal)
         raw.seek(0)
-        with subprocess.Popen([*BASE, *(LAB if lab else [])], cwd=work,
+        with subprocess.Popen([*BASE, *(LAB if legacy_option else [])], cwd=work,
                               stdin=raw, stdout=output, stderr=log) as rx:
             try:
                 deadline = time.monotonic() + 45
@@ -62,23 +62,49 @@ def receive(work, signal, lab=True):
         return samples[::2]
 
 
-def check_tone(audio):
+def check_tone(audio, omega=OMEGA):
     if len(audio) < 5 * RATE:
         raise RuntimeError("Too little decoded audio")
     for start in range(RATE, 5 * RATE, RATE):
         window = audio[start:start + RATE]
-        i = sum(x * math.cos(OMEGA * n) for n, x in enumerate(window))
-        q = sum(x * math.sin(OMEGA * n) for n, x in enumerate(window))
+        i = sum(x * math.cos(omega * n) for n, x in enumerate(window))
+        q = sum(x * math.sin(omega * n) for n, x in enumerate(window))
         if 2 * math.hypot(i, q) / RATE < 450:
-            raise RuntimeError("Missing 997 Hz in decoded audio")
+            raise RuntimeError(f"Missing {round(omega * RATE / math.tau)} Hz in decoded audio")
 
 
-def main():
-    tone = array.array("h", (round(8000 * math.sin(OMEGA * i))
+def make_tone(omega):
+    tone = array.array("h", (round(8000 * math.sin(omega * i))
                              for i in range(RATE) for _ in range(2)))
     if sys.byteorder != "little":
         tone.byteswap()
-    pcm = tone.tobytes() * 18
+    return tone.tobytes() * 18
+
+
+def check_switching(tx, rx, private_if):
+    # The original RX command line remains valid on upgraded receivers.
+    check_tone(receive(rx, private_if, legacy_option=True))
+    other = math.tau * 1499 / RATE
+    pcm = make_tone(other)
+    for scheme in ("CS_2_SM", "CS_3_SM", "CS_3_HMMIX", "CS_3_HMSYM"):
+        print(f"Automatic DRM30 reception, {scheme}", flush=True)
+        normal = transmit(tx, pcm, "B", 3, 1, standard_msc=scheme)
+        normal.check_returncode()
+        if scheme == "CS_2_SM":
+            # Switch between level 3 and 16-QAM on the same tuned input.
+            # Different tones prove the receiver decoded both multiplexes.
+            for signal, first, last in [(private_if + normal.stdout, OMEGA, other),
+                                        (normal.stdout + private_if, other, OMEGA)]:
+                audio = receive(rx, signal)
+                check_tone(audio, first)
+                check_tone(audio[-8 * RATE:], last)
+        else:
+            # HMmix shares MSC mode 01 with the private profile.
+            check_tone(receive(rx, normal.stdout), other)
+
+
+def main():
+    pcm = make_tone(OMEGA)
     cases = [
         ("A", 3, (0, 4, 4, 6)), ("A", 5, (6, 8, 10, 14)),
         ("B", 3, (0, 0, 4, 4)), ("B", 5, (4, 6, 8, 10)),
@@ -101,13 +127,7 @@ def main():
                     raise RuntimeError(log)
                 check_tone(receive(rx, result.stdout))
                 if (mode, occupancy, level) == ("B", 3, 3):
-                    if any(receive(rx, result.stdout, lab=False)):
-                        raise RuntimeError("Standard receiver accepted private FAC")
-                    normal = transmit(tx, pcm, mode, occupancy, level, lab=False)
-                    normal.check_returncode()
-                    check_tone(receive(rx, normal.stdout, lab=False))
-                    if any(receive(rx, normal.stdout)):
-                        raise RuntimeError("Lab receiver accepted standard FAC")
+                    check_switching(tx, rx, result.stdout)
 
 
 if __name__ == "__main__":

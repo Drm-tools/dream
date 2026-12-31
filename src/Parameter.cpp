@@ -158,7 +158,6 @@ CParameter::~CParameter()
 CParameter::CParameter(const CParameter& p):
     pDRMRec(p.pDRMRec),
     eSymbolInterlMode(p.eSymbolInterlMode),
-    allowDRM30MSC4(p.allowDRM30MSC4),
     eMSCCodingScheme(p.eMSCCodingScheme),
     eSDCCodingScheme(p.eSDCCodingScheme),
     iNumAudioService(p.iNumAudioService),
@@ -269,7 +268,6 @@ CParameter& CParameter::operator=(const CParameter& p)
     gps_data = p.gps_data;
     pDRMRec = p.pDRMRec;
     eSymbolInterlMode = p.eSymbolInterlMode;
-    allowDRM30MSC4 = p.allowDRM30MSC4;
     eMSCCodingScheme = p.eMSCCodingScheme;
     eSDCCodingScheme = p.eSDCCodingScheme;
     iNumAudioService = p.iNumAudioService;
@@ -808,6 +806,14 @@ void CParameter::SetMSCCodingScheme(const ECodScheme eNewScheme)
     if (eMSCCodingScheme != eNewScheme)
     {
         eMSCCodingScheme = eNewScheme;
+
+        // A new FAC can arrive before its SDC. Levels 2 and 3 from the
+        // previous 4/64-QAM signal have no entry in the 16-QAM rate table.
+        if (eNewScheme == CS_2_SM)
+        {
+            if (MSCPrLe.iPartA > 1) MSCPrLe.iPartA = 0;
+            if (MSCPrLe.iPartB > 1) MSCPrLe.iPartB = 1;
+        }
 
         /* Set init flags */
         if (pDRMRec) pDRMRec->InitsForMSCCodSche();

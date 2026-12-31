@@ -23,7 +23,7 @@ void FDRMDialog::initReceiverInput()
     menuBar()->insertMenu(menuHelp->menuAction(),playback);
     auto row = new QHBoxLayout;
     auto mode = new QComboBox;
-    mode->addItems({tr("DRM30 (A–D)"),tr("DRM+ (E)"),tr("DRM30-4QAM_MSC (lab)")});
+    mode->addItems({tr("DRM30 (A–D)"),tr("DRM+ (E)")});
     row->addWidget(mode);
     auto source = new QComboBox;
     source->setAccessibleName(tr("Signal input"));
@@ -141,14 +141,7 @@ void FDRMDialog::initReceiverInput()
     };
     auto selectMode = [=](int index) {
         const bool wide = index == 1;
-        auto& params = *rx.GetParameters();
-        params.Lock();
-        const bool changed = params.allowDRM30MSC4 != (index == 2);
-        params.allowDRM30MSC4 = index == 2;
-        params.Unlock();
-        const bool restart = changed && !wide && !rx.narrowbandIdle();
         rx.setModeE(wide);
-        if (restart) rx.Restart();
         pFileMenu->setModeE(wide);
         playback->menuAction()->setVisible(!wide || (options.wav.empty() && options.output != "null"));
         // Preserve the shared settings, guide and multimedia viewers. Only
@@ -223,8 +216,7 @@ void FDRMDialog::initReceiverInput()
             autoStart = false;
         } else {
             LabelServiceLabel->setText(tr("Stopped"));
-            status->setText(mode->currentIndex() == 2 ? tr("Ready · DRM30-4QAM_MSC (lab)")
-                                                      : tr("Ready · DRM30"));
+            status->setText(tr("Ready · DRM30"));
         }
     });
     connect(&rx,&CRx::modeEFinished,this,[=](const QString& result) {
@@ -273,7 +265,6 @@ void FDRMDialog::initReceiverInput()
         QMetaObject::invokeMethod(&rx,[this,options] { rx.runModeE(options); },Qt::QueuedConnection);
     });
     if (initial) mode->setCurrentIndex(1);
-    else if (Settings.Get("command","drm30-4qam-msc",false)) mode->setCurrentIndex(2);
     else selectMode(0);
 }
 

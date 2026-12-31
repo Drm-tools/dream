@@ -330,7 +330,8 @@ CSettings::ParseArguments(int argc, char **argv)
         cerr << "--drm30-4qam-msc and --mode-e select different waveforms" << endl;
         exit(1);
     }
-    Put("command", "drm30-4qam-msc", msc4);
+    // Continue accepting the original RX invocation. DRM30 now detects the FAC marker.
+    Put("command", "drm30-4qam-msc", msc4 && !bIsReceiver);
     if (modeE && !bIsReceiver) {
         Put("command", "iq-out", string());
         Put("command", "mode-e-slide", string());
@@ -872,7 +873,7 @@ CSettings::UsageArguments()
 		"  -s <r>, --sampleoff <r>      sample rate offset initial value [Hz] (allowed range: -200.0...200.0)\n"
 		"  -m <b>, --muteaudio <b>      mute audio output (0: off; 1: on)\n"
 		"  -b <b>, --reverb <b>         audio reverberation on drop-out (0: off; 1: on)\n"
-        "  --drm30-4qam-msc             private DRM30 4-QAM MSC profile (required on both ends)\n"
+        "  --drm30-4qam-msc             transmit private DRM30 4-QAM MSC with -t (automatic on RX)\n"
 		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
         "  -t --mode-e                  transmit DRM+ (-f audio file, -I device or -I - for 48 kHz stereo PCM)\n"
         "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"

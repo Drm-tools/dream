@@ -395,30 +395,27 @@ bool CFACReceive::FACParam(CVector<_BINARY>* pbiFACData,
     for (int i = 0; i < NUM_FAC_BITS_PER_BLOCK / SIZEOF__BYTE - 1; i++)
         CRCObject.AddByte((_BYTE) (*pbiFACData).Separate(SIZEOF__BYTE));
 
-    bool permissive = Parameter.lenient_RSCI;
-    if (permissive || CRCObject.CheckCRC((*pbiFACData).Separate(8)))
+    const bool crcOK = CRCObject.CheckCRC((*pbiFACData).Separate(8));
+    if (crcOK || Parameter.lenient_RSCI)
     {
-        /* CRC-check successful, extract data from FAC-stream */
-        /* Reset separation function */
-        (*pbiFACData).ResetBitAccess();
+        pbiFACData->ResetBitAccess();
+        pbiFACData->Separate(1); // Base/enhancement flag
+        const auto identity = pbiFACData->Separate(2);
+        const auto occupancy = pbiFACData->Separate(4); // RM flag and spectrum occupancy
 
-        // FAC bits 8..9 = 01 alone also occur in legacy HMmix. Require
-        // toggle/RFU = 01 and explicit opt-in before changing RX state.
+        // Legacy HMmix also uses MSC mode 01. Only toggle/RFU = 01 marks
+        // the private 4-QAM profile. Require a valid CRC even for lenient
+        // RSCI input, and verify the DRM30 occupancy before changing state.
         const auto& fac = *pbiFACData;
         const bool msc4 = !fac[8] && fac[9] && !fac[18] && fac[19];
-        Parameter.Lock();
-        if (msc4 != Parameter.allowDRM30MSC4)
-        {
-            Parameter.Unlock();
+        if (msc4 && (!crcOK || occupancy > SO_5))
             return false;
-        }
+
+        Parameter.Lock();
 
         /* Channel parameters ----------------------------------------------- */
-        /* Base/Enhancement flag (not used) */
-        (*pbiFACData).Separate(1);
-
         /* Identity */
-        switch ((*pbiFACData).Separate(2))
+        switch (identity)
         {
         case 0: /* 00 */
             Parameter.iFrameIDReceiv = 0;
@@ -438,7 +435,7 @@ bool CFACReceive::FACParam(CVector<_BINARY>* pbiFACData,
         }
 
         /* Spectrum occupancy */
-        switch ((*pbiFACData).Separate(4))
+        switch (occupancy)
         {
         case 0: /* 0000 */
             Parameter.SetSpectrumOccup(SO_0);
