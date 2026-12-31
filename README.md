@@ -114,7 +114,7 @@ DRM+ (robustness mode E) is not in `main` yet. It is in the pre-releases from
 2.4.0pre18, see the
 [Mode E guide](https://github.com/Drm-tools/dream/blob/2.4.0pre23/docs/MODE-E.md).
 
-See more in the [ChangeLog](ChangeLog).
+See more in the [ChangeLog.md](ChangeLog).
 
 Documentation
 -------------
