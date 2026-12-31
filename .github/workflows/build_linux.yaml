@@ -32,7 +32,7 @@ jobs:
         gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || \
           gh release create "$GITHUB_REF_NAME" --draft $PRE --verify-tag --title "Dream $GITHUB_REF_NAME" --notes "Notes to be written"
 
-  build:
+  deb:
     needs: draft # one draft release, and all the builds attach to it
     name: ${{ matrix.distro }} ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
