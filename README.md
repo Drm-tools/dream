@@ -110,9 +110,8 @@ Release 2.3 repaired xHE-AAC reception. The features below were added to the
   and arm64) ([#66](https://github.com/Drm-tools/dream/pull/66),
   [#76](https://github.com/Drm-tools/dream/pull/76))
 
-DRM+ (robustness mode E) is not in `main` yet. It is in the pre-releases from
-2.4.0pre18, see the
-[Mode E guide](https://github.com/Drm-tools/dream/blob/2.4.0pre23/docs/MODE-E.md).
+This preview includes DRM+ (robustness mode E). The [Mode E guide](docs/MODE-E.md)
+covers the 192 kS/s I/Q input and the transmitter settings.
 
 See more in the [ChangeLog](ChangeLog.md).
 
@@ -166,18 +165,22 @@ window to read the same options as `dream --help` while Dream is running.
 
 ### Receiver I/Q files
 
-The DRM and Analog windows share three controls on the bottom toolbar
+The DRM30 and Analog windows share three controls on the bottom toolbar
 and in **File**. **Record I/Q** starts a capture in the receiver data
 directory. Hover over the elapsed time and filename to see the path.
 **Stop** closes the recording. **Play I/Q** opens a recorded file and
 loops it. Press **Stop** again to return to the previous input and channel.
 
-Dream writes interleaved I then Q, signed 16-bit little-endian, without a
+The DRM30 and Analog recorder writes interleaved I then Q, signed 16-bit little-endian, without a
 header. The suffix gives the rate in kHz. A `.iq48` recording uses 192,000
 bytes per second. The recorder centres the signal at one quarter of the
 sample rate. Playback selects **I/Q Pos Split** to reverse that shift.
 The command-line equivalents are `--recordiq 1` for recording and
 `-f capture.iq48 -c 8` for replay at a receiver rate of 48 kHz.
+
+For DRM+, select **DRM+ (E)** and use the signal input selector. Raw DRM+
+recordings use 32-bit samples. Both formats can have the suffix `.iq192`,
+so choose the receiver mode that matches the recorder.
 
 In **Analog**, select **Input PSD** for an averaged trace, **Input Spectrum**
 for an unaveraged trace or **Waterfall** for the frequency history. Click
@@ -326,7 +329,7 @@ Ensure that CMake, Ninja, pkg-config, FFTW, PortAudio, Hamlib, SoapySDR, and lib
 installed. The user may optionally install opus, sndfile, speexdsp, libpcap, and faad2. Each
 of these can be found via the Homebrew package manager.
 
-Prepare the FDK submodule by issuing `git submodule update -- init libs/fdk-aac`, as above.
+Prepare the FDK submodule by issuing `git submodule update --init libs/fdk-aac`, as above.
 
 If you installed Qt outside the default search path, set `CMAKE_PREFIX_PATH` to its `macos`
 directory, per the example shown under Build Settings.
