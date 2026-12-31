@@ -81,7 +81,7 @@ jobs:
           zlib1g-dev libspeexdsp-dev libgps-dev libpcap-dev libsoapysdr-dev libsoxr-dev \
           qt6-base-dev qt6-base-dev-tools qt6-webengine-dev build-essential \
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
-          libjack-jackd2-dev libasound2-dev
+          libjack-jackd2-dev libasound2-dev liblitehtml-dev
 
     - name: Fetch pinned Qwt sources for Qt 6
       run: cmake -P cmake/FetchQwt.cmake
