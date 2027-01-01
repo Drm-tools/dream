@@ -51,7 +51,7 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     rx(nrx), decoder(nullptr), bHomeSet(false), bPageLoading(false),
     bSaveFileToDisk(false), bRestrictedProfile(false), bAllowExternalContent(true),
     bClearCacheOnNewService(true), bDirectoryIndexChanged(false),
-    iLastAwaitingOjects(0),
+    sAwaitingObjects(0),
     iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0),
     strLastLabel(""),
     webView(new LiteHtmlWidget(this))
@@ -115,9 +115,8 @@ void BWSViewer::UpdateStatus()
     {
         QString text(tr("%1 %2 cached, %3 kB"));
         text = text.arg(count).arg(ObjectStr(count)).arg((size+999) / 1000);
-        iLastAwaitingOjects = waitobjs;
-        if (iLastAwaitingOjects)
-            text += tr("  |  %1 %2 pending").arg(iLastAwaitingOjects).arg(ObjectStr(iLastAwaitingOjects));
+        if (sAwaitingObjects > 0)
+            text += tr("  |  %1 %2 pending").arg(sAwaitingObjects).arg(ObjectStr(sAwaitingObjects));
         if (bAllowExternalContent && webView->url().isValid() && webView->url().scheme() != BWS_SCHEME)
             text += "  |  " + webView->url().toString();
         LabelStatus->setText(text);

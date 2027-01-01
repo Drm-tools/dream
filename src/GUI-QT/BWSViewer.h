@@ -76,7 +76,7 @@ protected:
     void UpdateButtons();
     void UpdateStatus();
     void UpdateWindowTitle(const uint32_t iServiceID, const bool bServiceValid, QString strLabel);
-    QString ObjectStr(unsigned int count);
+    QString ObjectStr(size_t count);
     void GetServiceParams(uint32_t* iServiceID=nullptr, bool* bServiceValid=nullptr, QString* strLabel=nullptr, ETypeRxStatus* eStatus=nullptr);
     virtual void eventShow(QShowEvent*);
     virtual void eventHide(QHideEvent*);
