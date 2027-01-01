@@ -81,39 +81,14 @@ public:
     }
 protected:
     // Qt calls this when the window changes size: redo the layout.
-    void resizeEvent(QResizeEvent *) override
-    {
-        m_container.setViewportSize(size());
-        m_document->media_changed();
-        m_document->render(float(width()));
-    }
+    void resizeEvent(QResizeEvent *) override;
 
     // Qt calls this when the window needs drawing.
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter painter(this);
-        painter.fillRect(rect(), Qt::white);
+    void paintEvent(QPaintEvent *) override;
 
-        litehtml::position clip(0, 0,float(width()), float(height()));
-        m_document->draw(reinterpret_cast<litehtml::uint_ptr>(&painter),
-                         0, 0, &clip);
-    }
+    void mousePressEvent(QMouseEvent *e) override;
 
-    void mousePressEvent(QMouseEvent *e) override
-    {
-        const auto p = e->position();
-        litehtml::position::vector boxes;
-        m_document->on_lbutton_down(float(p.x()), float(p.y()), float(p.x()), float(p.y()), boxes);
-        update();
-    }
-
-    void mouseReleaseEvent(QMouseEvent *e) override
-    {
-        const auto p = e->position();
-        litehtml::position::vector boxes;
-        m_document->on_lbutton_up(float(p.x()), float(p.y()), float(p.x()), float(p.y()), boxes);
-        update();
-    }
+    void mouseReleaseEvent(QMouseEvent *e) override;
 
 private:
     // Order matters: the document uses the container, even while being destroyed.
@@ -128,7 +103,7 @@ public slots:
     void stop() {}
     void reload() {}
 signals:
-    void loadStarted() = 0;
-    void loadFinished(bool) = 0;
-    void titleChanged(const QString &) = 0;
+    void loadStarted();
+    void loadFinished(bool);
+    void titleChanged(const QString &);
 };
