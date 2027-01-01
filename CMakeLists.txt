@@ -174,6 +174,7 @@ if(USE_QT)
             GIT_REPOSITORY https://github.com/litehtml/litehtml.git
             GIT_TAG        v0.10
         )
+        set(FETCHCONTENT_FULLY_DISCONNECTED OFF)
         FetchContent_MakeAvailable(litehtml)
         target_link_libraries(dream PRIVATE litehtml)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewer.cpp)
