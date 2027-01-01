@@ -275,7 +275,10 @@ public:
 	CFIFO(const int iNeSi, const TData tInVa) :
 		CVector<TData>(iNeSi, tInVa), iCurIdx(0) {}
 
+	[[deprecated("Replaced with fir::dynamic_delay_line as part of using more std:: containers commits")]]
 	void Add(const TData tNewD);
+
+	[[deprecated("Replaced with fir::dynamic_delay_line as part of using more std:: containers commits")]]
 	inline TData Get() {return this->pData[iCurIdx];}
 
 	virtual void Init(const int iNewSize);

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <type_traits>
+#include <vector>
+#include <stdexcept>
 /*
  * Copyright (C) 2026 Ádám Kiss <Hungary, 6720 Szeged, Árpád tér 2.>
  * Copyright (C) 2026 László Baráth <Hungary, 1111 Budapest, Egry József utca 18.>
@@ -110,9 +112,10 @@ class delay_line{
 public:
 	delay_line(): index{0}
 	{
+		static_assert(delay>0, "Delay should be at least one sample");
 		arr.fill(sample_type{});
 	}
-	delay_line(delay_line&) = delete;
+	delay_line(const delay_line&) = delete;
 	void operator=(delay_line) = delete;
 
 	sample_type operator<<(const sample_type in){
@@ -123,6 +126,53 @@ public:
 	}
 
 	void reset() { arr.fill(sample_type{}); index = 0; }
+};
+
+template<typename sample_type>
+class dynamic_delay_line {
+    std::vector<sample_type> arr;
+    std::size_t index;
+
+public:
+	explicit dynamic_delay_line(): arr(1, sample_type{}), index{0} {}
+
+    explicit dynamic_delay_line(std::size_t delay)
+        : arr(delay, sample_type{}), index{0}
+    {
+        if (delay == 0) {
+            throw std::invalid_argument("delay length must be greater than 0");
+        }
+    }
+
+    dynamic_delay_line(const dynamic_delay_line&) = delete;
+    dynamic_delay_line& operator=(const dynamic_delay_line&) = delete;
+
+    // Optional: allow moving since std::vector handles it cleanly
+    dynamic_delay_line(dynamic_delay_line&&) noexcept = default;
+    dynamic_delay_line& operator=(dynamic_delay_line&&) noexcept = default;
+
+    void Add(const sample_type in){
+		arr[index] = in;
+		index = (index == 0) ? (arr.size() - 1) : (index - 1);
+	}
+
+    sample_type operator<<(const sample_type in) {
+        const sample_type ret = arr[index];
+        this->Add(in);
+        return ret;
+    }
+
+	sample_type Get() const {
+		const sample_type ret = arr[index];
+		return ret;
+	}
+
+    void reset() {
+        std::fill(arr.begin(), arr.end(), sample_type{});
+        index = 0;
+    }
+
+    std::size_t size() const noexcept { return arr.size(); }
 };
 
 }

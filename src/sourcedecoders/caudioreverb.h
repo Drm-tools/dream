@@ -2,7 +2,8 @@
 #define CAUDIOREVERB_H
 
 #include "../matlib/Matlib.h"
-#include "../util/Vector.h"
+#include "util/FIR.hpp"
+#include <array>
 
 class CAudioReverb
 {
@@ -14,10 +15,10 @@ public:
 
 protected:
     void setT60(const CReal rT60, int iSampleRate);
-    bool isPrime(const int number);
+    bool isPrime(const size_t number);
 
-    CFIFO<int>	allpassDelays_[3];
-    CFIFO<int>	combDelays_[4];
+    std::array<fir::dynamic_delay_line<int>, 3> allpassDelays_;
+    std::array<fir::dynamic_delay_line<int>, 4> combDelays_;
     CReal		allpassCoefficient_;
     CReal		combCoefficient_[4];
 };
