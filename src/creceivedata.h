@@ -33,6 +33,8 @@
 #include "sound/soundinterface.h"
 #include "util/Utilities.h"
 #include "spectrumanalyser.h"
+#include "util/FIR.hpp"
+#include "IQInputFilter.h"
 
   /* Length of vector for input spectrum. We use approx. 0.2 sec
      of sampled data for spectrum calculation, this is 2^13 = 8192 to
@@ -120,8 +122,9 @@ protected:
 
     EInChanSel			eInChanSelection;
 
-    CVector<_REAL>		vecrReHist;
-    CVector<_REAL>		vecrImHist;
+
+	fir::delay_line<_REAL, IQ_INP_HIL_FILT_DELAY>	DelayReHilbert;
+	fir::fir_filter_null_padded_coeffs<(NUM_TAPS_IQ_INPUT_FILT-1)/2, _REAL, 2> FirImHilbert;
     _COMPLEX			cCurExp;
     _COMPLEX			cExpStep;
     int					iPhase;

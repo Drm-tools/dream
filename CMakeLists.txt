@@ -57,6 +57,16 @@ include(cmake/Sources.cmake)
 target_include_directories(dream PRIVATE . src)
 target_compile_definitions(dream PRIVATE EXECUTABLE_NAME=dream HAVE_STDINT_H HAVE_LIBZ)
 target_link_libraries(dream PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+
+# Lets the compiler vectorise loops marked "#pragma omp simd", for example in
+# src/util/FIR.hpp. It does not enable OpenMP threads or need its runtime.
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(-fopenmp-simd HAVE_OPENMP_SIMD)
+if(HAVE_OPENMP_SIMD)
+    target_compile_options(dream PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fopenmp-simd>)
+endif()
+
+
 if(WIN32)
     target_sources(dream PRIVATE src/windows/Pacer.cpp src/windows/platform_util.cpp src/windows/Sound.cpp)
     target_compile_definitions(dream PRIVATE UNICODE _UNICODE NOMINMAX _USE_MATH_DEFINES HAVE_SETUPAPI _CRT_SECURE_NO_WARNINGS)

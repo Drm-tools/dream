@@ -46,7 +46,10 @@ inline _REAL sample2real(_SAMPLE s) {
 CReceiveData::CReceiveData():
     pSound(nullptr),
     vecrInpData(INPUT_DATA_VECTOR_SIZE, 0.0),
-    bFippedSpectrum(false), eInChanSelection(CS_MIX_CHAN), iPhase(0),spectrumAnalyser()
+    bFippedSpectrum(false), eInChanSelection(CS_MIX_CHAN)
+    ,FirImHilbert{fir::every_second<1, true, float, NUM_TAPS_IQ_INPUT_FILT>(fHilFiltIQ)}
+    ,iPhase{0}
+    ,spectrumAnalyser{}
 {}
 
 CReceiveData::~CReceiveData()
@@ -406,7 +409,11 @@ void CReceiveData::InitInternal(CParameter& Parameters)
         bChanged = (pSound==nullptr)?true:pSound->Init(iSampleRate * iDownscaleRatio / iUpscaleRatio, wantedBufferSize, true);
         /* Clear input data buffer on change samplerate change */
         if (bChanged)
+        {
+            DelayReHilbert.reset();
+            FirImHilbert.reset();
             ClearInputData();
+        }
 
         /* Init 2X upscaler if enabled */
         if (iUpscaleRatio > 1)
@@ -456,14 +463,6 @@ void CReceiveData::InitInternal(CParameter& Parameters)
         /* Init signal meter */
         SignalLevelMeter.Init(0);
 
-        /* Inits for I / Q input, only if it is not already
-           to keep the history intact */
-        if (vecrReHist.Size() != NUM_TAPS_IQ_INPUT_FILT || bChanged)
-        {
-            vecrReHist.Init(NUM_TAPS_IQ_INPUT_FILT, 0.0);
-            vecrImHist.Init(NUM_TAPS_IQ_INPUT_FILT, 0.0);
-        }
-
         /* Start with phase null (can be arbitrarily chosen) */
         cCurExp = 1.0;
 
@@ -495,22 +494,14 @@ _REAL CReceiveData::HilbertFilt(const _REAL rRe, const _REAL rIm)
         by Cesco (HB9TLK)
     */
 
-    /* Move old data */
-    for (int i = 0; i < NUM_TAPS_IQ_INPUT_FILT - 1; i++)
-    {
-        vecrReHist[i] = vecrReHist[i + 1];
-        vecrImHist[i] = vecrImHist[i + 1];
-    }
+    /* Delay real input */
+    const _REAL delayed = this->DelayReHilbert << rRe;
 
-    vecrReHist[NUM_TAPS_IQ_INPUT_FILT - 1] = rRe;
-    vecrImHist[NUM_TAPS_IQ_INPUT_FILT - 1] = rIm;
+    /* Filter imaginary input */
+    const _REAL rSum = this->FirImHilbert.get_result(); //This order gives the right result and delay!!
+    FirImHilbert << rIm;
 
-    /* Filter */
-    _REAL rSum = 0.0;
-    for (unsigned i = 1; i < NUM_TAPS_IQ_INPUT_FILT; i += 2)
-        rSum += _REAL(fHilFiltIQ[i]) * vecrImHist[int(i)];
-
-    return (rSum + vecrReHist[IQ_INP_HIL_FILT_DELAY]) / 2;
+    return (rSum + delayed) / 2;
 }
 
 void CReceiveData::InterpFIR_2X(const int channels, _SAMPLE* X, vector<float>& Z, vector<float>& Y, vector<float>& B)
