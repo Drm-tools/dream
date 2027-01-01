@@ -16,6 +16,22 @@ and a 90 kHz presentation clock.
 The [Ginga and DRTV proposal](GINGA-VIDEO.md) describes the tentative
 application identifiers and optional interactive overlay.
 
+## Sign language
+
+For video in Brazilian Sign Language (Libras), enter `bzs` in **Sign language**
+in the transmitter or add `--video-sign-language bzs` to a video command.
+Use the three lowercase letters of the appropriate ISO 639-3 code for
+another sign language. Leave this field blank for ordinary video.
+This identifies signing already present in the picture. The audio service
+retains its own language.
+
+The receiver displays **Video (Libras)** or the sign language code as soon
+as it reads SDC type 5. The optional DRTV extension appends role `01` and
+the three ASCII letters after `52 54`. For Short ID 0, stream 1, the complete
+Libras entity is `0E 51 00 52 54 01 62 7A 73`. This costs four SDC bytes
+and leaves MSC capacity unchanged. Earlier Dream builds recognise only
+the shorter descriptor and can still play the audio of a labelled service.
+
 ## Build and test
 
 Qt 6 builds detect the two playback codecs independently. HEVC uses

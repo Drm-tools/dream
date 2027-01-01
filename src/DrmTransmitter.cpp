@@ -27,6 +27,7 @@
 \******************************************************************************/
 
 #include "DrmTransmitter.h"
+#include "DRMApplicationIds.h"
 #ifdef HAVE_SDR_TX
 #include "sound/SoapyTxSettings.h"
 #endif
@@ -431,7 +432,8 @@ void CDRMTransmitter::Init() {
       programme = std::make_unique<video_tx::Programme>(video,false,count/8,stopVideo);
       // Type 0 with two streams, type 9 including USAC configuration, type 5.
       const int configBytes = int(programme->audio().xHE_AAC_config.size());
-      if ((Parameters.iNumSDCBitsPerSFrame - 20)/8 < 8+4+configBytes+5)
+      const int type5Bytes = 2 + (video.signLanguage.empty() ? drmapp::VideoLength : drmapp::SignedVideoLength);
+      if ((Parameters.iNumSDCBitsPerSFrame - 20)/8 < 8+4+configBytes+type5Bytes)
         throw CGenErr("Insufficient SDC capacity for both audio and video");
       programme->configure(Parameters);
       AudSrcBuf.Init(count);

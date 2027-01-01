@@ -71,6 +71,10 @@ VideoTxPanel::VideoTxPanel(const Options& o) : QGroupBox(tr("DRTV"))
     codec->addItem(tr("H.266 / VVC"),int(Options::Codec::VVC));
     codec->setCurrentIndex(codec->findData(int(o.codec)));
     form->addRow(tr("Video codec"),codec);
+    signLanguage = new QLineEdit(QString::fromStdString(o.signLanguage));
+    signLanguage->setPlaceholderText(tr("Optional ISO 639-3 code, e.g. bzs for Libras"));
+    signLanguage->setClearButtonEnabled(true);
+    form->addRow(tr("Sign language"),signLanguage);
     audio = new QComboBox;
     audio->addItem(tr("AAC mono"),false);
 #ifdef HAVE_LIBFDK_XHE_AAC
@@ -155,6 +159,11 @@ bool VideoTxPanel::prepare(Options& o)
     if (QStandardPaths::findExecutable("ffmpeg").isEmpty() || location->text().trimmed().isEmpty() ||
         buffer->value()%2) {
         QMessageBox::warning(this,tr("Video input"),tr("Select a source with audio, use an even buffer duration and ensure ffmpeg is on PATH."));
+        return false;
+    }
+    o.signLanguage=signLanguage->text().trimmed().toLower().toStdString();
+    if (!o.signLanguage.empty() && !drmapp::validLanguageCode(o.signLanguage)) {
+        QMessageBox::warning(this,tr("Sign language"),tr("Enter a three-letter ISO 639-3 code such as bzs for Libras, or leave the field blank."));
         return false;
     }
     const auto raster = size->currentText().split('x');

@@ -62,7 +62,11 @@ SymbolsIQ sdc(const Programme& p)
     if (p.slideshow || video) {
         append(bits,0,12);
         append(bits,video ? p.videoBytes : Programme::SlideBytes,12);
-        entity(5,video ? 3 : 4,1); // audio service 0, stream 1 (§6.4.3.6)
+        const bool signedVideo = video && !p.signLanguage.empty();
+        if (signedVideo && !drmapp::validLanguageCode(p.signLanguage))
+            throw std::invalid_argument("Invalid sign language code");
+        const int videoLength = signedVideo ? drmapp::SignedVideoLength : drmapp::VideoLength;
+        entity(5,video ? videoLength : 4,1); // audio service 0, stream 1 (§6.4.3.6)
         if (video) {
             append(bits,0,8); // stream mode, reserved, no enhancement, DRM domain
         } else {
@@ -72,6 +76,10 @@ SymbolsIQ sdc(const Programme& p)
             append(bits,Programme::SlideBytes-3,8);
         }
         append(bits,video ? drmapp::Video : 2,16); // DRTV lab marker or MOT slideshow
+        if (signedVideo) {
+            append(bits,drmapp::SignedVideoRole,8);
+            for (unsigned char c : p.signLanguage) append(bits,c,8);
+        }
     }
     entity(9,p.type9.size(),0);
     for (auto byte : p.type9) append(bits,byte,8);

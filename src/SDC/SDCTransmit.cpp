@@ -27,6 +27,7 @@
 \******************************************************************************/
 
 #include "SDC.h"
+#include "../DRMApplicationIds.h"
 #include <iostream>
 
 // A data component can share the short ID of the audio service.
@@ -355,10 +356,14 @@ void CSDCTransmit::DataEntityType5(CVector<_BINARY>& vecbiData, int ServiceID,
     int	iNumBitsTotal = 0;
 
     /* Set total number of bits */
-    switch (Parameter.Service[ServiceID].DataParam.ePacketModInd)
+    const auto& data = Parameter.Service[ServiceID].DataParam;
+    const bool signedVideo = data.ePacketModInd == CDataParam::PM_SYNCHRON_STR_MODE &&
+        data.eAppDomain == CDataParam::AD_DRM_SPEC_APP && data.iUserAppIdent == drmapp::Video &&
+        drmapp::validLanguageCode(data.signLanguage);
+    switch (data.ePacketModInd)
     {
     case CDataParam::PM_SYNCHRON_STR_MODE:
-        iNumBitsTotal = 12 + 16;
+        iNumBitsTotal = 4 + 8 * (signedVideo ? drmapp::SignedVideoLength : drmapp::VideoLength);
         break;
 
     case CDataParam::PM_PACKET_MODE:
@@ -442,9 +447,13 @@ void CSDCTransmit::DataEntityType5(CVector<_BINARY>& vecbiData, int ServiceID,
     }
 
     // DAB slideshow uses five reserved bits followed by application ID 2.
-    const auto& data = Parameter.Service[ServiceID].DataParam;
     vecbiData.Enqueue(data.eAppDomain == CDataParam::AD_DRM_SPEC_APP ?
                       uint32_t(data.iUserAppIdent) : 2u, 16);
+    if (signedVideo)
+    {
+        vecbiData.Enqueue(drmapp::SignedVideoRole, 8);
+        for (unsigned char c : data.signLanguage) vecbiData.Enqueue(c, 8);
+    }
 }
 
 

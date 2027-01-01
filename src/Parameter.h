@@ -144,6 +144,8 @@ public:
     EApplDomain eAppDomain;	/* Application domain */
     int iUserAppIdent;		/* Application identifier within eAppDomain */
 
+    std::string signLanguage; // Empty unless RT carries signed video.
+
     CDataParam():
             iStreamID(STREAM_ID_NOT_USED),
             ePacketModInd(PM_PACKET_MODE),
@@ -154,30 +156,8 @@ public:
             iUserAppIdent(0)
     {
     }
-    CDataParam(const CDataParam& DataParam):
-            iStreamID(DataParam.iStreamID),
-            ePacketModInd(DataParam.ePacketModInd),
-            eDataUnitInd(DataParam.eDataUnitInd),
-            iPacketID(DataParam.iPacketID),
-            iPacketLen(DataParam.iPacketLen),
-            eAppDomain(DataParam.eAppDomain),
-            iUserAppIdent(DataParam.iUserAppIdent)
-    {
-    }
-    CDataParam& operator=(const CDataParam& DataParam)
-    {
-        iStreamID = DataParam.iStreamID;
-        ePacketModInd = DataParam.ePacketModInd;
-        eDataUnitInd = DataParam.eDataUnitInd;
-        iPacketID = DataParam.iPacketID;
-        iPacketLen = DataParam.iPacketLen;
-        eAppDomain = DataParam.eAppDomain;
-        iUserAppIdent = DataParam.iUserAppIdent;
-        return *this;
-    }
-
     /* This function is needed to detect changes in the data service */
-    bool operator!=(const CDataParam DataParam)
+    bool operator!=(const CDataParam& DataParam) const
     {
         if (iStreamID != DataParam.iStreamID)
             return true;
@@ -192,7 +172,8 @@ public:
             if (iPacketLen != DataParam.iPacketLen)
                 return true;
         }
-        return eAppDomain != DataParam.eAppDomain || iUserAppIdent != DataParam.iUserAppIdent;
+        return eAppDomain != DataParam.eAppDomain || iUserAppIdent != DataParam.iUserAppIdent ||
+               signLanguage != DataParam.signLanguage;
     }
 };
 

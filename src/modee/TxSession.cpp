@@ -578,6 +578,7 @@ void transmit(TxOptions options, TxControl& control)
         video_tx::Programme programme(v,true,muxBytes(p.qam16,p.protection),control.stop);
         p.audioBytes=programme.plan().audioBytes;
         p.videoBytes=programme.plan().videoBytes;
+        p.signLanguage=v.signLanguage;
         p.type9=programme.audio().getType9Bytes();
         Modulator modulator(p);
         Output output;

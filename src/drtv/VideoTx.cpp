@@ -34,6 +34,7 @@ using namespace std::chrono_literals;
 Options fromSettings(const CSettings& s)
 {
     Options o;
+    o.signLanguage = s.Get("command","video-sign-language");
     o.xhe = s.Get("command","video-audio") == "xhe-aac";
     const auto name = s.Get("command","video-codec");
     const bool hevc = drtv::hevc_available();
@@ -463,6 +464,7 @@ void Programme::configure(CParameter& p)
     data.eAppDomain=CDataParam::AD_DRM_SPEC_APP;
     data.ePacketModInd=CDataParam::PM_SYNCHRON_STR_MODE;
     data.iUserAppIdent=drmapp::Video;
+    data.signLanguage=s.options.signLanguage;
     p.Stream[0].iLenPartA=p.Stream[1].iLenPartA=0;
     p.Stream[0].iLenPartB=s.allocation.audioBytes;
     p.Stream[1].iLenPartB=s.allocation.videoBytes;

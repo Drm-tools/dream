@@ -702,8 +702,15 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
 
         /* Bit-rate (only show if greater than 0) */
         const bool video = CDataDecoder::GetAppType(service.DataParam) == CDataDecoder::AT_VIDEO;
+        QString videoLabel;
+        if (video && !service.DataParam.signLanguage.empty())
+        {
+            const auto& code = service.DataParam.signLanguage;
+            videoLabel = code == "bzs" ? tr(" (Libras)") :
+                tr(" (Sign language: %1)").arg(QString::fromStdString(code));
+        }
         if (video && service.eAudDataFlag == CService::SF_DATA)
-            text += videoInfo(service.iServiceID);
+            text += videoLabel + videoInfo(service.iServiceID);
         else if (rAudioBitRate > (_REAL) 0.0)
         {
             text += " (" + QString().setNum(rAudioBitRate, 'f', 2) + " kbps)";
@@ -724,7 +731,7 @@ QString FDRMDialog::serviceSelector(CParameter& Parameters, int i)
                     text += tr(" + EPG"); /* EPG service */
                 else
                 {
-                    text += video ? tr(" + Video") : CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM");
+                    text += video ? tr(" + Video") + videoLabel : CDataDecoder::IsGinga(service.DataParam) ? tr(" + Ginga") : tr(" + MM");
                     /* Set multimedia service bit */
                     iMultimediaServiceBit |= 1 << i;
                 }

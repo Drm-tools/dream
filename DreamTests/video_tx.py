@@ -39,6 +39,8 @@ with tempfile.TemporaryDirectory() as work:
     dream(*tx, "--video-codec", "bogus", reject=True)
     dream(*tx, "--video-codec", "vvc-legacy", reject=True)
     dream(*tx, "--video-audio", "bogus", reject=True)
+    for code in ("bz", "bzs1", "bZs", "b-s"):
+        dream(*tx, "--video-sign-language", code, reject=True)
     dream(*tx, "--video-stream", "http://localhost", reject=True)
     dream("-t", "--video", source, "--video-size", "bad", "-O", "-", reject=True)
     dream("-t", "--video", source, "--mdiin", "unused.mdi", "-O", "-", reject=True)
@@ -68,7 +70,7 @@ with tempfile.TemporaryDirectory() as work:
                 raise RuntimeError("Opened camera with missing PulseAudio source")
     if iq.exists():
         raise RuntimeError("Opened output for an invalid programme")
-    _, log = dream(*tx)
+    _, log = dream(*tx, "--video-sign-language", "bzs")
     hevc = "fps, HEVC " in log
     if ("programme delay 6 s" if hevc else "programme delay 16 s") not in log:
         raise RuntimeError(log)
@@ -76,6 +78,8 @@ with tempfile.TemporaryDirectory() as work:
             r"1 encoded .*?\d+/24894 bytes .*?0 dropped", log):
         raise RuntimeError(log)
     pcm, log = dream("--mode-e", "-f", iq, "-O", "-")
+    if "sign-language=bzs" not in log:
+        raise RuntimeError(log)
     if not re.search(r"MSC=[1-9]\d* audio=[1-9]\d* errors=0 rate=24000", log):
         raise RuntimeError(log)
     if "--video-rx" in sys.argv and "DRTV synchronous video AUs=16" not in log:
@@ -103,7 +107,7 @@ with tempfile.TemporaryDirectory() as work:
         if "xHE-AAC 10000 bit/s" not in log:
             raise RuntimeError(log)
         pcm, log = dream("--mode-e", "-f", iq, "-O", "-")
-        if "DecOpen xHE-AAC" not in log or "errors=0 rate=48000" not in log:
+        if "DecOpen xHE-AAC" not in log or "errors=0 rate=48000" not in log or "sign-language=" in log:
             raise RuntimeError(log)
         samples = array.array("h", pcm)[::2]
         if sys.byteorder != "little":

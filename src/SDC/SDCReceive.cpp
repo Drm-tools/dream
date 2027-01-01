@@ -34,6 +34,7 @@
 \******************************************************************************/
 
 #include "SDC.h"
+#include "../DRMApplicationIds.h"
 
 CSDCReceive::~CSDCReceive(){}
 
@@ -699,11 +700,24 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     }
 
     /* Application data */
+    DataParam.signLanguage.clear();
     if (DataParam.ePacketModInd == CDataParam::PM_SYNCHRON_STR_MODE)
     {
         DataParam.iUserAppIdent = 0;
         if (iLengthOfBody == 3)
             DataParam.iUserAppIdent = (*pbiData).Separate(16);
+        else if (iLengthOfBody == drmapp::SignedVideoLength && DataParam.eAppDomain == CDataParam::AD_DRM_SPEC_APP)
+        {
+            const int app = pbiData->Separate(16);
+            const int role = pbiData->Separate(8);
+            std::string code;
+            for (int i = 0; i < 3; ++i) code += char(pbiData->Separate(8));
+            if (drmapp::validSignedVideo(app, role, code))
+            {
+                DataParam.iUserAppIdent = app;
+                DataParam.signLanguage = code;
+            }
+        }
         else
             for (int i=1; i<iLengthOfBody; ++i) (*pbiData).Separate(8);
     }

@@ -36,6 +36,7 @@ CDataParam dataParams(const Packet& packet)
     CDataParam data;
     data.eAppDomain = packet.domain ? CDataParam::AD_DAB_SPEC_APP : CDataParam::AD_DRM_SPEC_APP;
     data.iUserAppIdent = packet.application;
+    data.signLanguage = packet.signLanguage;
     data.iPacketLen = packet.length;
     data.iPacketID = packet.id;
     if (packet.synchronous) data.ePacketModInd = CDataParam::PM_SYNCHRON_STR_MODE;
@@ -569,7 +570,7 @@ int console(const CSettings& settings)
     options.decoder = &decoder;
     Control control;
     control.service = options.service;
-    std::array<std::string,4> labels;
+    std::array<std::string,4> labels, signLanguages;
     control.update = [&](const Progress& p) {
         if (p.dataService >= 0) {
 #ifdef HAVE_DRTV_RX
@@ -589,11 +590,16 @@ int console(const CSettings& settings)
                       << " Hz" << (p.status.inverted ? ", inverted IQ" : "") << std::endl;
         for (int i = 0; i < 4; ++i) {
             auto& svc = p.mux.services[i];
-            if (svc.label.empty() || labels[i] == svc.label) continue;
+            if (labels[i] == svc.label && signLanguages[i] == svc.packet.signLanguage) continue;
             labels[i] = svc.label;
-            for (char& ch : labels[i])
+            signLanguages[i] = svc.packet.signLanguage;
+            if (labels[i].empty() && signLanguages[i].empty()) continue;
+            auto label = labels[i];
+            for (char& ch : label)
                 if (static_cast<unsigned char>(ch) < 32 || ch == 127) ch = ' ';
-            std::cerr << "Service " << i << " " << labels[i] << " stream " << svc.stream << std::endl;
+            std::cerr << "Service " << i << " " << label << " stream " << svc.stream;
+            if (!signLanguages[i].empty()) std::cerr << " sign-language=" << signLanguages[i];
+            std::cerr << std::endl;
         }
     };
     try { return run(options,control); }

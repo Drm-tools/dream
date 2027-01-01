@@ -25,6 +25,12 @@ Use `GI` and `RT` only for agreed tests pending assignment. Replay of
 old NCL recordings (`0x0001`) and synchronous video recordings (`0xffff`)
 remains supported. No standalone FAC value is requested for DRTV.
 
+For comparison, the [Diveemo lab profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#wire-assumptions)
+uses `0x5456` (ASCII `TV`) in SDC type 5 and FAC application value 27.
+Its single synchronous data stream carries both sound and pictures.
+Keep `TV` distinct from `RT` when selecting a decoder. The two registration
+requests cover only `GI` and `RT`.
+
 The [Ginga radio proposal, Tables 4 and 5](https://arxiv.org/abs/1811.04193)
 already selects the runtime by the relative entry path in the MOT
 DirectoryIndex parameter (`0x22`). Profile 1 means Ginga Full Receiver.

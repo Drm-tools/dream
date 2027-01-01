@@ -36,13 +36,16 @@ int main()
         check(std::abs(power-.25) < 1e-6,"integrated PSD");
     }
 
-    for (bool qam16 : {false,true}) {
+    enum Profile { AudioOnly, Libras, UnlabelledVideo };
+    for (auto profile : {AudioOnly,Libras,UnlabelledVideo}) {
+        const bool qam16 = profile != AudioOnly;
         rx.discontinuity();
         check(!last.evaluation,"clear on discontinuity");
         Programme p;
         p.qam16 = qam16;
         p.robustSDC = !qam16;
         if (qam16) p.videoBytes = 497;
+        if (profile == Libras) p.signLanguage = "bzs";
         p.audioBytes = p.availableBytes();
         p.type9 = {0x23,0x80};
         Modulator tx(p);
@@ -61,6 +64,7 @@ int main()
             check(app.stream == 1 && app.domain == 0 && app.application == 0x5254 &&
                   app.synchronous && app.length == 0 && received.streams[1].low == p.videoBytes,
                   "associated DRTV synchronous service");
+            check(app.signLanguage == p.signLanguage,"DRTV sign language");
         } else {
             check(app.stream == -1,"audio-only service");
         }

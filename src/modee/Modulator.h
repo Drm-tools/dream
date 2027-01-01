@@ -18,6 +18,7 @@ struct Programme {
     int audioBytes = 0; // signalled stream size per logical frame, excluding MSC fill
     int availableBytes() const { return muxBytes(qam16,protection) - (slideshow ? SlideBytes : videoBytes); }
     std::vector<uint8_t> type9;
+    std::string signLanguage;
 };
 
 using LogicalFrames = std::array<Bits,4>;

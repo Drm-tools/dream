@@ -9,6 +9,7 @@ namespace modee {
 struct Packet {
     int stream = -1, id = 0, length = 0, application = 0, domain = 1;
     bool synchronous = false;
+    std::string signLanguage{};
 };
 struct Service {
     int id = -1;

@@ -28,6 +28,7 @@ struct Options {
     Codec codec = Codec::VVC;
     bool customBuffer = false, xhe = false;
     Source source = Source::File;
+    std::string signLanguage;
     std::string path, microphone = "default";
     unsigned width = 336, height = 188, pictures = 30; // per two seconds
     unsigned aspectX = 16, aspectY = 9, buffer = 10;

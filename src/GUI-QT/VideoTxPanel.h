@@ -22,6 +22,7 @@ private:
     QWidget* controlsBox;
     QComboBox *source, *codec, *audio, *size, *rate, *aspect, *mic;
     QLineEdit *location;
+    QLineEdit *signLanguage;
     QCheckBox* loop;
     QSpinBox *quality, *buffer;
     QLabel *preview, *stats;

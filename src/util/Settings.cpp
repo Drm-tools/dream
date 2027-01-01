@@ -36,6 +36,7 @@
 \******************************************************************************/
 
 #include "Settings.h"
+#include "../DRMApplicationIds.h"
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -310,8 +311,13 @@ CSettings::ParseArguments(int argc, char **argv)
                 Put("command","video-source",arg.substr(2)=="video" ? string("file") : arg.substr(8));
                 continue;
             }
-            if (arg == "--video-mic" || arg == "--video-size" || arg == "--video-dar" || arg == "--video-codec") {
+            if (arg == "--video-mic" || arg == "--video-size" || arg == "--video-dar" ||
+                arg == "--video-codec" || arg == "--video-sign-language") {
                 GetStringArgument(argc,argv,i,arg,arg,strArgument);
+                if (arg == "--video-sign-language" && !drmapp::validLanguageCode(strArgument)) {
+                    cerr << "Use a three-letter lowercase ISO 639-3 code for sign language (e.g. bzs)" << endl;
+                    exit(1);
+                }
                 if (arg == "--video-codec" && strArgument != "hevc" && strArgument != "vvc") {
                     cerr << "Unknown video codec" << endl;
                     exit(1);
@@ -876,6 +882,7 @@ CSettings::UsageArguments()
         "  --video-mic <input>          ALSA device (default) or pulse:source for PulseAudio\n"
         "  --video-size WxH             even dimensions (64x64 to 960x576), --video-dar W:H for display\n"
         "  --video-fps <rate>           8, 10, 12.5, 15, 25 or 30 progressive pictures per second\n"
+        "  --video-sign-language <code> Signal signed video (ISO 639-3, e.g. bzs for Libras)\n"
         "  --video-codec <name>         hevc (default with x265) or vvc\n"
 #ifdef HAVE_LIBFDK_XHE_AAC
         "  --video-audio <name>         aac (default for each mode) or xhe-aac (48 kHz mono)\n"
