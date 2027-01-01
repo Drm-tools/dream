@@ -24,7 +24,7 @@ public:
 class LiteHtmlWidget : public QWidget
 {
 public:
-    explicit LiteHtmlWidget(QFrame*&) : m_home(""), base_url("")
+    explicit LiteHtmlWidget(QObject *parent = nullptr) : m_home(""), base_url("")
     {
         m_container.setViewportSize(QSize(640, 480));
         m_document = litehtml::document::createFromString(m_home, &m_container);

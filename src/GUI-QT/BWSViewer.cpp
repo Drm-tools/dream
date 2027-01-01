@@ -52,11 +52,11 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     bSaveFileToDisk(false), bRestrictedProfile(false), bAllowExternalContent(true),
     bClearCacheOnNewService(true), bDirectoryIndexChanged(false),
     iLastAwaitingOjects(0),
-    iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0)
+    iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0),
+    strLastLabel(""),
+    webView(new LiteHtmlWidget(this))
 {
     setupUi(this);
-
-    webView->setPage(new LiteHtmlWidget(webView));
 
     /* Update time for color LED */
     LEDStatus->SetUpdateTime(1000);
@@ -108,7 +108,7 @@ QString BWSViewer::ObjectStr(unsigned int count)
 void BWSViewer::UpdateStatus()
 {
     unsigned int count, size;
-    webview.getObjectCountAndSize(count, size);
+    webView->getObjectCountAndSize(count, size);
     if (count == 0)
         LabelStatus->setText("");
     else
@@ -257,7 +257,7 @@ void BWSViewer::OnClearCache()
 {
     webView->clear();
     webView->history()->clear();
-    webview.clearAll();
+    webView->clearAll();
     bHomeSet = false;
     bPageLoading = false;
     bDirectoryIndexChanged = false;
@@ -382,7 +382,7 @@ bool BWSViewer::Changed()
 	                    strNewDirectoryIndex = "index.html";
 #endif
                     if (!strNewDirectoryIndex.isNull())
-                        bDirectoryIndexChanged |= webview.setDirectoryIndex(strNewDirectoryIndex);
+                        bDirectoryIndexChanged |= webView->setDirectoryIndex(strNewDirectoryIndex);
                 }
             }
 
@@ -397,7 +397,7 @@ bool BWSViewer::Changed()
                 strContentType = "text/html";
 #endif 
             /* Add received MOT object to webView */
-            webview.addObject(strObjName, strContentType, obj.Body.vecData);
+            webView->addObject(strObjName, strContentType, obj.Body.vecData);
 
             /* Store received MOT object on disk */
             if (bSaveFileToDisk)

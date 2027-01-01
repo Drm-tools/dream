@@ -68,6 +68,7 @@ protected:
     bool            bLastServiceValid;
     uint32_t        iLastValidServiceID;
     QString         strLastLabel;
+    LiteHtmlWidget  *webView;
 
     bool Changed();
     void SaveMOTObject(const QString& strObjName, const CMOTObject& obj);
