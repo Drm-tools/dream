@@ -119,7 +119,7 @@ public slots:
 	void OnChartxAxisValSet(double dVal);
 	void OnSliderBWChange(int value);
 	void OnRadioNoiRed(int iID);
-	void OnButtonWaterfall();
+	void OnInputPlotChanged();
 	void on_ButtonFreqOffset_clicked(bool);
 	void on_SpinBoxNoiRedLevel_valueChanged(int value);
 	void OnSwitchToDRM();

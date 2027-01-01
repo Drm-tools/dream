@@ -1,4 +1,5 @@
 #include "crx.h"
+#include <QFileInfo>
 #include "qeventloop.h"
 #ifdef USE_CONSOLEIO
 # include "../linux/ConsoleIO.h"
@@ -84,6 +85,9 @@ CRx::run()
 #endif
                 rx.updatePosition();
                 rx.process();
+                if (recording && !rx.IsIQRecording())
+                    emit receiverFileError(tr("Cannot write the I/Q recording. Check the data directory and free space."));
+                if (recording || rx.IsIQRecording()) ReportIQRecording();
                 eventLoop.processEvents();
 		if (rx.GetNewReceiverMode() != rxMode && rx.GetNewReceiverMode() != RM_NONE)
 		  eRunState = RESTART;
@@ -98,6 +102,7 @@ CRx::run()
         }
         while (eRunState == RESTART);
 
+        if (rx.IsIQRecording()) rx.SetIQRecording(false);
         rx.CloseSoundInterfaces();
 
 #ifdef USE_CONSOLEIO
@@ -123,7 +128,7 @@ void CRx::LoadSettings()
     rx.LoadSettings();
     QString s = QString::fromStdString(rx.GetInputDevice());
     emit InputDeviceChanged(s);
-    emit soundFileChanged(s); // TODO only send if it is a file!!!
+    emit soundFileChanged(QFileInfo(s).isFile() ? s : QString());
     s = QString::fromStdString(rx.GetOutputDevice());
     emit OutputDeviceChanged(s);
     emit inputSampleRateChanged(rx.GetParameters()->GetSigSampleRate());
@@ -133,7 +138,38 @@ void CRx::LoadSettings()
 
 void CRx::SaveSettings()
 {
+    restoreInput();
     rx.SaveSettings();
+}
+
+// These slots run between receiver iterations on the worker thread.
+void CRx::ReportIQRecording()
+{
+    const auto path = QString::fromStdString(rx.IQRecordingPath());
+    if (recording == rx.IsIQRecording() && path == recordingPath) return;
+    recording = rx.IsIQRecording();
+    recordingPath = path;
+    emit recordingChanged(recording,path);
+}
+
+void CRx::SetIQRecording(bool enabled)
+{
+    if (enabled && inputIsRSCI()) {
+        emit receiverFileError(tr("I/Q recording needs a signal input."));
+        return;
+    }
+    if (rx.IsIQRecording() != enabled) rx.SetIQRecording(enabled);
+    ReportIQRecording();
+}
+
+void CRx::OpenReceiverFile(QString path)
+{
+    try {
+        SetInputDevice(path);
+    } catch (const CGenErr& error) {
+        emit receiverFileError(QString::fromStdString(error.strError));
+        SetInputDevice(QString());
+    }
 }
 
 void CRx::SetInputDevice(QString s)
@@ -141,13 +177,52 @@ void CRx::SetInputDevice(QString s)
     SetInputDevice(s.toStdString());
 }
 
+void CRx::restoreInput()
+{
+    if (previousInputChannel < 0) return;
+    auto* params = rx.GetParameters();
+    params->SetNewSigUpscaleRatio(previousUpscale);
+    params->SetNewSigDownscaleRatio(previousDownscale);
+    params->SetNewSoundcardSigSampleRate(previousRate);
+    params->FetchNewSampleRate();
+    onSoundInChannelChanged(previousInputChannel);
+    emit inputSampleRateChanged(previousRate);
+    emit soundUpscaleRatioChanged(previousUpscale);
+    previousInputChannel = -1;
+}
+
 void CRx::SetInputDevice(string s)
 {
+    if (rx.IsIQRecording()) SetIQRecording(false);
+    const QFileInfo file(QString::fromStdString(s));
     rx.SetInputDevice(s);
+    if (file.isFile() && file.suffix().startsWith("iq", Qt::CaseInsensitive)) {
+        auto* params = rx.GetParameters();
+        if (previousInputChannel < 0) {
+            previousInputChannel = GetInChanSel();
+            previousRate = params->GetSoundCardSigSampleRate();
+            previousUpscale = params->GetSigUpscaleRatio();
+            previousDownscale = params->GetSigDownscaleRatio();
+        }
+        // The recorder moves Fs/4 to zero. Split mode reverses that shift
+        // at the recorded rate, independent of the previous live source.
+        const int khz = file.suffix().mid(2).toInt();
+        const int rate = (khz == 24 || khz == 48 || khz == 96 || khz == 192)
+                       ? khz*1000 : previousRate;
+        params->SetNewSigUpscaleRatio(1);
+        params->SetNewSigDownscaleRatio(1);
+        params->SetNewSoundcardSigSampleRate(rate);
+        params->FetchNewSampleRate();
+        onSoundInChannelChanged(CS_IQ_POS_SPLIT);
+        emit inputSampleRateChanged(rate);
+        emit soundUpscaleRatioChanged(1);
+    } else {
+        restoreInput();
+    }
     eRunState = RESTART;
     QString id = QString::fromStdString(rx.GetInputDevice());
     emit InputDeviceChanged(id);
-    emit soundFileChanged(id); // TODO only send if it is a file!!!
+    emit soundFileChanged(file.isFile() ? file.filePath() : QString());
 }
 
 std::string CRx::GetInputDevice() {

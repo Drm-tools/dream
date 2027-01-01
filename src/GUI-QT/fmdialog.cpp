@@ -64,6 +64,7 @@ FMDialog::FMDialog(CRx& nrx, CSettings& Settings,
     connect(actionDRM,         &QAction::triggered, this, &FMDialog::OnSwitchToDRM);
     connect(actionDisplayColor,&QAction::triggered, this, &FMDialog::OnMenuSetDisplayColor);
     connect(actionAbout_Dream, &QAction::triggered, this, &FMDialog::OnHelpAbout);
+    CHelpUsage::addToMenu(menuHelp, Settings, this);
     connect(actionWhats_This,  &QAction::triggered, this, &FMDialog::OnWhatsThis);
 
 

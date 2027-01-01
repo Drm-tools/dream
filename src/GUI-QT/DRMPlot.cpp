@@ -77,7 +77,7 @@ CDRMPlot::~CDRMPlot()
 
 void CDRMPlot::UpdateAnalogBWMarker()
 {
-	if (CurCharType == INPUT_SIG_PSD_ANALOG)
+	if (CurCharType == INPUT_SIG_PSD_ANALOG || CurCharType == INPUTSPECTRUM_NO_AV)
 	{
 		_REAL rCenterFreq, rBandwidth;
 		/* Get data and parameters from modules */
@@ -101,7 +101,6 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 	_REAL		rStartGuard, rEndGuard;
 	_REAL		rPDSBegin, rPDSEnd;
 	_REAL		rFreqAcquVal;
-	_REAL		rCenterFreq, rBandwidth;
 
 	Parameters.Lock();
 	_REAL rDCFrequency = Parameters.GetDCFrequency();
@@ -180,13 +179,17 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 		SetData(vecrData, vecrScale);
 		break;
 
-    case INPUTSPECTRUM_NO_AV: // "Input Spectrum" - broken
+    case INPUTSPECTRUM_NO_AV:
 		/* Get data from module */
         pDRMRec->GetInputSpec(vecrData, vecrScale);
 
-		if (change) SetupInpSpec();
-		/* Prepare graph and set data */
-		SetDCCarrier(rDCFrequency);
+        if (change) SetupInpSpec();
+        if (pDRMRec->GetReceiverMode() == RM_AM)
+            UpdateAnalogBWMarker();
+        else {
+            plot->ClearBand();
+            SetDCCarrier(rDCFrequency);
+        }
 		SetData(vecrData, vecrScale);
 		break;
 
@@ -212,12 +215,8 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 	case INPUT_SIG_PSD_ANALOG:
 		/* Get data and parameters from modules */
         pDRMRec->GetInputPSD(vecrData, vecrScale);
-        pDRMRec->GetAMBWParameters(rCenterFreq, rBandwidth);
-
-		if (change) SetupInpPSD();
-		/* Prepare graph and set data */
-        SetDCCarrier(pDRMRec->GetAMMixerFrequencyOffset());
-		SetBWMarker(rCenterFreq, rBandwidth);
+        if (change) SetupInpPSD();
+        UpdateAnalogBWMarker();
 		SetData(vecrData, vecrScale);
 		break;
 

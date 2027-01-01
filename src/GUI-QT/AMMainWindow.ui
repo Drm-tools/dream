@@ -60,21 +60,12 @@
          </property>
          <layout class="QGridLayout" name="gridLayout_3">
           <item row="0" column="0">
-           <widget class="QPushButton" name="ButtonWaterfall">
-            <property name="windowTitle">
-             <string/>
+           <widget class="QComboBox" name="InputPlot">
+            <property name="accessibleName">
+             <string>Input plot</string>
             </property>
-            <property name="text">
-             <string>&amp;Waterfall</string>
-            </property>
-            <property name="checkable">
-             <bool>true</bool>
-            </property>
-            <property name="autoDefault">
-             <bool>true</bool>
-            </property>
-            <property name="default">
-             <bool>true</bool>
+            <property name="toolTip">
+             <string>Choose the averaged input PSD, unaveraged spectrum or waterfall</string>
             </property>
            </widget>
           </item>
