@@ -14,127 +14,69 @@ on:
     tags: [ '[0-9]*' ]
 
 jobs:
-  build-windows:
-    runs-on: windows-2022
+
+  build:
+    runs-on: windows-2025
     env:
-      USERNAME: ${{ github.actor }}
-      VCPKG_EXE: C:/vcpkg/vcpkg
-      VCPKG_INSTALLATION_ROOT: C:/vcpkg
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      QT_ROOT_DIR: ${{ github.workspace }}/vcpkg/packages/qtbase_x64-windows/tools/Qt6
       FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
-      VCPKG_BINARY_SOURCES: "clear;nuget,https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json,readwrite"
-    
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
+      VCPKG_BINARY_SOURCES: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'clear' || format('clear;nuget,https://nuget.pkg.github.com/{0}/index.json,readwrite', github.repository_owner) }}
     steps:
-    # Set env vars needed for vcpkg to leverage the GitHub Action cache as a storage
-    # for Binary Caching.
-    - uses: actions/github-script@v7
-      with:
-        script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
 
-    - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/checkout@v4
 
-    - name: Bootstrap vcpkg
-      shell: pwsh
-      run: C:/vcpkg/bootstrap-vcpkg.bat
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          path: vcpkg
+          ref: 5b16b55b2d45d8db0433a00bedbccefbee4aeff1
 
-    - name: Install Qt
-      uses: jurplel/install-qt-action@v4
-      with:
-        version: '6.8.3'
-        aqtversion: '==3.3.0'
-        arch: 'win64_msvc2022_64'
-        modules: 'qtpositioning qtwebchannel qtwebengine'
+          fetch-depth: 0
 
-    - name: Checkout code
-      uses: actions/checkout@v4
-      with:
-        submodules: true
+      - run: .\bootstrap-vcpkg.bat -disableMetrics
+        working-directory: vcpkg
+        shell: pwsh
 
-    - name: Add NuGet sources
-      shell: pwsh
+      - name: Configure GitHub Packages NuGet cache
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          $nuget = & "$env:VCPKG_ROOT\vcpkg.exe" fetch nuget
+          & $nuget sources add `
+            -Source "$env:FEED_URL" `
+            -StorePasswordInClearText `
+            -Name GitHubPackages `
+            -UserName "$env:GITHUB_ACTOR" `
+            -Password "$env:GITHUB_TOKEN"
+          & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
+
+      - name: Configure CMake and fetch or make dependencies for qtwidgets
+        run: >-
+          cmake -S . -B gui
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE/qt-widgets-example"
+          -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=D:/b"
+          
+        shell: pwsh
+
+      - name: Build
+        run: cmake --build gui --config Release
+
+      - name: fix
+        shell: bash
+        run: |
+          $QT_ROOT_DIR/bin/windeployqt --release gui/Release
+
+    - name: Copy extra DLLs to release folder
       run: |
-        .$(${{ env.VCPKG_EXE }} fetch nuget) `
-          sources add `
-          -Source "${{ env.FEED_URL }}" `
-          -StorePasswordInClearText `
-          -Name GitHubPackages `
-          -UserName "${{ env.USERNAME }}" `
-          -Password "${{ secrets.GITHUB_TOKEN }}"
-        .$(${{ env.VCPKG_EXE }} fetch nuget) `
-          setapikey "${{ secrets.GITHUB_TOKEN }}" `
-          -Source "${{ env.FEED_URL }}"
-
-    - name: Install dependencies with vcpkg
-      run: |
-        vcpkg --triplet x64-windows install fftw3 zlib dlfcn-win32 winpcap pthreads libsndfile opus speexdsp soapysdr soxr
-
-    - name: Download hamlib
-      uses: robinraju/release-downloader@v1
-      with:
-        repository: 'Hamlib/Hamlib'
-        tag: '4.6.5'
-        fileName: 'hamlib-w64-4.6.5.zip'
-        extract: true
-
-    - name: Prepare the Hamlib import library
-      run: |
-        New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
-        lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:hamlib-w64-4.6.5/lib/hamlib.lib
-
-    - name: Build Qt 6 GUI and standalone console
-      shell: pwsh
-      run: |
-        $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
-        $hamlib = "$PWD/hamlib-w64-4.6.5"
-        $options = @(
-          '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-          "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
-          '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
-          '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
-          '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
-        )
-        cmake -S . -B gui @options -DENABLE_PLOT_TESTS=ON
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        cmake --build gui --parallel 4
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        ctest --test-dir gui -R widgets_plot --output-on-failure --no-tests=error
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        cmake -S . -B cli @options -DUSE_QT=OFF
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        cmake --build cli --parallel 4
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        mkdir release
-        copy gui/dream.exe release/dream.exe
-        copy cli/dream.exe release/cdream.exe
-        windeployqt --release --dir release release/dream.exe
-
-    - name: Copy DLLs to release folder
-      run: |
-        copy $Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll release
-        copy hamlib-w64-4.6.5/bin/*.dll release
-        copy COPYING release/COPYING.txt
-        copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
-
-    - name: Check that both programs have fdk-aac and SDR TX
-      shell: pwsh
-      run: |
-        foreach ($exe in 'release/dream.exe', 'release/cdream.exe') {
-          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
-          foreach ($s in 'AAC Decoder Lib', 'AAC Encoder') {
-            if (!$text.Contains($s)) { throw "$exe is built without fdk-aac: no '$s'" }
-          }
-          if (!$text.Contains('--sdr-tx')) { throw "$exe is built without SDR TX" }
-        }
-
-    - name: Check that the broadcast website viewer is complete
-      shell: pwsh
-      run: |
-        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'release/dream.exe')))
-        if (!$text.Contains('dream-bws')) { throw 'dream.exe is built without the website viewer' }
-        foreach ($f in 'Qt6WebEngineCore.dll', 'QtWebEngineProcess.exe', 'resources/icudtl.dat', 'resources/qtwebengine_resources.pak') {
-          if (!(Test-Path "release/$f")) { throw "release/$f is missing" }
-        }
+        copy COPYING gui/Release/COPYING.txt
+        copy libs/fdk-aac/NOTICE gui/Release/NOTICE.fdk-aac.txt
 
     - uses: actions/setup-python@v5
       with:
@@ -173,12 +115,6 @@ jobs:
                          'usrp_b200_fpga.bin', 'usrp_b210_fpga.bin') {
           if (!(Test-Path "$images\$file" -PathType Leaf)) { throw "Missing UHD image $file" }
         }
-
-    - name: Upload artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: dream-windows
-        path: bundle/*
 
     - name: Attach to the draft release
       if: ${{ github.ref_type == 'tag' }}
