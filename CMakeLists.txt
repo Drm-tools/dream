@@ -168,20 +168,14 @@ if(USE_QT)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewerWebEngineWidgets.cpp)
         target_link_libraries(dream PRIVATE Qt6::WebEngineWidgets)
       else()
-        # dream_library(litehtml)
-find_path(LITEHTML_INCLUDE_DIR NAMES litehtml.h PATH_SUFFIXES litehtml)
-find_library(LITEHTML_LIBRARY NAMES litehtml)
-find_library(GUMBO_LIBRARY NAMES gumbo)
-
-add_library(litehtml UNKNOWN IMPORTED)
-set_target_properties(litehtml PROPERTIES
-    IMPORTED_LOCATION "${LITEHTML_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${LITEHTML_INCLUDE_DIR}"
-    INTERFACE_LINK_LIBRARIES "${GUMBO_LIBRARY}"
-)
-
-target_link_libraries(dream PRIVATE litehtml)
-
+        include(FetchContent)
+        FetchContent_Declare(
+            litehtml
+            GIT_REPOSITORY https://github.com/litehtml/litehtml.git
+            GIT_TAG        v0.10
+        )
+        FetchContent_MakeAvailable(dream litehtml)
+        target_link_libraries(dream PRIVATE litehtml)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewer.cpp)
       endif()
     endif()
