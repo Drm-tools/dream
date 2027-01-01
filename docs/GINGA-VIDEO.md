@@ -12,19 +12,18 @@ preferences for the request. They convey no right to transmit.
 
 | Component | Requested application | Preferred value | Selection within the application |
 |---|---|---|---|
-| Ginga-NCL, including NCLua | Ginga over MOT | `0x0001` | MOT entry document ending in `.ncl` |
-| Ginga-HTML5 | Ginga over MOT | Same `0x0001` | MOT entry document ending in `.html` |
-| DRTV video | DRTV | `0x0002` | Synchronous field format, H.265 or H.266 |
+| Ginga-NCL, including NCLua | Ginga over MOT | `0x4749` | MOT entry document ending in `.ncl` |
+| Ginga-HTML5 | Ginga over MOT | Same `0x4749` | MOT entry document ending in `.html` |
+| DRTV video | DRTV | `0x5254` | Synchronous field format, H.265 or H.266 |
 
 [ETSI TS 101 968 V1.4.1, clauses 4 and 5](https://www.etsi.org/deliver/etsi_ts/101900_101999/101968/01.04.01_60/ts_101968v010401p.pdf)
 lists both preferences as reserved. The [DRTV request](https://github.com/rafael2k/DRTV/blob/main/docs/application-request.md)
-covers the video component only. Ask the DRM Project Office
-(`applications@drm.org`) to check pending requests and assign available
-values. Supply a public transport specification, receiver behaviour and
-test vectors for each. Broaden the existing Ginga-NCL request to cover
-both runtimes. Keep lab captures using `0x0001` for NCL and `0xffff`
-for DRTV unchanged. The latter is in the proprietary range. On assignment,
-update both ends together and restrict legacy mappings to explicit lab use.
+covers the video component. The [Ginga request](https://github.com/rafael2k/DRTV/blob/main/docs/ginga-application-request.md)
+covers both runtimes of the radio profile, including the presentation
+formats in [ABNT NBR 25608:2025](https://forumsbtvd.org.br/normas-e-guias-operacionais-da-tv-3-0/).
+Use `GI` and `RT` only for agreed tests pending assignment. Replay of
+old NCL recordings (`0x0001`) and synchronous video recordings (`0xffff`)
+remains supported. No standalone FAC value is requested for DRTV.
 
 The [Ginga radio proposal, Tables 4 and 5](https://arxiv.org/abs/1811.04193)
 already selects the runtime by the relative entry path in the MOT
@@ -48,8 +47,8 @@ the earlier paper's suggestion.
 | Component | SDC entity | Short ID | Stream ID | Packet ID | Lab type 5 entity, version 0 |
 |---|---|---|---|---|---|
 | Audio | 9 | 0 | 0 | — | — |
-| Video | 5 | 0 | 1 | — | `06 51 00 FF FF` |
-| Ginga MOT | 5 | 0 | 2 | 0 | `08 52 C0 79 00 01` |
+| Video | 5 | 0 | 1 | — | `06 51 00 52 54` |
+| Ginga MOT | 5 | 0 | 2 | 0 | `08 52 C0 79 47 49` |
 
 These stream and packet numbers are local choices. Type 0 describes three
 streams. Video occupies a dedicated synchronous stream. Ginga uses packet
@@ -77,7 +76,7 @@ See [ETSI ES 201 980 V4.3.1, clauses 6.4.3.6, 6.6 and Annex M](https://www.etsi.
 4. Prototype a local surface and event bridge with
    [GingaF's transparent overlay mode](https://github.com/ginga-org-br/gingaf/blob/83f6625/USAGE.md).
    Verify alpha, resize, remote keys and frame delivery before choosing
-   a desktop embedding API. Dream currently launches a separate NCL player.
+   a desktop embedding API. Dream launches a separate player for NCL and HTML5.
    HTML requires a compatible runtime with isolated storage, restricted
    file access and network access disabled by default.
 5. Schedule cues on **audio playout**, including output latency. For timed

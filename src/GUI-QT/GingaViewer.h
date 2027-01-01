@@ -32,7 +32,9 @@ private:
     QTimer timer;
     QLabel *progress, *status;
     QPushButton *open, *stopButton, *choose;
-    QString player;
+    QString nclPlayer, htmlPlayer;
+    bool html = false;
+    QString& player() { return html ? htmlPlayer : nclPlayer; }
     quint32 displayedService = 0;
     int displayedDirectory = -1;
     std::unique_ptr<QTemporaryDir> workspace;

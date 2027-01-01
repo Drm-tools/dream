@@ -722,7 +722,7 @@ bool CSDCReceive::DataEntityType5(CVector<_BINARY>* pbiData,
     }
     else
     {
-        // The legacy Ginga descriptor has exactly two application bytes.
+        // The Ginga descriptor has exactly two application bytes.
         // Do not mistake a truncated or longer field for this profile.
         const int bits = (iLengthOfBody - 2) * 8;
         if (bits == 16)

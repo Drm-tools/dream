@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "../DRMApplicationIds.h"
 #include "Modulator.h"
 #include <fftw3.h>
 #include <stdexcept>
@@ -70,7 +71,7 @@ SymbolsIQ sdc(const Programme& p)
             append(bits,1,4); // DAB application domain
             append(bits,Programme::SlideBytes-3,8);
         }
-        append(bits,video ? 0xffff : 2,16); // DRTV lab marker or MOT slideshow
+        append(bits,video ? drmapp::Video : 2,16); // DRTV lab marker or MOT slideshow
     }
     entity(9,p.type9.size(),0);
     for (auto byte : p.type9) append(bits,byte,8);

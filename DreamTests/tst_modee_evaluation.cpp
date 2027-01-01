@@ -58,7 +58,7 @@ int main()
         check(received.services[0].stream == 0 && received.streams[0].low == p.audioBytes,
               "primary audio service");
         if (qam16) {
-            check(app.stream == 1 && app.domain == 0 && app.application == 0xffff &&
+            check(app.stream == 1 && app.domain == 0 && app.application == 0x5254 &&
                   app.synchronous && app.length == 0 && received.streams[1].low == p.videoBytes,
                   "associated DRTV synchronous service");
         } else {

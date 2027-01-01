@@ -10,6 +10,7 @@ struct GingaApplication
     size_t received = 0, total = 0;
     std::string entry;
     std::map<std::string, std::string> files;
+    bool html() const { return entry.size() > 5 && entry.compare(entry.size()-5, 5, ".html") == 0; }
     bool ready() const { return total && received == total && !entry.empty(); }
 };
 
@@ -18,8 +19,10 @@ struct GingaApplication
 class CGingaCarousel final : public CMOTDABDec
 {
 public:
-    explicit CGingaCarousel(uint32_t id) : CMOTDABDec(true), service(id) {}
+    explicit CGingaCarousel(uint32_t id, bool htmlEnabled = false)
+        : CMOTDABDec(true), service(id), allowHtml(htmlEnabled) {}
     const uint32_t service;
+    const bool allowHtml;
 
     // Use portable, relative names. Never normalize two different paths
     // into the same local filename.
@@ -50,8 +53,8 @@ public:
 
         app.directory = MOTDirectory.TransportID;
         app.entry = index->second;
-        if (!validPath(app.entry) || app.entry.size() < 5 ||
-            app.entry.substr(app.entry.size()-4) != ".ncl")
+        const bool ncl = app.entry.size() > 4 && app.entry.compare(app.entry.size()-4, 4, ".ncl") == 0;
+        if (!validPath(app.entry) || !(ncl || (allowHtml && app.html())))
             return {};
         app.total = ids.size();
         std::set<std::string> names;

@@ -50,6 +50,26 @@ int main()
     changed[16] = 2; // unsupported DirectoryIndex profile
     send(rx, 6, 5, changed);
     assert(!rx.snapshot(true).ready());
+    // The GI profile selects the presentation engine by the directory entry.
+    // 0x0001 recordings remain NCL-only, even for an otherwise valid carousel.
+    for (const std::string name : {"app.html", "file.exe", "main.ncl"}) {
+        auto updated = directory;
+        updated.replace(updated.find("main.ncl"), 8, name);
+        updated.replace(updated.rfind("main.ncl"), 8, name);
+        for (bool enableHtml : {false, true}) {
+            CGingaCarousel receiver(1, enableHtml);
+            send(receiver, 6, 2, updated);
+            send(receiver, 4, 0, "app");
+            assert(!receiver.snapshot(false).ready());
+            send(receiver, 4, 1, "Lua!");
+            const auto snapshot = receiver.snapshot(true);
+            assert(snapshot.ready() == (name == "main.ncl" || (enableHtml && name == "app.html")));
+            if (snapshot.ready()) {
+                assert(snapshot.html() == (name == "app.html"));
+                assert(snapshot.files.at(name) == "app");
+            }
+        }
+    }
     assert(CGingaCarousel::validPath("images/logo.png"));
     for (auto path : {"", "/", "../a", "foo/../a", "a//b", "C:/a", "a\\b", "file:x", "/logo"})
         assert(!CGingaCarousel::validPath(path));

@@ -5,14 +5,15 @@ in the Qt receiver for DRM30 and DRM+ (Mode E). The receiver uses one native DRM
 and one synchronous video stream with the same service Short ID. A radio
 can select the programme and decode its audio independently. SDC type 9
 describes the audio. Type 5 signals stream mode in the DRM domain with
-the reserved identifier `0xffff`. This identifier has no public assignment.
-Use it only in lab tests. The original packet-mode receiver is available
+the tentative identifier `0x5254` (ASCII `RT`) for either codec.
+Dream accepts the earlier `0xffff` for synchronous test recordings.
+Neither value has a public assignment. Use these only by prior agreement. The original packet-mode receiver is available
 from Git tag `archive/drtv-packet-20261230`.
 
 For background on associating data applications with an audio service, see
 [the Ginga transport paper](https://arxiv.org/abs/1811.04193). DRTV uses a separate synchronous stream
 and a 90 kHz presentation clock.
-The [Ginga and DRTV proposal](GINGA-VIDEO.md) describes the planned
+The [Ginga and DRTV proposal](GINGA-VIDEO.md) describes the tentative
 application identifiers and optional interactive overlay.
 
 ## Build and test

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "../DRMApplicationIds.h"
 #include "VideoTx.h"
 #include <drtv/live.hpp>
 #include <drtv/xhe.hpp>
@@ -461,7 +462,7 @@ void Programme::configure(CParameter& p)
     data.iStreamID=1;
     data.eAppDomain=CDataParam::AD_DRM_SPEC_APP;
     data.ePacketModInd=CDataParam::PM_SYNCHRON_STR_MODE;
-    data.iUserAppIdent=0xffff;
+    data.iUserAppIdent=drmapp::Video;
     p.Stream[0].iLenPartA=p.Stream[1].iLenPartA=0;
     p.Stream[0].iLenPartB=s.allocation.audioBytes;
     p.Stream[1].iLenPartB=s.allocation.videoBytes;

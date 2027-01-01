@@ -1320,7 +1320,7 @@ QString FDRMDialog::GetTypeString(const CService& service)
         else if (service.DataParam.ePacketModInd == CDataParam::PM_PACKET_MODE)
         {
             if (CDataDecoder::IsGinga(service.DataParam))
-                strReturn = tr("Ginga (NCL)");
+                strReturn = tr("Ginga");
             else if (service.DataParam.eAppDomain == CDataParam::AD_DAB_SPEC_APP)
             {
                 switch (service.DataParam.iUserAppIdent)

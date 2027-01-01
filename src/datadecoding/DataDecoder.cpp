@@ -26,6 +26,7 @@
  *
 \******************************************************************************/
 
+#include "../DRMApplicationIds.h"
 #include "DataDecoder.h"
 #include "epgutil.h"
 #include "Journaline.h"
@@ -82,12 +83,13 @@ drmvideo::Rates CDataDecoder::VideoRates(uint32_t service, bool modeE)
 }
 #endif
 
-// The PUC-Rio radio prototype uses the DRM domain, not DAB user application 1.
+// Preserve the PUC-Rio prototype only in the DRM packet domain.
 bool CDataDecoder::IsGinga(const CDataParam& data)
 {
     return data.ePacketModInd == CDataParam::PM_PACKET_MODE &&
            data.eDataUnitInd == CDataParam::DU_DATA_UNITS &&
-           data.eAppDomain == CDataParam::AD_DRM_SPEC_APP && data.iUserAppIdent == 1;
+           data.eAppDomain == CDataParam::AD_DRM_SPEC_APP &&
+           (data.iUserAppIdent == drmapp::Ginga || data.iUserAppIdent == drmapp::LegacyGinga);
 }
 
 GingaApplication CDataDecoder::GetGingaApplication(uint32_t service, bool includeFiles)
@@ -510,7 +512,8 @@ CDataDecoder::InitInternal(CParameter & Parameters)
 			eAppType[iServPacketID] = GetAppType(Parameters.Service[iCurSelDataServ].DataParam);
 
 			if (eAppType[iServPacketID] == AT_GINGA)
-				ginga = std::make_unique<CGingaCarousel>(Parameters.Service[iCurSelDataServ].iServiceID);
+				ginga = std::make_unique<CGingaCarousel>(Parameters.Service[iCurSelDataServ].iServiceID,
+                    Parameters.Service[iCurSelDataServ].DataParam.iUserAppIdent == drmapp::Ginga);
 
 			/* Check, if service ID of Journaline application has
 			   changed, that indicates that a new transmission is
@@ -640,10 +643,10 @@ CDataDecoder::EAppType CDataDecoder::GetAppType(const CDataParam& DataParam)
 	EAppType eAppType = AT_NOT_SUP;
 
 #ifdef HAVE_DRTV_RX
-    // Reserved sentinel used by the DRTV lab vectors. No public assignment.
+    // Keep reception of the original synchronous lab recordings.
     if (DataParam.eAppDomain == CDataParam::AD_DRM_SPEC_APP &&
         DataParam.ePacketModInd == CDataParam::PM_SYNCHRON_STR_MODE &&
-        DataParam.iUserAppIdent == 0xffff)
+        (DataParam.iUserAppIdent == drmapp::Video || DataParam.iUserAppIdent == drmapp::LegacyVideo))
         return AT_VIDEO;
 #endif
 	if (IsGinga(DataParam))

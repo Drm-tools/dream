@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "../DRMApplicationIds.h"
 #include <drtv/drtv.hpp>
 #include "VideoTxPanel.h"
 #include <QCheckBox>
@@ -210,5 +211,5 @@ void VideoTxPanel::refresh(const Options& o)
 void VideoTxPanel::reset()
 {
     preview->setText(tr("Source preview"));
-    stats->setText(tr("Automatic rate control · Lab application 0xFFFF"));
+    stats->setText(tr("Automatic rate control · Tentative RT ID 0x%1").arg(drmapp::Video, 4, 16));
 }

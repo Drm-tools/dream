@@ -21,8 +21,10 @@ QString defaultPlayer()
 
 QString playerName(const QString& path)
 {
-    return QFileInfo(path).completeBaseName().compare("gingaf", Qt::CaseInsensitive) == 0
-        ? QStringLiteral("GingaF") : QStringLiteral("Ginga");
+    const QString name = QFileInfo(path).completeBaseName();
+    if (name.compare("gingaf", Qt::CaseInsensitive) == 0) return QStringLiteral("GingaF");
+    if (name.compare("ginga", Qt::CaseInsensitive) == 0) return QStringLiteral("Ginga");
+    return name;
 }
 
 // Only materialize an explicitly requested snapshot in a fresh private directory.
@@ -51,9 +53,10 @@ QString stageApplication(const GingaApplication& app, const QDir& root)
 }
 
 GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
-    : QDialog(parent), rx(receiver), player(defaultPlayer())
+    : QDialog(parent), rx(receiver), nclPlayer(defaultPlayer()),
+      htmlPlayer(QStandardPaths::findExecutable("gingaf"))
 {
-    setWindowTitle(tr("Ginga (NCL)"));
+    setWindowTitle(tr("Ginga"));
     auto* layout = new QVBoxLayout(this);
     progress = new QLabel(this);
     progress->setTextFormat(Qt::PlainText);
@@ -62,7 +65,7 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     status->setTextFormat(Qt::PlainText);
     layout->addWidget(status);
     auto* buttons = new QHBoxLayout;
-    open = new QPushButton(tr("Open in %1").arg(playerName(player)), this);
+    open = new QPushButton(tr("Open"), this);
     open->setAutoDefault(false);
     stopButton = new QPushButton(tr("Stop"), this);
     choose = new QPushButton(tr("Choose player…"), this);
@@ -71,13 +74,12 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     buttons->addWidget(stopButton);
     buttons->addWidget(open);
     layout->addLayout(buttons);
-    if (player.isEmpty())
-        status->setText(tr("Choose a GingaF or Ginga executable."));
     connect(choose, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getOpenFileName(this, tr("Choose GingaF or Ginga executable"), player);
-        if (!path.isEmpty()) {
-            player = path;
-            open->setText(tr("Open in %1").arg(playerName(player)));
+        const bool forHtml = html;
+        const auto path = QFileDialog::getOpenFileName(this,
+            forHtml ? tr("Choose a Ginga-HTML5 player") : tr("Choose a Ginga-NCL player"), player());
+        if (!path.isEmpty() && forHtml == html) {
+            player() = path;
             status->setText(path);
             refresh();
         }
@@ -87,7 +89,7 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
     connect(&timer, &QTimer::timeout, this, &GingaViewer::refresh);
     process.setProcessChannelMode(QProcess::ForwardedChannels);
     connect(&process, &QProcess::started, this, [this] {
-        status->setText(tr("%1 is running.").arg(playerName(player)));
+        status->setText(tr("%1 is running.").arg(playerName(player())));
     });
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         status->setText(process.errorString());
@@ -99,7 +101,7 @@ GingaViewer::GingaViewer(CRx& receiver, QWidget* parent)
         workspace.reset();
         const auto message = exit == QProcess::NormalExit && !code
             ? tr("%1 closed.") : tr("%1 exited with an error.");
-        status->setText(message.arg(playerName(player)));
+        status->setText(message.arg(playerName(player())));
     });
 }
 
@@ -130,7 +132,7 @@ void GingaViewer::stop()
             process.kill();
             process.waitForFinished(500);
         }
-        status->setText(tr("%1 stopped.").arg(playerName(player)));
+        status->setText(tr("%1 stopped.").arg(playerName(player())));
     }
 }
 
@@ -150,16 +152,24 @@ void GingaViewer::refresh()
 {
     quint32 service;
     const auto app = application(false, service);
-    if (service != displayedService || (app.directory < 0 && displayedDirectory >= 0))
+    if (service != displayedService || app.directory != displayedDirectory || html != app.html()) {
         stop();
+        html = app.html();
+        setWindowTitle(app.entry.empty() ? tr("Ginga") : html ? tr("Ginga-HTML5") : tr("Ginga-NCL"));
+        status->clear();
+    }
     displayedService = service;
     displayedDirectory = app.directory;
     progress->setText(app.total ? tr("%1 — %2 of %3 files received")
                       .arg(QString::fromStdString(app.entry)).arg(app.received).arg(app.total)
                                 : tr("Waiting for the Ginga directory…"));
     const bool idle = process.state() == QProcess::NotRunning;
-    open->setEnabled(idle && !player.isEmpty() && app.ready());
-    choose->setEnabled(idle);
+    if (player().isEmpty() && status->text().isEmpty() && app.total)
+        status->setText(html ? tr("Choose a Ginga-HTML5 player such as GingaF.")
+                             : tr("Choose a Ginga-NCL player such as GingaF or Ginga."));
+    open->setText(player().isEmpty() ? tr("Open") : tr("Open in %1").arg(playerName(player())));
+    open->setEnabled(idle && !player().isEmpty() && app.ready());
+    choose->setEnabled(idle && app.total);
     stopButton->setEnabled(!idle);
 }
 
@@ -167,7 +177,7 @@ void GingaViewer::launch()
 {
     quint32 service;
     const auto app = application(true, service);
-    if (!app.ready() || service != displayedService || app.directory != displayedDirectory ||
+    if (!app.ready() || html != app.html() || player().isEmpty() || service != displayedService || app.directory != displayedDirectory ||
         process.state() != QProcess::NotRunning) {
         refresh();
         return;
@@ -181,6 +191,6 @@ void GingaViewer::launch()
     }
     status->setText(tr("Opening %1").arg(QString::fromStdString(app.entry)));
     process.setWorkingDirectory(QFileInfo(entry).absolutePath());
-    process.start(player, QStringList{entry});
+    process.start(player(), QStringList{entry});
     refresh();
 }
