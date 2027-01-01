@@ -130,6 +130,10 @@ void
 CShortLog::init()
 {
     Parameters.Lock();
+    /* Discard averages from the previous, possibly partial minute. */
+    Parameters.SNRstat.getMean();
+    if (bRxlEnabled)
+        Parameters.SigStrstat.getMean();
     Parameters.ReceiveStatus.FAC.ResetCounts();
     Parameters.ReceiveStatus.SLAudio.ResetCounts();
     Parameters.Unlock();
@@ -196,52 +200,92 @@ AudioModeText(const CService& service)
     return "";
 }
 
-void
-CShortLog::writeHeader()
+bool CShortLog::ServiceInfo::complete() const
 {
-    string latitude, longitude, label, RobMode;
-    string audioCodec, audioMode, protection;
-    ESpecOcc SpecOcc=SO_5;
-    _REAL bitrate = 0.0;
+    return id != SERV_ID_NOT_USED && !label.empty() && bitrate > 0 && mode != 'X'
+        && (!audio || !codec.empty());
+}
+
+bool CShortLog::ServiceInfo::operator==(const ServiceInfo& other) const
+{
+    return id == other.id && label == other.label && bitrate == other.bitrate
+        && mode == other.mode && occupancy == other.occupancy && audio == other.audio
+        && codec == other.codec && audioMode == other.audioMode && partARatio == other.partARatio;
+}
+
+/* Called with Parameters locked. Compare the same fields that we print. */
+CShortLog::ServiceInfo CShortLog::currentService()
+{
+    ServiceInfo info;
+    const int index = Parameters.GetCurSelAudioService();
+    const CService& service = Parameters.Service[index];
+    if (service.IsActive())
+    {
+        info.id = service.iServiceID;
+        info.label = service.strLabel;
+        info.bitrate = Parameters.GetBitRateKbps(index, false);
+        info.mode = GetRobModeStr();
+        info.occupancy = Parameters.GetSpectrumOccup();
+        info.audio = service.eAudDataFlag == CService::SF_AUDIO;
+        if (info.audio)
+        {
+            info.codec = AudioCodecText(service);
+            info.audioMode = AudioModeText(service);
+            info.partARatio = Parameters.PartABLenRatio(index);
+        }
+    }
+    return info;
+}
+
+bool CShortLog::checkServiceChange()
+{
+    if (!bLogActivated)
+        return false;
 
     Parameters.Lock();
-    iFrequency = Parameters.GetFrequency();
+    const ServiceInfo info = Parameters.GetAcquiState() == AS_WITH_SIGNAL
+        ? currentService() : ServiceInfo{};
+    Parameters.Unlock();
 
+    /* FAC and SDC arrive separately. Require two consecutive one-second
+       observations of the same complete replacement before ending a block. */
+    if (!info.complete() || info == logged)
+    {
+        pending = {};
+        return false;
+    }
+    if (!(info == pending))
+    {
+        pending = info;
+        return false;
+    }
+
+    writeTrailer();
+    init();
+    writeBlockHeader(info);
+    return true;
+}
+
+void CShortLog::writeHeader()
+{
+    Parameters.Lock();
+    const ServiceInfo info = currentService();
+    Parameters.Unlock();
+    writeBlockHeader(info);
+}
+
+void CShortLog::writeBlockHeader(const ServiceInfo& info)
+{
+    logged = info;
+    pending = {};
+    string latitude, longitude;
+    Parameters.Lock();
+    iFrequency = Parameters.GetFrequency();
     if (Parameters.gps_data.set & LATLON_SET)
     {
         asDM(latitude, Parameters.gps_data.fix.latitude, 'S', 'N');
         asDM(longitude, Parameters.gps_data.fix.longitude, 'W', 'E');
     }
-    int iCurSelServ = Parameters.GetCurSelAudioService();
-
-    if (Parameters.Service[iCurSelServ].IsActive())
-    {
-        /* Service label (UTF-8 encoded string -> convert ? TODO locale) */
-        label = Parameters.Service[iCurSelServ].strLabel;
-        bitrate = Parameters.GetBitRateKbps(iCurSelServ, false);
-        RobMode = GetRobModeStr();
-        SpecOcc = Parameters.GetSpectrumOccup();
-
-        /* Audio parameters of the service being listened to (audio services only) */
-        if (Parameters.Service[iCurSelServ].eAudDataFlag == CService::SF_AUDIO)
-        {
-            audioCodec = AudioCodecText(Parameters.Service[iCurSelServ]);
-            audioMode = AudioModeText(Parameters.Service[iCurSelServ]);
-
-            /* EEP/UEP as in the display: part A share > 0 => UEP */
-            const _REAL rPartABLenRat = Parameters.PartABLenRatio(iCurSelServ);
-            if (int(rPartABLenRat) != 0)
-            {
-                ostringstream os;
-                os << "UEP (" << fixed << setprecision(1)
-                   << rPartABLenRat * 100 << " %)";
-                protection = os.str();
-            }
-            else
-                protection = "EEP";
-        }
-    }
-
     Parameters.Unlock();
 
     if (!File.is_open())
@@ -269,20 +313,14 @@ CShortLog::writeHeader()
         File << "Longitude        " << longitude << endl;
     }
 
-    /* Write additional text */
-
-    /* First get current selected audio service */
-
-    /* Check whether service parameters were not transmitted yet */
-    if (RobMode != "")
+    if (info.id != SERV_ID_NOT_USED)
     {
-        /* Service label (UTF-8 encoded string -> convert ? TODO locale) */
         File << fixed << setprecision(2);
-        File << "Label            " << label << endl;
-        File << "Bitrate          " << setw(4) << bitrate << " kbps" << endl;
-        File << "Mode             " << RobMode << endl;
+        File << "Label            " << info.label << endl;
+        File << "Bitrate          " << setw(4) << info.bitrate << " kbps" << endl;
+        File << "Mode             " << info.mode << endl;
         File << "Bandwidth        ";
-        switch (SpecOcc)
+        switch (info.occupancy)
         {
         case SO_0:
             File << "4,5 kHz";
@@ -314,12 +352,18 @@ CShortLog::writeHeader()
         File << endl;
 
         /* Audio parameters (only if known; same format as the lines above) */
-        if (audioCodec != "")
-            File << "Audio codec      " << audioCodec << endl;
-        if (audioMode != "")
-            File << "Audio mode       " << audioMode << endl;
-        if (protection != "")
-            File << "Protection       " << protection << endl;
+        if (!info.codec.empty())
+            File << "Audio codec      " << info.codec << endl;
+        if (!info.audioMode.empty())
+            File << "Audio mode       " << info.audioMode << endl;
+        if (info.audio)
+        {
+            File << "Protection       ";
+            if (info.partARatio > 0)
+                File << "UEP (" << fixed << setprecision(1) << info.partARatio * 100 << " %)" << endl;
+            else
+                File << "EEP" << endl;
+        }
     }
 
     File << endl << "MINUTE  SNR     SYNC    AUDIO     TYPE";

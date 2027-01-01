@@ -83,8 +83,9 @@ void CLogging::OnTimerLogFile()
     }
     else
     {
-        iLogCount++;
-        if(iLogCount == 60)
+        if (shortLog.checkServiceChange())
+            iLogCount = 0;
+        else if (++iLogCount == 60)
         {
             iLogCount = 0;
             shortLog.Update();
