@@ -2,7 +2,7 @@
 #define CAUDIOREVERB_H
 
 #include "../matlib/Matlib.h"
-#include "util/FIR.hpp"
+#include "../util/FIR.hpp"
 #include <array>
 
 class CAudioReverb
