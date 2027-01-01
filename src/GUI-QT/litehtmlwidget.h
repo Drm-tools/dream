@@ -9,7 +9,6 @@
 #include <QHash>
 #include <QImage>
 #include <QUrl>
-#include <functional>
 #include <litehtml.h>
 
 class History { // TODO
