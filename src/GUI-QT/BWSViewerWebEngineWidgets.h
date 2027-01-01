@@ -26,10 +26,10 @@
  *
 \******************************************************************************/
 
-#ifndef _BWSVIEWER_H
-#define _BWSVIEWER_H
+#ifndef _BWSVIEWERWEBENGINE_H
+#define _BWSVIEWERWEGENGINE_H
 
-#include "ui_BWSViewer.h"
+#include "ui_BWSViewerWebEngineWidgets.h"
 #include "DialogUtil.h"
 #include "CWindow.h"
 #include "../util/Utilities.h"
