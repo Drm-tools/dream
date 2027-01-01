@@ -27,7 +27,7 @@ public:
         m_container.setViewportSize(QSize(640, 480));
         m_document = litehtml::document::createFromString(home, &m_container);
         resize(640, 480);
-        m_container.onTitleChanged = [](const QString &title) { emit titleChanged(title); }
+        m_container.onTitleChanged = [this](const QString &title) { emit titleChanged(title); };
         m_container.onLinkClicked = [this](const QUrl &url)
         {
             QMetaObject::invokeMethod(this, [this, url]
