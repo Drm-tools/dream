@@ -82,8 +82,8 @@ public:
     void on_mouse_event(const litehtml::element::ptr &, litehtml::mouse_event) override {}
     void set_cursor(const char *cursor) override;
     void get_viewport(litehtml::position &viewport) const override;
-    litehtml::element::ptr create_element(const char *, const std::string_map &,
-                                          const std::shared_ptr<litehtml::document> &) override
+    litehtml::element::ptr create_element(const char *, const litehtml::string_map &,
+                                          const litehtml::shared_ptr<litehtml::document> &) override
     { return nullptr; }
     void get_media_features(litehtml::media_features &media) const override;
     void get_language(std::string &language, std::string &culture) const override;
