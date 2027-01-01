@@ -1,0 +1,25 @@
+# Read by most editors, see https://editorconfig.org
+# KDevelop and Kate also read .kateconfig, which has the same values.
+root = true
+
+# C and C++: see CONTRIBUTING.md
+[*.{c,cpp,h}]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+max_line_length = 80
+
+[{CMakeLists.txt,*.cmake,*.py,*.sh}]
+indent_style = space
+indent_size = 4
+
+[*.{yaml,yml}]
+indent_style = space
+indent_size = 2
+
+[*.ui]
+indent_style = space
+indent_size = 1
+
+[debian/rules]
+indent_style = tab

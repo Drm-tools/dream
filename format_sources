@@ -1,0 +1,11 @@
+# Used by KDevelop's source formatter, style "KDevelop: kdev_format_source".
+# The first matching line is used. An empty command leaves the file as it is.
+
+# Code from other projects
+libs/* :
+
+# Calculated filter coefficients and tables
+src/IQInputFilter.* src/UpsampleFilter.h src/sound/LatencyFilter.h src/sync/TimeSyncFilter.* src/resample/ResampleFilter.* src/tables/* :
+
+# Everything else: .clang-format, see CONTRIBUTING.md
+*.cpp *.c *.h : clang-format --style=file:.clang-format -i "$TMPFILE"

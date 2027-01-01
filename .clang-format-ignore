@@ -1,0 +1,18 @@
+# Files clang-format leaves alone (version 18 or later reads this file, but the
+# "git clang-format" of version 18 does not).
+# Keep in step with format_sources, which KDevelop uses.
+
+# Code from other projects. "*" does not match "/", so one line per level.
+libs/*/*
+libs/*/*/*
+libs/*/*/*/*
+libs/*/*/*/*/*
+libs/*/*/*/*/*/*
+
+# Calculated filter coefficients and tables
+src/IQInputFilter.*
+src/UpsampleFilter.h
+src/sound/LatencyFilter.h
+src/sync/TimeSyncFilter.*
+src/resample/ResampleFilter.*
+src/tables/*
