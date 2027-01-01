@@ -583,7 +583,7 @@ LiveScheduleDlg::LoadSchedule()
     Parameters.Unlock();
 
     /* Init vector for storing the pointer to the list view items */
-    auto iNumStations = DRMSchedule.GetStationNumber();
+    size_t iNumStations = DRMSchedule.GetStationNumber();
 
     vecpListItems.resize(iNumStations, nullptr);
 
@@ -665,14 +665,14 @@ LiveScheduleDlg::SetStationsView()
 
     ListItemsMutex.lock();
 
-    const auto iNumStations = DRMSchedule.GetStationNumber();
+    const size_t iNumStations = DRMSchedule.GetStationNumber();
 
     bool bListHastChanged = false;
 
     bool bHaveOtherServiceIDs = false;
 
     /* Add new item for each station in list view */
-    for (auto i = 0; i < iNumStations; i++)
+    for(size_t i = 0; i < iNumStations; i++)
     {
         if (!((showAll() == false) &&
                 (DRMSchedule.CheckState(i) == CDRMLiveSchedule::IS_INACTIVE)))
@@ -947,7 +947,7 @@ CDRMLiveSchedule::StationState CDRMLiveSchedule::CheckState(size_t iPos)
 }
 
 bool
-CDRMLiveSchedule::IsActive(const int iPos, const time_t ltime)
+CDRMLiveSchedule::IsActive(size_t iPos, const time_t ltime)
 {
     return StationsTable[iPos].IsActive(ltime);
 }

@@ -196,7 +196,7 @@ void SlideShowViewer::OnSaveAll()
     {
         strCurrentSavePath = strDirectory + "/";
 
-        for(auto i=0; i<vecImages.size(); i++)
+        for(size_t i=0; i<vecImages.size(); i++)
             vecImages[i].save(strCurrentSavePath + VerifyFilename(vecImageNames[i]));
     }
 }
