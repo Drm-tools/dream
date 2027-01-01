@@ -124,7 +124,7 @@ void SlideShowViewer::OnTimer()
         motdec->GetNextObject(NewObj);
 
         /* Store received picture */
-        auto iCurNumPict = vecImageNames.size();
+        const auto iCurNumPict = vecImageNames.size();
         CVector<_BYTE>& imagedata = NewObj.Body.vecData;
 
         /* Load picture in QT format */

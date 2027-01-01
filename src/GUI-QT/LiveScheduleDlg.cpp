@@ -583,7 +583,7 @@ LiveScheduleDlg::LoadSchedule()
     Parameters.Unlock();
 
     /* Init vector for storing the pointer to the list view items */
-    size_t iNumStations = DRMSchedule.GetStationNumber();
+    const auto iNumStations = DRMSchedule.GetStationNumber();
 
     vecpListItems.resize(iNumStations, nullptr);
 
@@ -916,7 +916,7 @@ LiveScheduleDlg::AddWhatsThisHelp()
     CheckBoxFreeze->setWhatsThis(strFreeze);
 }
 
-CDRMLiveSchedule::StationState CDRMLiveSchedule::CheckState(size_t iPos)
+CDRMLiveSchedule::StationState CDRMLiveSchedule::CheckState(const size_t iPos)
 {
     /* Get system time */
     time_t
