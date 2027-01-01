@@ -96,7 +96,7 @@ public slots:
     void OnWebViewLoadFinished(bool ok);
     void OnWebViewTitleChanged(const QString& title);
     void Update();
-    void ObjectsAwaiting(size_t count) { sAwaitingObjects = count; UpdateStatus(); }
+    void OnObjectsReceived(size_t count) { sAwaitingObjects = count; UpdateStatus(); }
 };
 
 #endif
