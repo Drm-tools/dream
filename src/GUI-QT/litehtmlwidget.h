@@ -23,8 +23,8 @@ public:
 // A window that shows one HTML document.
 class LiteHtmlWidget : public QWidget
 {
-public:
     Q_OBJECT
+public:
     explicit LiteHtmlWidget(QObject *parent = nullptr) : m_home(""), base_url("")
     {
         m_container.setViewportSize(QSize(640, 480));

@@ -54,7 +54,6 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     sAwaitingObjects(0),
     iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0),
     strLastLabel(""),
-    webView(new LiteHtmlWidget(this))
 {
     setupUi(this);
 
