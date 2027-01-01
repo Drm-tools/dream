@@ -71,7 +71,7 @@ public:
     }
     void clearAll() { m_pages.clear(); }
     void setDirectoryIndex(const QString& index) { m_pages[QUrl("index.html")] = index.toStdString(); }
-    voidaddObject(const QString& name, const QString& contentType, const std::vector<uint8_t>& data)
+    void addObject(const QString& name, const QString& contentType, const std::vector<uint8_t>& data)
     {
         m_pages[QUrl(name)] = std::string(data.begin(), data.end());
     }
