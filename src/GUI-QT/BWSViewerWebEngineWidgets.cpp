@@ -26,7 +26,7 @@
  *
 \******************************************************************************/
 
-#include "BWSViewer.h"
+#include "BWSViewerWebEngineWidgets.h"
 #include "../main-Qt/crx.h"
 #include "../util-QT/Util.h"
 #include "../datadecoding/DataDecoder.h"
