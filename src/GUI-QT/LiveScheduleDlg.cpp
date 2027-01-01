@@ -947,7 +947,7 @@ CDRMLiveSchedule::StationState CDRMLiveSchedule::CheckState(const size_t iPos)
 }
 
 bool
-CDRMLiveSchedule::IsActive(size_t iPos, const time_t ltime)
+CDRMLiveSchedule::IsActive(const size_t iPos, const time_t ltime)
 {
     return StationsTable[iPos].IsActive(ltime);
 }

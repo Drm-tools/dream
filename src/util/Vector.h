@@ -76,7 +76,7 @@ public:
 		return pData[iPos];}
 
 	inline TData& operator[](const size_t iPos) {
-			return *this[static_cast<int>(iPos)];
+			return (*this)[static_cast<int>(iPos)];
 	}
 
 	inline TData operator[](const int iPos) const {
@@ -91,7 +91,7 @@ public:
 
 
 	inline TData& operator[](const size_t iPos) const {
-			return *this[static_cast<int>(iPos)];
+			return (*this)[static_cast<int>(iPos)];
 	}
 
 	inline CVector<TData>& operator=(const CVector<TData>& vecI) {

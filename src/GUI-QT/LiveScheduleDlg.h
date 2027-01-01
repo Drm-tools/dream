@@ -111,7 +111,7 @@ public:
     virtual void SetReceiverCoordinates(double latitude, double longitude);
 
 protected:
-	bool IsActive(const int iPos, const time_t ltime);
+	bool IsActive(const size_t iPos, const time_t ltime);
 
 	std::vector<CLiveScheduleItem>	StationsTable;
 
