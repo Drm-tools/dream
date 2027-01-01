@@ -37,7 +37,7 @@ public:
                     return;
                 const std::string html = *it;
                 m_document = litehtml::document::createFromString(html.c_str(), &m_container);
-                m_document->render(width());
+                m_document->render(float(width()));
                 update(); // Qt will call paintEvent
             },
             Qt::QueuedConnection);
@@ -66,7 +66,7 @@ protected:
     {
         m_container.setViewportSize(size());
         m_document->media_changed();
-        m_document->render(width());
+        m_document->render(float(width()));
     }
 
     // Qt calls this when the window needs drawing.
@@ -75,7 +75,7 @@ protected:
         QPainter painter(this);
         painter.fillRect(rect(), Qt::white);
 
-        litehtml::position clip(0, 0, width(), height());
+        litehtml::position clip(0, 0,float(width()), float(height()));
         m_document->draw(reinterpret_cast<litehtml::uint_ptr>(&painter),
                          0, 0, &clip);
     }
@@ -84,7 +84,7 @@ protected:
     {
         const auto p = e->position();
         litehtml::position::vector boxes;
-        m_document->on_lbutton_down(p.x(), p.y(), p.x(), p.y(), boxes);
+        m_document->on_lbutton_down(float(p.x()), float(p.y()), float(p.x()), float(p.y()), boxes);
         update();
     }
 
@@ -92,7 +92,7 @@ protected:
     {
         const auto p = e->position();
         litehtml::position::vector boxes;
-        m_document->on_lbutton_up(p.x(), p.y(), p.x(), p.y(), boxes);
+        m_document->on_lbutton_up(float(p.x()), float(p.y()), float(p.x()), float(p.y()), boxes);
         update();
     }
 
