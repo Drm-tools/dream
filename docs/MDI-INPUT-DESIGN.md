@@ -12,7 +12,7 @@ Implementation notes:
   AFS index valid).
 - Console: no `DISPLAY` means console mode, a status line every 10 s. With a display, a small window
   (`src/GUI-QT/MDITxDlg`): address, output, Start/Stop, live channel and frame counters.
-- `dream -t --mdiin <addr> [-O <out>]`; `--mdiin` alone also selects the transmitter.
+- `dream_tx --mdiin <addr> [-O <out>]`.
 
 ## Goal
 
@@ -21,7 +21,7 @@ data (slideshow) and stream splits are the job of a content server. We use the o
 content server (<https://github.com/Drm-tools/wscs>, branch `rafael2k-main`, `mdigen`), and Dream
 takes its multiplex over MDI and only does the modulation:
 
-    mdigen (content server)  --MDI/DCP (PFT/AF over UDP, TCP or file)-->  dream --mdiin  -->  OFDM out
+    mdigen (content server)  --MDI/DCP (PFT/AF over UDP, TCP or file)-->  dream_tx --mdiin  -->  OFDM out
 
 Today `--mdiin` only prints "modulator mode not implemented yet" (`src/util/Settings.cpp`).
 
@@ -143,9 +143,9 @@ While the start settles the target is followed by ", settling" and the rate is 0
 
 ## Interface
 
-- `dream -t --mdiin <addr>`: the address is whatever `CUpstreamDI::SetOrigin` accepts (file, or
+- `dream_tx --mdiin <addr>`: the address is whatever `CUpstreamDI::SetOrigin` accepts (file, or
   `udp://[group@]ip:port`, tcp). Also read from `Dream.ini` (`[command] mdiin`).
-- Two front ends, same engine: console (`dream -t --mdiin <addr>`, no Qt window, status lines on
+- Two front ends, same engine: console (`dream_tx -n --mdiin <addr>`, no Qt window, status lines on
   stderr, Ctrl-C to stop) and, in the Qt TX program, a simple dialog for MDI mode: the MDI address,
   Start/Stop, the output device, and read-only status (received frames, lost frames, underruns,
   robustness mode, bandwidth, service labels, output level bar).
@@ -164,9 +164,9 @@ While the start settles the target is followed by ", settling" and the rate is 0
 ## Test plan
 
 - No hardware: `mditestgenerator` (wscs, built without ALSA/fdk, test audio from files) writes MDI to a
-  pcap/mdi file, or to UDP on localhost. `dream -t --mdiin dump.mdi` writes I/Q to a file or null sink.
+  pcap/mdi file, or to UDP on localhost. `dream_tx --mdiin dump.mdi` writes I/Q to a file or null sink.
 - Decode check: feed that I/Q to Dream's receiver (`-f`) and compare label, services and audio with
-  what the generator was configured with. Also compare against `dream --rsiin` on the same MDI file
+  what the generator was configured with. Also compare against `dream_rx --rsiin` on the same MDI file
   (the receiver already decodes it directly, so FAC/SDC content can be cross-checked).
 - Underrun/overrun: stop and restart the generator, pause it, send duplicate packets, shuffle packets.
 - Channel changes: mode A to B, bandwidth changes, mid-stream.
@@ -194,12 +194,12 @@ Plan for wscs:
    source from ALSA/file/stdin, sized per frame from `bytes_per_frame` of the service component.
 2. Extend `sdixml` and `sdc` for xHE-AAC.
 3. Keep a no-hardware config for tests (audio from a file).
-4. End to end test: mdigen -> dream `--mdiin` -> I/Q -> Dream RX, for AAC, HE-AAC, xHE-AAC mono and
+4. End to end test: mdigen -> `dream_tx --mdiin` -> I/Q -> `dream_rx`, for AAC, HE-AAC, xHE-AAC mono and
    stereo, modes A to D, and at the lowest bit rates we support in Dream's own transmitter.
 
 ## Order of work
 
-1. wscs: FDKAudioSCE with AAC first (smallest change), test with `mdigen` -> `dream --rsiin` (existing path).
+1. wscs: FDKAudioSCE with AAC first (smallest change), test with `mdigen` -> `dream_rx --rsiin` (existing path).
 2. Dream: `CMDISource` + `--mdiin` + loopback test with that AAC stream.
 3. wscs: xHE-AAC / HE-AAC (sdixml, SDC type 9, encoder settings), repeat the tests.
 4. Slideshow/MOT and a second service in the multiplex, listen to it on the Dream RX.

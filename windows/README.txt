@@ -1,15 +1,16 @@
 Dream for Windows x64
 
 Extract the entire ZIP and keep bin, lib and share together.
-Run bin\dream.exe for the GUI or bin\cdream.exe for the console.
+Run bin\dream_rx.exe for the receiver and bin\dream_tx.exe for the transmitter.
+bin\cdream_rx.exe and bin\cdream_tx.exe are the same for the console.
 If the Visual C++ runtime is missing, run bin\vc_redist.x64.exe.
 
 The bundled SoapySDR modules support HackRF, LimeSDR (LMS7), PlutoSDR
 and USRP (UHD). Install the appropriate Windows USB driver for your
 device if needed.
 
-Run bin\dream.exe -t to open the transmitter. Choose your programme audio
-under Settings > Sound Card > Audio Input. Select your radio under
+In the transmitter, bin\dream_tx.exe, choose your programme audio under
+Settings > Sound Card > Audio Input. Select your radio under
 Settings > SDR output... or on the Output tab. Start transmits RF when
 SDR output is enabled.
 

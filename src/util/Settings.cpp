@@ -56,7 +56,7 @@ CIniFile::~CIniFile()
 {
 }
 
-CSettings::CSettings():CIniFile()
+CSettings::CSettings(EProgram eProgram):CIniFile(), program(eProgram)
 {
 }
 
@@ -70,6 +70,7 @@ CSettings::Load(int argc, char **argv)
 	/* First load settings from init-file and then parse command line arguments.
 	   The command line arguments overwrite settings in init-file! */
 	(void)LoadIni(DREAM_INIT_FILE_NAME);
+	loaded = Copy();
 	ParseArguments(argc, argv);
 	ApplyStartupSection();
 }
@@ -90,7 +91,7 @@ CSettings::ApplyStartupSection()
 		"statusfile"
 	};
 
-	if (Get("command", "mode", string()) != "receive")
+	if (program == TRANSMITTER)
 	{
 		if (Get("command", "mdiin", string()).empty())
 			Put("command", "mdiin", Get("Startup", "mdiin", string()));
@@ -119,11 +120,16 @@ CSettings::ApplyStartupSection()
 bool
 CSettings::Save()
 {
-	/* Just write settings in init-file */
+	/* Read the file before it is opened for writing, which empties it */
+	const INIFile running = Copy();
+	const INIFile result = NextStart();
 	ofstream file(DREAM_INIT_FILE_NAME);
-	WriteIni(file, NextStart());
+	WriteIni(file, result);
 	file.close();
-	return !file.fail();
+	if (file.fail())
+		return false;
+	loaded = running;
+	return true;
 }
 
 void
@@ -138,6 +144,27 @@ INIFile
 CSettings::NextStart() const
 {
 	INIFile result = Copy();
+
+	CSettings file(program);
+	(void)file.LoadIni(DREAM_INIT_FILE_NAME);
+	for (const auto& section : file.ini)
+	{
+		for (const auto& entry : section.second)
+		{
+			const auto find = [&](const INIFile& settings) -> const string* {
+				const auto iSection = settings.find(section.first);
+				if (iSection == settings.end())
+					return nullptr;
+				const auto iEntry = iSection->second.find(entry.first);
+				return iEntry == iSection->second.end() ? nullptr : &iEntry->second;
+			};
+			const string* now = find(result);
+			const string* before = find(loaded);
+			const bool bChangedHere = now != nullptr && (before == nullptr || *before != *now);
+			if (!bChangedHere)
+				result[section.first][entry.first] = entry.second;
+		}
+	}
 	result.erase("command");
 	const_cast<CMutex*>(&Mutex)->Lock();
 	for (const auto& section : nextStart)
@@ -246,26 +273,32 @@ CSettings::Put(const string& section, const CWinGeom& value)
 	s.str("");
 }
 
-int
-CSettings::IsReceiver(const char *argv0)
+/* Options of only one of the two programs. Keep in step with UsageArguments(). */
+static const char* const receiverOptions[] = {
+	"--rxmode", "-U", "--sigupratio", "-p", "--flipspectrum", "-m", "--muteaudio",
+	"-b", "--reverb", "-F", "--filter", "-D", "--modmetric", "-f", "--fileio",
+	"--status-file", "-w", "--writewav", "-i", "--mlciter", "-s", "--sampleoff",
+	"-S", "--fracwinsize", "-E", "--fracwincent", "-c", "--inchansel",
+	"-u", "--outchansel", "-r", "--frequency", "--enablepsd", "-g", "--enablelog",
+	"-l", "--logdelay", "-L", "--schedule", "-a", "--latitude", "-o", "--longitude",
+	"-y", "--sysevplotstyle", "--rsioutprofile", "--rsiout", "--rsiin", "--rciout",
+	"--rciin", "-permissive", "--permissive", "--rsirecordprofile", "--rsirecordtype",
+	"--recordiq", "-M", "--hamlib-model", "-C", "--hamlib-config", "-T", "--ensmeter",
+	"--test"
+};
+static const char* const transmitterOptions[] = {
+	"-t", "--transmitter", "--mdiin", "--sdr-tx", "--sdr-frequency", "--sdr-rate",
+	"--sdr-channel", "--sdr-gain", "--sdr-gains", "--sdr-sample-gain",
+	"--sdr-bandwidth", "--sdr-antenna", "--sdr-clock", "--sdr-settings"
+};
+
+template<size_t N>
+static bool IsOneOf(const char* const (&options)[N], const char* arg)
 {
-#ifdef EXECUTABLE_NAME
-	/* Give the possibility to launch directly dream transmitter
-	   with a symbolic link to the executable, a 't' need to be 
-	   appended to the symbolic link name */
-# define _xstr(s) _str(s)
-# define _str(s) #s
-# ifndef _WIN32
-	const int pathseparator = '/';
-# else
-	const int pathseparator = '\\';
-# endif
-	const char *str = strrchr(argv0, pathseparator);
-	return strcmp(str ? str+1 : argv0, _xstr(EXECUTABLE_NAME) "t") != 0;
-#else
-	(void)argv0;
-	return true;
-#endif
+	for (const char* option : options)
+		if (!strcmp(option, arg))
+			return true;
+	return false;
 }
 
 void
@@ -288,37 +321,16 @@ CSettings::FileArg(const string& str)
 void
 CSettings::ParseArguments(int argc, char **argv)
 {
-	bool bIsReceiver;
+	const bool bIsReceiver = program == RECEIVER;
 	_REAL rArgument;
 	string strArgument;
 	string rsiOutProfile="A";
 
-	bIsReceiver = IsReceiver(argv[0]);
-
 	/* QT docu: argv()[0] is the program name, argv()[1] is the first
 	   argument and argv()[argc()-1] is the last argument.
 	   Start with first argument, therefore "i = 1" */
-	if (bIsReceiver)
-	{
-		for (int i = 1; i < argc; i++)
-		{
-			/* DRM transmitter mode flag ---------------------------------------- */
-			if (GetFlagArgument(argc, argv, i, "-t", "--transmitter"))
-			{
-				bIsReceiver = false;
-				break;
-			}
-			/* MDI input means modulator, a transmitter */
-			if (string(argv[i]) == "--mdiin")
-			{
-				bIsReceiver = false;
-				break;
-			}
-		}
-	}
-
 	const char* ReceiverTransmitter = bIsReceiver ? "Receiver" : "Transmitter";
-	Put("command", "mode", bIsReceiver ? string("receive") : string("transmit"));
+	Put("command", "mode", string("run"));
 	Put("command", "gui", string("true"));
 #ifdef HAVE_SDR_TX
     // An ini file must never select RF output on startup.
@@ -328,22 +340,30 @@ CSettings::ParseArguments(int argc, char **argv)
 
 	for (int i = 1; i < argc; i++)
 	{
+		/* Say which program has the option, instead of ignoring it */
+		if (bIsReceiver ? IsOneOf(transmitterOptions, argv[i]) : IsOneOf(receiverOptions, argv[i]))
+		{
+			cerr << argv[0] << ": '" << argv[i] << "' is an option of the "
+				<< (bIsReceiver ? "transmitter, dream_tx" : "receiver, dream_rx") << endl;
+			exit(1);
+		}
+
 		/* Console mode flag ---------------------------------------- */
 		if (GetFlagArgument(argc, argv, i, "-n", "--console")) {
 			Put("command", "gui", string("false"));
 			continue;
 		}
 
-		/* DRM transmitter mode flag ---------------------------------------- */
+		/* Was the way to start the transmitter: nothing to do in dream_tx ---- */
 		if (GetFlagArgument(argc, argv, i, "-t", "--transmitter"))
 			continue;
 
 #ifdef HAVE_SDR_TX
         const string option(argv[i]);
         if (option == "--sdr-sample-gain") {
-            if (bIsReceiver || !GetNumericArgument(argc, argv, i, option, option, 0, 12, rArgument)
+            if (!GetNumericArgument(argc, argv, i, option, option, 0, 12, rArgument)
                     || !std::isfinite(rArgument)) {
-                cerr << option << " requires -t or --mdiin and 0 to 12 dB" << endl;
+                cerr << option << " requires 0 to 12 dB" << endl;
                 exit(1);
             }
             Put("command", "sdr-sample-gain", rArgument);
@@ -354,9 +374,9 @@ CSettings::ParseArguments(int argc, char **argv)
             option == "--sdr-gains" || option == "--sdr-antenna" || option == "--sdr-clock" ||
             option == "--sdr-settings")
         {
-            if (bIsReceiver || !GetStringArgument(argc, argv, i, option, option, strArgument) ||
+            if (!GetStringArgument(argc, argv, i, option, option, strArgument) ||
                 strArgument.empty()) {
-                cerr << option << " requires -t or --mdiin and a non-empty value" << endl;
+                cerr << option << " requires a non-empty value" << endl;
                 exit(1);
             }
             Put("command", option.substr(2), strArgument);
@@ -408,6 +428,7 @@ CSettings::ParseArguments(int argc, char **argv)
         if (GetNumericArgument(argc, argv, i, "--rxmode", "--rxmode", 0,4, rArgument))
         {
             Put("Receiver", "mode", rArgument);
+            continue;
         }
 
 		/* Signal upscale ratio --------------------------------------------- */
@@ -738,13 +759,19 @@ CSettings::ParseArguments(int argc, char **argv)
 		if ((!strcmp(argv[i], "--help")) ||
 			(!strcmp(argv[i], "-h")) || (!strcmp(argv[i], "-?")))
 		{
-			Put("command", "mode", "help");
+			Put("command", "mode", string("help"));
 			continue;
 		}
 
 		/* not an option ---------------------------------------------------- */
 		if(argv[i][0] != '-')
 		{
+			if (!bIsReceiver)
+			{
+				cerr << argv[0] << ": Unexpected argument '" << argv[i]
+					<< "' -- use '-I' for an audio file" << endl;
+				exit(1);
+			}
 			FileArg(string(argv[i]));
 			continue;
 		}
@@ -766,16 +793,20 @@ CSettings::ParseArguments(int argc, char **argv)
   <s> string
 */
 
-const char *
-CSettings::UsageArguments()
+string
+CSettings::UsageArguments() const
 {
-	/* The text below must be translatable */
-	return
-		"Usage: $EXECNAME [option [argument]] | [input file]\n"
+	/* The texts below must be translatable */
+	if (program == TRANSMITTER)
+		return
+		"Usage: $EXECNAME [option [argument]]\n"
+		"\n"
+		"DRM transmitter. The receiver is dream_rx.\n"
 		"\n"
 		"Recognized options:\n"
 		"  -n, --console                console mode (no GUI)\n"
-		"  -t, --transmitter            DRM transmitter mode\n"
+		"  --mdiin  <s>                 MDI in address (for modulator) [[IP#:]IP:]port\n"
+		"  --mdiout <s>                 MDI out address format [IP#:]IP#:port (for Content Server)\n"
 #ifdef HAVE_SDR_TX
         "  --sdr-tx <s>                 send I/Q to SoapySDR (driver=...,serial=...)\n"
         "  --sdr-frequency <Hz>         DRM reference frequency (required for SDR TX)\n"
@@ -789,6 +820,23 @@ CSettings::UsageArguments()
         "  --sdr-clock <s>              clock source\n"
         "  --sdr-settings <s>           device settings (key=value,...)\n"
 #endif
+		"  -R <n>, --samplerate <n>     set audio and signal sound card sample rate [Hz]\n"
+		"  --audsrate <n>               set audio sound card sample rate [Hz] (allowed range: 8000...192000)\n"
+		"  --sigsrate <n>               set signal sound card sample rate [Hz] (allowed values: 24000, 48000, 96000, 192000)\n"
+		"  -I <s>, --snddevin <s>       set sound in device\n"
+		"  -O <s>, --snddevout <s>      set sound out device\n"
+		"  -h, -?, --help               this help text\n"
+		"\n"
+		"Example: $EXECNAME -I music.wav";
+
+	return
+		"Usage: $EXECNAME [option [argument]] | [input file]\n"
+		"\n"
+		"DRM, AM and FM receiver. The transmitter is dream_tx.\n"
+		"\n"
+		"Recognized options:\n"
+		"  -n, --console                console mode (no GUI)\n"
+		"  --rxmode <n>                 receiver mode (0: DRM; 1: AM; 2: FM)\n"
 		"  -p <b>, --flipspectrum <b>   flip input spectrum (0: off; 1: on)\n"
 		"  -i <n>, --mlciter <n>        number of MLC iterations (allowed range: 0...4 default: 1)\n"
 		"  -s <r>, --sampleoff <r>      sample rate offset initial value [Hz] (allowed range: -200.0...200.0)\n"
@@ -819,8 +867,6 @@ CSettings::UsageArguments()
 		"                               0: blue-white (default);   1: green-black;   2: black-grey\n"
 #endif
 		"  --enablepsd <b>              if 0 then only measure PSD when RSCI in use otherwise always measure it\n"
-		"  --mdiout <s>                 MDI out address format [IP#:]IP#:port (for Content Server)\n"
-		"  --mdiin  <s>                 MDI in address (for modulator) [[IP#:]IP:]port\n"
 		"  --rsioutprofile <s>          MDI/RSCI output profile: A|B|C|D|Q|M\n"
 		"  --rsiout <s>                 MDI/RSCI output address format [IP#:]IP#:port (prefix address with 'p' to enable the simple PFT)\n"
 		"  --rsiin <s>                  MDI/RSCI input address format [[IP#:]IP#:]port\n"

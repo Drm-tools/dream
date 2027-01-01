@@ -152,7 +152,10 @@ protected:
 class CSettings: public CIniFile
 {
 public:
-    CSettings();
+    /* Which program this is: dream_rx and dream_tx share the settings file */
+    enum EProgram { RECEIVER, TRANSMITTER };
+
+    explicit CSettings(EProgram);
     ~CSettings();
     void Load(int argc, char** argv);
 	bool Save();
@@ -162,7 +165,9 @@ public:
 	   the settings file when it ends, so an edit is kept apart from the running
 	   settings and put on top of them each time the file is written. */
 	void PutForNextStart(const std::string& section, const std::string& key, const std::string& value);
-	/* What Save() would write now, including these edits */
+	/* What Save() would write now, including these edits. The settings file is
+	   shared, and the other program may have changed it in the meantime: what
+	   this program has not changed since Load() is taken from the file. */
 	INIFile NextStart() const;
 
 	std::string Get(const std::string& section, const std::string& key, const std::string& def="") const;
@@ -175,10 +180,9 @@ public:
 	void Put(const std::string& section, const std::string& key, const _REAL value);
 	void Get(const std::string& section, CWinGeom&) const;
 	void Put(const std::string& section, const CWinGeom&);
-	const char* UsageArguments();
+	std::string UsageArguments() const;
 
 protected:
-	int IsReceiver(const char *argv0);
 	void ParseArguments(int argc, char** argv);
 	void ApplyStartupSection();
 	void FileArg(const std::string&);
@@ -192,6 +196,8 @@ protected:
 							   std::string strShortOpt, std::string strLongOpt,
 							   std::string& strArg);
 
+	const EProgram program;
+	INIFile loaded; /* the settings file as it was last read or written */
 	INIFile nextStart;
 };
 

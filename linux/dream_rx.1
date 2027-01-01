@@ -1,11 +1,11 @@
-.TH DREAM 1 LOCAL
+.TH DREAM_RX 1 LOCAL
 .SH NAME 
 
-dream - Digital Radio Mondiale and AM software defined radio
+dream_rx \- Digital Radio Mondiale and AM software defined radio receiver
 
 .SH SYNTAX 
 
-.B dream <options>
+.B dream_rx <options> [input file]
 
 .SH AVAILABILITY 
 
@@ -26,34 +26,40 @@ of 455 kHz should be usable by adding a 455 kHz to 12 kHz adaptor
 
 .SH OPTIONS 
 
-.IP "-t, --transmitter"
-DRM transmitter mode
-.IP "-p, --flipspectrum"
-flip input spectrum
+.IP "-n, --console"
+console mode (no GUI)
+.IP "--rxmode <n>"
+receiver mode (0: DRM; 1: AM; 2: FM)
+.IP "-p <b>, --flipspectrum <b>"
+flip input spectrum (0: off; 1: on)
 .IP "-i <n>, --mlciter <n>"
 number of MLC iterations (allowed range: 0...4 default: 1)
 .IP "-s <r>, --sampleoff <r>"
 sample rate offset initial value [Hz] (allowed range: -200.0...200.0)
-.IP "-m, --muteaudio"
-mute audio output
+.IP "-m <b>, --muteaudio <b>"
+mute audio output (0: off; 1: on)
 .IP "-f <s>, --fileio <s>"
 disable sound card, use file <s> instead
 .IP "-w <s>, --writewav <s>"
 write output to wave file
+.IP "--status-file <s>"
+console receiver: write the status as JSON to <s> once a second
 .IP "-S <r>, --fracwinsize <r>"
 freq. acqu. search window size [Hz]
 .IP "-E <r>, --fracwincent <r>"
 freq. acqu. search window center [Hz]
-.IP "-F, --filter"
-apply bandpass filter
-.IP "-D, --modmetric"
-enable modified metrics
+.IP "-F <b>, --filter <b>"
+apply bandpass filter (0: off; 1: on)
+.IP "-D <b>, --modmetric <b>"
+enable modified metrics (0: off; 1: on)
 .IP "-c <n>, --inchansel <n>"
 input channel selection
 .nf
 0: left channel; 1: right channel;   2: mix both channels (default)
-3: I / Q input positive;             4: I / Q input negative
-5: I / Q input positive (0 Hz IF);   6: I / Q input negative (0 Hz IF)
+3: subtract right from left;
+4: I / Q input positive;             5: I / Q input negative
+6: I / Q input positive (0 Hz IF);   7: I / Q input negative (0 Hz IF)
+8: I / Q input positive split;       9: I / Q input negative split
 .fi
 .IP "-u <n>, --outchansel <n>"
 output channel selection
@@ -61,8 +67,6 @@ output channel selection
 0: L -> L, R -> R (default);   1: L -> L, R muted;   2: L muted, R -> R
 3: mix -> L, R muted;          4: L muted, mix -> R
 .fi
-.IP "-e <n>, --decodeepg <n>"
-enable/disable epg decoding (0: off; 1: on)
 .IP "-g <n>, --enablelog <n>"
 enable/disable logging (0: no logging; 1: logging
 .IP "-r <n>, --frequency <n>"
@@ -77,10 +81,6 @@ set style for main plot
 0: blue-white (default);   1: green-black;   2: black-grey
 .IP "--enablepsd <n>"
 if 0 then only measure PSD when RSCI in use otherwise always measure it
-.IP "--mdiout <s>"
-MDI out address format [IP#:]IP#:port (for Content Server)
-.IP "--mdiin  <s>"
-MDI in address (for modulator) [[IP#:]IP:]port
 .IP "--rsioutprofile <s>"
 MDI/RSCI output profile: A|B|C|D|Q|M
 .IP "--rsiout <s>"
@@ -113,8 +113,8 @@ set sound out device
 set Hamlib radio model ID
 .IP "-C <s>, --hamlib-config <s>"
 set Hamlib config parameter
-.IP "-T, --ensmeter"
-enable S-Meter
+.IP "-T <b>, --ensmeter <b>"
+enable S-Meter (0: off; 1: on)
 .IP "--test <n>"
 if 1 then some test setup will be done
 .IP "-h, -?, --help"
@@ -122,9 +122,7 @@ this help text
 
 .SH EXAMPLES 
 
-dream -p --sampleoff -0.23 -i 2 -r 6140 --rsiout 127.0.0.1:3002
-
-dream -t
+dream_rx -p 1 --sampleoff -0.23 -i 2 -r 6140 --rsiout 127.0.0.1:3002
 
 .SH AUTHOR 
 
@@ -145,7 +143,13 @@ in 2001-2005. The core digital signal processing and most of the GUI were the re
 
 .SH FILES 
 
-Dream creates an ini file in the directory it is run from. Sub folders for AFS, EPG and MOT files are also created.
+Dream creates an ini file in the directory it is run from. Sub folders for AFS, EPG and MOT files are also created. The ini file is Dream.ini. It is shared with
+.BR dream_tx (1),
+and both programs can run at the same time.
+
+.SH SEE ALSO
+
+.BR dream_tx (1)
 
 .SH BUGS 
 

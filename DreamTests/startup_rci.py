@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check Qt receiver startup against a local RSCI control listener.
 
-Run with python3 DreamTests/startup_rci.py /path/to/dream.
+Run with python3 DreamTests/startup_rci.py /path/to/dream_rx.
 No SDR, external receiver or broadcast signal is required.
 """
 import os
@@ -23,6 +23,8 @@ def check(executable, extra, expected_khz):
             "[Hamlib]\nhamlib-model=0\n[FrontEnd]\ntunerfreqoffset=12\n")
         env = dict(os.environ, HOME=tmp, QT_QPA_PLATFORM="offscreen",
                    SOAPY_SDR_ROOT=tmp, SOAPY_SDR_PLUGIN_PATH=tmp, JACK_NO_START_SERVER="1")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            env["QTWEBENGINE_DISABLE_SANDBOX"] = "1"  # Chromium does not run as root with it
         args = [executable, "--rsiin", "127.0.0.1:0",
                 "--rciout", f"127.0.0.1:{sock.getsockname()[1]}", *extra]
         packets = []
@@ -52,6 +54,6 @@ def check(executable, extra, expected_khz):
 
 
 if __name__ == "__main__":
-    dream = str(Path(sys.argv[1]).resolve())
-    check(dream, [], 9470)
-    check(dream, ["-r", "15200"], 15200)
+    dream_rx = str(Path(sys.argv[1]).resolve())
+    check(dream_rx, [], 9470)
+    check(dream_rx, ["-r", "15200"], 15200)

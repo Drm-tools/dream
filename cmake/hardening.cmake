@@ -34,6 +34,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Cla
         -Wl,--as-needed
     )
   # -Wl,--no-copy-dt-needed-entries needs some testing, Dream acts a little weird with this enabled on my machine
-    target_compile_options(${PROJECT_NAME} PRIVATE ${HARDEN_CXX_FLAGS})
-    target_link_options(${PROJECT_NAME} PRIVATE ${HARDEN_LINK_FLAGS})
+    target_compile_options(dream_core PRIVATE ${HARDEN_CXX_FLAGS})
+    foreach(program IN LISTS DREAM_PROGRAMS)
+        target_compile_options(${program} PRIVATE ${HARDEN_CXX_FLAGS})
+        target_link_options(${program} PRIVATE ${HARDEN_LINK_FLAGS})
+    endforeach()
 endif()

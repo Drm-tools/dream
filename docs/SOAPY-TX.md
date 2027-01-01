@@ -12,7 +12,7 @@ and `libsoxr-dev` on Debian). Set `-DENABLE_SDR_TX=ON` when configuring
 `-DENABLE_SOAPYSDR=ON` independently for SoapySDR reception.
 
 The Windows x64 ZIP includes HackRF, LimeSDR, PlutoSDR and USRP modules.
-Extract the whole ZIP and run `bin\dream.exe` or `bin\cdream.exe`. Keep
+Extract the whole ZIP and run `bin\dream_tx.exe` or `bin\cdream_tx.exe`. Keep
 `bin`, `lib` and `share` together. Run `.\bin\SoapySDRUtil.exe --info` to check
 loaded modules. Windows USB drivers may need to be installed separately.
 
@@ -37,8 +37,8 @@ Starting SDR output can transmit RF. For bench tests, use a suitable dummy
 load and begin at minimum gain. Check that the selected radio and frequency
 are appropriate for your setup.
 
-1. Open the transmitter with `dream -t`, or the MDI window with
-   `dream --mdiin ADDRESS`.
+1. Open the transmitter with `dream_tx`, or the MDI window with
+   `dream_tx --mdiin ADDRESS`.
 2. In the transmitter, open **Settings → SDR output…** or click **SDR output…**
    on the **Output** tab. **Audio Input** selects the sound source for the
    programme. In the MDI window, use the **SDR output…** button.
@@ -145,11 +145,11 @@ following example uses a local MDI source. Replace the sample device arguments
 with those of the intended transmitter before use.
 
 ```sh
-dream -n --mdiin 9998 --sdr-tx 'driver=hackrf,serial=SERIAL' \
+dream_tx -n --mdiin 9998 --sdr-tx 'driver=hackrf,serial=SERIAL' \
     --sdr-frequency 14300000 --sdr-rate 8000000
 ```
 
-For normal audio input replace `--mdiin 9998` with `-t` and the desired
+For normal audio input replace `--mdiin 9998` with the desired
 audio input options. The console build also accepts these SDR options.
 
 | Option | Meaning | Default |
