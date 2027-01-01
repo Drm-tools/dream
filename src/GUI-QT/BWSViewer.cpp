@@ -53,7 +53,7 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     bClearCacheOnNewService(true), bDirectoryIndexChanged(false),
     sAwaitingObjects(0),
     iLastServiceID(0), iCurrentDataServiceID(0), bLastServiceValid(false), iLastValidServiceID(0),
-    strLastLabel(""),
+    strLastLabel("")
 {
     setupUi(this);
 
@@ -400,7 +400,7 @@ bool BWSViewer::Changed()
 void BWSViewer::SaveMOTObject(const QString& strObjName,
                               const CMOTObject& obj)
 {
-    const CVector<_BYTE>& vecbRawData = obj.Body.vecData;
+    const std::vector<_BYTE>& vecbRawData = obj.Body.vecData;
 
     QString strCurrentSavePath;
 
@@ -417,12 +417,16 @@ void BWSViewer::SaveMOTObject(const QString& strObjName,
     QFile file(strFileName);
     if (file.open(QIODevice::WriteOnly))// | QIODevice::Truncate))
     {
-        int i, written, size;
-        size = vecbRawData.Size();
-
         /* Write data */
-        for (i = 0, written = 0; size > 0 && written >= 0; i+=written, size-=written)
-            written = file.write((const char*)&vecbRawData.at(i), size);
+        for (
+            size_t i = 0,
+            written = 0,
+            size = vecbRawData.size();
+            size > 0 && written >= 0;
+            i+=written, size-=written)
+        {
+            written = file.write(reinterpret_cast<const char*>(&vecbRawData.at(i)), size);
+        }
 
         /* Close the file afterwards */
         file.close();
