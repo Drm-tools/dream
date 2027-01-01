@@ -42,45 +42,6 @@ class CMOTObject;
 class CRx;
 class CDataDecoder;
 
-class CWebsiteObject
-{
-public:
-    CWebsiteObject(unsigned int id, const QString& strContentType, CVector<_BYTE>& vecbData)
-        : id(id), strContentType(strContentType),
-        data(QByteArray((const char*)&vecbData[0], vecbData.Size())) {}
-    virtual ~CWebsiteObject() {}
-    unsigned int    id;
-    QString         strContentType;
-    QByteArray      data;
-};
-
-
-class CWebsiteCache : public QObject
-{
-    Q_OBJECT
-
-public:
-    CWebsiteCache() : id_counter(0), total_size(0) {}
-    virtual ~CWebsiteCache() {}
-    void GetObjectCountAndSize(unsigned int& count, unsigned int& size);
-    void ClearAll();
-    void AddObject(QString strObjName, QString strContentType, CVector<_BYTE>& vecbData);
-    bool GetObject(const QString& strObjName, QString& strContentType, QByteArray& data);
-    bool SetDirectoryIndex(const QString strNewDirectoryIndex);
-    QString GetDirectoryIndex();
-
-protected:
-    CWebsiteObject* FindObject(const QString& strObjName);
-    std::map<QString,CWebsiteObject> objects;
-    QMutex          mutex;
-    QString         strDirectoryIndex;
-    unsigned int    id_counter;
-    unsigned int    total_size;
-
-signals:
-	void ObjectAdded(QString strObjName);
-};
-
 class BWSViewer : public CWindow, public Ui_BWSViewer
 {
     Q_OBJECT
@@ -93,7 +54,6 @@ protected:
     QTimer          Timer;
     CRx&            rx;
     CDataDecoder*   decoder;
-    CWebsiteCache   cache;
     bool            bHomeSet;
     bool            bPageLoading;
     bool            bSaveFileToDisk;

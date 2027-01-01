@@ -61,7 +61,20 @@ public:
     QUrl url() const { return QUrl(m_home); } // TODO make dynamic
 
     void clear() { } // TODO
-    History& history() { return m_history; } // TODO
+    History* history() { return &m_history; } // TODO
+    void getObjectCountAndSize(unsigned int& count, unsigned int& size)
+    {
+        count = m_pages.size();
+        size = 0;
+        for (const auto& page : m_pages)
+            size += page.size();
+    }
+    void clearAll() { m_pages.clear(); }
+    void setDirectoryIndex(const QString& index) { m_pages[QUrl("index.html")] = index.toStdString(); }
+    voidaddObject(const QString& name, const QString& contentType, const std::vector<uint8_t>& data)
+    {
+        m_pages[QUrl(name)] = std::string(data.begin(), data.end());
+    }
 protected:
     // Qt calls this when the window changes size: redo the layout.
     void resizeEvent(QResizeEvent *) override

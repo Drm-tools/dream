@@ -56,7 +56,7 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
 {
     setupUi(this);
 
-    webView->setPage(new QWebEnginePage(profile, webView));
+    webView->setPage(new LiteHtmlWidget(webView));
 
     /* Update time for color LED */
     LEDStatus->SetUpdateTime(1000);
@@ -108,7 +108,7 @@ QString BWSViewer::ObjectStr(unsigned int count)
 void BWSViewer::UpdateStatus()
 {
     unsigned int count, size;
-    cache.GetObjectCountAndSize(count, size);
+    webview.getObjectCountAndSize(count, size);
     if (count == 0)
         LabelStatus->setText("");
     else
@@ -257,7 +257,7 @@ void BWSViewer::OnClearCache()
 {
     webView->clear();
     webView->history()->clear();
-    cache.ClearAll();
+    webview.clearAll();
     bHomeSet = false;
     bPageLoading = false;
     bDirectoryIndexChanged = false;
@@ -382,7 +382,7 @@ bool BWSViewer::Changed()
 	                    strNewDirectoryIndex = "index.html";
 #endif
                     if (!strNewDirectoryIndex.isNull())
-                        bDirectoryIndexChanged |= cache.SetDirectoryIndex(strNewDirectoryIndex);
+                        bDirectoryIndexChanged |= webview.setDirectoryIndex(strNewDirectoryIndex);
                 }
             }
 
@@ -397,7 +397,7 @@ bool BWSViewer::Changed()
                 strContentType = "text/html";
 #endif 
             /* Add received MOT object to webView */
-            cache.AddObject(strObjName, strContentType, obj.Body.vecData);
+            webview.addObject(strObjName, strContentType, obj.Body.vecData);
 
             /* Store received MOT object on disk */
             if (bSaveFileToDisk)
@@ -469,91 +469,4 @@ void BWSViewer::GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QStr
     /* Do UTF-8 to QString (UNICODE) conversion with the label strings */
     if (strLabel)
         *strLabel = QString().fromUtf8(service.strLabel.c_str()).trimmed();
-}
-
-
-//////////////////////////////////////////////////////////////////
-// CWebsiteCache implementation
-
-void CWebsiteCache::GetObjectCountAndSize(unsigned int& count, unsigned int& size)
-{
-    mutex.lock();
-        count = objects.size();
-        size = total_size;
-    mutex.unlock();
-}
-
-void CWebsiteCache::ClearAll()
-{
-    mutex.lock();
-        strDirectoryIndex = QString(); /* nullptr string, not empty string! */
-        objects.clear();
-        total_size = 0;
-    mutex.unlock();
-}
-
-void CWebsiteCache::AddObject(QString strObjName, QString strContentType, CVector<_BYTE>& vecbData)
-{
-    mutex.lock();
-        /* increment id counter, 0 is reserved for error */
-        id_counter++; if (!id_counter) id_counter++;
-
-        /* Get the object name */
-        strObjName = UrlEncodePath(strObjName);
-
-        /* Erase previous object if any */
-        map<QString,CWebsiteObject>::iterator it;
-        it = objects.find(strObjName);
-        if (it != objects.end())
-        {
-            total_size -= it->second.data.size();
-            objects.erase(it);
-        }
-
-        /* Insert the new object */
-        objects.insert(pair<QString,CWebsiteObject>(strObjName, CWebsiteObject(id_counter, strContentType, vecbData)));
-        total_size += vecbData.Size();
-    mutex.unlock();
-
-    /* Signal that a new object is added */
-    emit ObjectAdded(strObjName);
-}
-
-bool CWebsiteCache::GetObject(const QString& strObjName, QString& strContentType, QByteArray& data)
-{
-    mutex.lock();
-        CWebsiteObject* obj = FindObject(strObjName);
-        if (obj)
-        {
-            strContentType = obj->strContentType;
-            data = obj->data;
-        }
-    mutex.unlock();
-    return obj != nullptr;
-}
-
-CWebsiteObject* CWebsiteCache::FindObject(const QString& strObjName)
-{
-    map<QString,CWebsiteObject>::iterator it;
-    it = objects.find(strObjName);
-    return it != objects.end() ? &it->second : nullptr;
-}
-
-bool CWebsiteCache::SetDirectoryIndex(const QString strNewDirectoryIndex)
-{
-    bool bChanged;
-    mutex.lock();
-        bChanged = strDirectoryIndex != strNewDirectoryIndex;
-        if (bChanged)
-            strDirectoryIndex = strNewDirectoryIndex;
-    mutex.unlock();
-    return bChanged;
-}
-
-QString CWebsiteCache::GetDirectoryIndex()
-{
-    mutex.lock();
-        QString str = strDirectoryIndex;
-    mutex.unlock();
-    return str;
 }
