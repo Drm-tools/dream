@@ -1,6 +1,11 @@
 # Tests for the xHE-AAC transmit path. The encoder/decoder round trip is only run
 # with the vendored fdk-aac, or with the system one (CONFIG+=system-fdk).
 QT += testlib
+faac3 {
+    PKGCONFIG += faac faad3
+    DEFINES += USE_FAAC3
+    SOURCES += ../src/sourcedecoders/faac3_codec.cpp
+}
 QT -= gui
 CONFIG += qt warn_on depend_includepath testcase console link_pkgconfig
 CONFIG -= app_bundle

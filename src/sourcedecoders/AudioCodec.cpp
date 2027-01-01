@@ -35,8 +35,10 @@
 #include <iostream>
 using namespace std;
 #endif
-#ifdef HAVE_LIBFDK_XHE_AAC
+#if defined(HAVE_LIBFDK_XHE_AAC) || defined(USE_FAAC3)
 # include "xhe_aac_codec.h"
+# include <cstdlib>
+# include <cstring>
 #endif
 #ifdef HAVE_LIBFDK_AAC
 # include "fdk_aac_enc_codec.h"
@@ -76,9 +78,18 @@ cerr<<"Adding FDK codec"<<endl;
 #endif
         CodecList.push_back(new AacCodec);
 
-        /* xHE-AAC encoder */
-#ifdef HAVE_LIBFDK_XHE_AAC
+        /* Prefer FDK for radio transmission unless an available FAAC
+           encoder is explicitly selected. Keep FDK on the decoder list. */
+#if defined(DREAM_FAAC_USAC) && defined(HAVE_LIBFDK_XHE_AAC)
+        const char* preferred = std::getenv("DREAM_XHE_ENCODER");
+        if (preferred && std::strcmp(preferred, "faac") == 0 && FaacXheCodec::available())
+            CodecList.push_back(new FaacXheCodec);
+        else
+            CodecList.push_back(new XheAacCodec);
+#elif defined(HAVE_LIBFDK_XHE_AAC)
         CodecList.push_back(new XheAacCodec);
+#elif defined(DREAM_FAAC_USAC)
+        CodecList.push_back(new FaacXheCodec);
 #endif
 
 		/* Opus */

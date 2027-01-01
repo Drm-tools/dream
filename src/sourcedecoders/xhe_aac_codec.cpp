@@ -1,5 +1,5 @@
 /******************************************************************************\
- * xHE-AAC (USAC) encoder for DRM using the fdk-xhe-aac library.
+ * xHE-AAC (USAC) encoders for DRM using fdk-xhe-aac or FAAC.
  * See xhe_aac_codec.h.
  *
  * This program is free software; you can redistribute it and/or modify it under
@@ -9,6 +9,7 @@
 \******************************************************************************/
 
 #include "xhe_aac_codec.h"
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <cstring>
@@ -231,6 +232,122 @@ bool StripAccessUnit(const ConfigInfo& info, const uint8_t* au, size_t n, vector
 }
 
 } // namespace XheDrm
+
+#ifdef DREAM_FAAC_USAC
+bool FaacXheCodec::available()
+{
+    faac_library_info lib{};
+    lib.struct_size = sizeof(lib);
+    return faac_get_library_info(&lib) == FAAC_OK && (lib.flags & FAAC_LIB_USAC);
+}
+
+string FaacXheCodec::EncGetVersion()
+{
+    faac_library_info lib{};
+    lib.struct_size = sizeof(lib);
+    return faac_get_library_info(&lib) == FAAC_OK ? string("FAAC ") + lib.version : "FAAC";
+}
+
+bool FaacXheCodec::EncOpen(const CAudioParam& ap, unsigned long& samples, unsigned long& capacity)
+{
+    EncClose();
+    samples = 0;
+    capacity = 1;
+    return CanEncode(ap.eAudioCoding);
+}
+
+void FaacXheCodec::EncClose()
+{
+    if (encoder) faac_encoder_close(&encoder);
+    pending.clear();
+    block = 0;
+}
+
+bool FaacXheCodec::EncStartStreaming(const CAudioParam& ap, int bytes, vector<uint8_t>& config,
+                                     int durationMs, int targetBps)
+{
+    EncClose();
+    config.clear();
+    if (!CanEncode(ap.eAudioCoding) || (durationMs != 200 && durationMs != 400) ||
+        bytes <= 2 || bytes > 4096 || targetBps < 0 ||
+        (ap.eAudioMode != CAudioParam::AM_MONO && ap.eAudioMode != CAudioParam::AM_STEREO))
+        return false;
+
+    faac_params p{};
+    if (faac_params_init(&p, sizeof(p)) != FAAC_OK) return false;
+    p.object_type = FAAC_OBJ_XHE_AAC;
+    p.stream_format = FAAC_STREAM_RAW;
+    p.sample_rate = 48000;
+    p.channels = ap.eAudioMode == CAudioParam::AM_MONO ? 1 : 2;
+    p.input_format = FAAC_INPUT_16BIT;
+    p.rate_control = FAAC_RC_CBR;
+    p.drc_ref_level = float(ap.iXheLoudness);
+
+    // Two header bytes per superframe, then two bytes each for the CRC
+    // and directory entry per AU. FAAC may change frame length with rate.
+    // Probe downwards only in automatic mode, including across SBR changes.
+    const int step = 2000;
+    const int capacity = (bytes - 2) * 8000 / durationMs;
+    if (targetBps > capacity) return false;
+    for (int rate = targetBps ? targetBps : capacity / step * step;
+         rate > 0; rate = targetBps ? 0 : rate - step) {
+        p.bit_rate = unsigned(rate);
+        if (faac_encoder_open(&p, &encoder) != FAAC_OK) continue;
+        faac_encoder_info actual{};
+        actual.struct_size = sizeof(actual);
+        const uint8_t* asc = nullptr;
+        uint32_t length = 0;
+        if (faac_encoder_get_info(encoder, &actual) != FAAC_OK ||
+            actual.object_type != FAAC_OBJ_XHE_AAC || actual.bit_rate != p.bit_rate ||
+            !actual.frame_samples || !actual.max_output_bytes ||
+            faac_encoder_asc(encoder, &asc, &length) != FAAC_OK || !asc || !length) {
+            EncClose();
+            continue;
+        }
+        const double units = durationMs * 48.0 / actual.frame_samples;
+        if (units > 15 || rate * durationMs / 8000.0 + 4 * units > bytes - 2 ||
+            !XheDrm::AscToDrmStaticConfig(vector<uint8_t>(asc, asc + length), length * 8,
+                                         ap.iXheLoudness, config, info) ||
+            info.stereo != (p.channels == 2)) {
+            EncClose();
+            config.clear();
+            continue;
+        }
+        block = size_t(actual.frame_samples) * p.channels;
+        pending.reserve(block);
+        packet.resize(actual.max_output_bytes);
+        cerr << "FAAC xHE-AAC encoder: " << p.channels << " channel(s), " << rate
+             << " bit/s, " << actual.frame_samples << " samples per frame at 48 kHz" << endl;
+        return true;
+    }
+    return false;
+}
+
+bool FaacXheCodec::EncProcess(const _SAMPLE* pcm, size_t count, vector<vector<uint8_t>>& frames)
+{
+    static_assert(sizeof(_SAMPLE) == sizeof(int16_t), "FAAC expects 16-bit PCM");
+    if (!encoder || !block || (!pcm && count)) return false;
+    // Neither 200 nor 400 ms is an integral number of USAC frames. Carry
+    // the partial PCM block across calls without inserting silence.
+    while (count) {
+        const size_t take = std::min(count, block - pending.size());
+        pending.insert(pending.end(), pcm, pcm + take);
+        pcm += take;
+        count -= take;
+        if (pending.size() < block) break;
+        uint32_t bytes = 0;
+        const auto status = faac_encoder_encode(encoder, pending.data(), uint32_t(block),
+                                                packet.data(), uint32_t(packet.size()), &bytes);
+        pending.clear();
+        if (status != FAAC_OK) return false;
+        if (!bytes) continue; // Priming
+        vector<uint8_t> unit;
+        if (!XheDrm::StripAccessUnit(info, packet.data(), bytes, unit)) return false;
+        frames.push_back(std::move(unit));
+    }
+    return true;
+}
+#endif
 
 #ifdef HAVE_LIBFDK_XHE_AAC
 #include <fdk-xhe-aac/xHEAACEnc.h>

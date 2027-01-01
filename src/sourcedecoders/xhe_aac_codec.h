@@ -1,8 +1,8 @@
 /******************************************************************************\
  * Description:
- *  xHE-AAC (USAC) encoder for DRM using the fdk-xhe-aac library.
+ *  xHE-AAC (USAC) encoders for DRM using fdk-xhe-aac or FAAC.
  *
- *  The library produces plain MPEG-D USAC access units plus an AudioSpecificConfig.
+ *  Both libraries produce MPEG-D USAC access units plus an AudioSpecificConfig.
  *  DRM (ETSI ES 201 980 clause 5.3) needs a different packaging, so this class
  *  - converts the UsacConfig into the DRM "xHEAACStaticConfig()" for SDC type 9,
  *  - removes the extension elements which the DRM static config does not declare
@@ -39,6 +39,41 @@ bool AscToDrmStaticConfig(const std::vector<uint8_t>& asc, unsigned ascBits,
 /* Remove the leading extension elements from a USAC access unit */
 bool StripAccessUnit(const ConfigInfo& info, const uint8_t* au, size_t n, std::vector<uint8_t>& out);
 }
+
+#ifdef USE_FAAC3
+# include <faac.h>
+# if FAAC_VERSION_HEX >= 0x030200
+#  define DREAM_FAAC_USAC
+#  include "null_codec.h"
+
+// FAAC's USAC encoder produces raw access units. The ordinary FAAC DRM
+// interface is for 960-sample AAC and uses a different CRC and framing.
+class FaacXheCodec final : public NullCodec
+{
+public:
+    ~FaacXheCodec() override { EncClose(); }
+    static bool available();
+    bool CanEncode(CAudioParam::EAudCod coding) override
+    {
+        return coding == CAudioParam::AC_xHE_AAC && available();
+    }
+    std::string EncGetVersion() override;
+    bool EncOpen(const CAudioParam&, unsigned long& samples, unsigned long& capacity) override;
+    void EncClose() override;
+    bool EncIsStreaming() const override { return true; }
+    int EncStreamingSampleRate() const override { return 48000; }
+    bool EncStartStreaming(const CAudioParam&, int bytes, std::vector<uint8_t>& config,
+                           int durationMs = 400, int targetBps = 0) override;
+    bool EncProcess(const _SAMPLE*, size_t count, std::vector<std::vector<uint8_t>>& frames) override;
+private:
+    faac_encoder* encoder = nullptr;
+    XheDrm::ConfigInfo info{};
+    size_t block = 0;
+    std::vector<_SAMPLE> pending;
+    std::vector<uint8_t> packet;
+};
+# endif
+#endif
 
 class XheAacCodec : public CAudioCodec
 {

@@ -365,7 +365,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	}
     if (!tx.CanEncode(CAudioParam::AC_xHE_AAC)) {
 		RadioButtonXHEAAC->setText(tr("No xHE-AAC Codec"));
-		RadioButtonXHEAAC->setToolTip(tr("needs the fdk-xhe-aac library"));
+		RadioButtonXHEAAC->setToolTip(tr("Requires fdk-xhe-aac or FAAC with USAC encoding enabled"));
 		RadioButtonXHEAAC->setEnabled(false);
 		CheckBoxXHEStereo->setEnabled(false);
 	}

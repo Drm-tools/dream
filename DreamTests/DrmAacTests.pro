@@ -36,5 +36,5 @@ HEADERS += ../src/sourcedecoders/fdk_aac_codec.h ../src/sourcedecoders/fdk_aac_e
 faac3 {
     PKGCONFIG += faac faad3
     DEFINES += USE_FAAC3
-    SOURCES += ../src/sourcedecoders/faac3_codec.cpp
+    SOURCES += ../src/sourcedecoders/faac3_codec.cpp ../src/sourcedecoders/xhe_aac_codec.cpp
 }

@@ -59,7 +59,9 @@ do not contain the submodule.
 
 Licence: the Fraunhofer fdk-aac licence is not GPL compatible, so fdk-aac is
 optional. Use `-DENABLE_FDK_AAC=ON` to link a system fdk-aac instead.
-With both FDK options off, Dream has no xHE-AAC. By default it tries the legacy AAC libraries.
+With both FDK options off, Dream can still transmit xHE-AAC using native
+FAAC. Receiving xHE-AAC requires an FDK decoder with USAC support.
+By default Dream tries the legacy AAC libraries.
 It receives AAC and HE-AAC with FAAD2 if `libfaad_drm` is
 installed (FAAD2 up to 2.11.4: 2.12.0 has no DRM support and is refused). The CI
 builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
@@ -69,7 +71,8 @@ builds and the Debian package use `ENABLE_VENDORED_FDK`, and CI checks it.
 With both backends enabled, Dream checks the FDK encoder for DRM support
 first. A DRM-capable FDK remains the default. When FDK is absent or only
 has a standard AAC encoder, Dream can use native FAAC for transmission.
-xHE-AAC still requires the FDK fork.
+For xHE-AAC, Dream checks for the FDK xHE-AAC encoder first, then for
+USAC support in FAAC 3.2 or newer.
 
 Use the [DRM Tools branch of FAAC and FAAD3](https://github.com/Drm-tools/faac/tree/drm-aac)
 while [upstream PR #196](https://github.com/FreewareAdvancedAudio/faac/pull/196)
@@ -82,7 +85,7 @@ Build both libraries from the same revision as their headers. Keep the
 `faac_encoder_info.drm_sbr_bits`. Enable the optional PS encoder for HE-AAC v2.
 From the Dream source directory, with the FAAC source tree in `../faac`, run
 
-    meson setup build/faac ../faac --prefix="$PWD/build/codecs" -Dfrontend=false -Dencoder-ps=true
+    meson setup build/faac ../faac --prefix="$PWD/build/codecs" -Dfrontend=false -Dencoder-ps=true -Dencoder-usac=true
     meson install -C build/faac
     cmake -S . -B build/native -DUSE_QT=OFF -DENABLE_FAAC3=ON -DCMAKE_PREFIX_PATH="$PWD/build/codecs"
     cmake --build build/native
@@ -121,6 +124,30 @@ and `-DENABLE_CODEC_TESTS=ON` to the CMake invocation above, rebuild and run
 `DreamTests/DrmAacTests.pro` with `CONFIG+=faac3` and run `tst_drmaac`.
 Add `CONFIG+=system-fdk` if the DRM fork is installed via pkg-config.
 
+### FAAC xHE-AAC transmission
+
+Enable `-Dencoder-usac=true` when building FAAC and `-DENABLE_FAAC3=ON`
+when building Dream. Select xHE-AAC in the transmitter or set
+`codec=xHE-AAC` in the service section. Dream checks the loaded library's
+`FAAC_LIB_USAC` flag. A build without USAC can still supply AAC-LC and
+the enabled HE-AAC profiles.
+
+With both encoders installed, use the following command to select FAAC for
+DRM30 and DRM+ radio transmission for one session.
+
+```sh
+DREAM_XHE_ENCODER=faac dream -t
+```
+
+Omit the environment variable to keep FDK first. This selection leaves
+AAC-LC, HE-AAC, DRTV and the receiver unchanged.
+
+FAAC supplies raw USAC access units at 48 kHz. Dream converts the
+AudioSpecificConfig to SDC type 9 and adds the DRM xHE-AAC frame CRCs
+and border directory. Automatic selection lowers the rate when the
+encoder's frame length would require more than 15 entries per superframe.
+An explicit Mode E rate must fit as requested.
+
 ## Console transmitter
 
 Service keys: `codec` (AAC, xHE-AAC), `audiomode` (mono | stereo | pstereo),
@@ -132,8 +159,9 @@ at 0 Hz the signal does not decode.
 ## xHE-AAC settings
 
 Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
-the live loudness target. Dream passes this target to the encoder and signals
-the same level to receivers in the DRM static configuration. In the service
+the live loudness target. Dream signals this level to receivers in the
+DRM static configuration. FDK uses the live loudness setting. With FAAC,
+match the source loudness to the signalled level before encoding. In the service
 section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
 Missing or invalid values use -23 LUFS.
 
@@ -151,7 +179,9 @@ stereo, HE-AAC v2. Unit tests: `DreamTests/XheAacTests.pro` (13),
 
 - Tested over RF on the bench only (sBitx transmitter into a dummy load, received with Dream on a
   second sBitx and an AirSpy); not with a third-party receiver.
-- xHE-AAC: independent frames about 0.85 s apart; at most 15 frames per audio
+- FDK xHE-AAC uses independent frames about 0.85 s apart. FAAC 3.2 uses a
+  32-frame interval (about 1.37 s at 2,048 samples per frame and 48 kHz).
+  Both allow at most 15 frames per audio
   super frame; ASF limited to 4096 bytes.
 - HE-AAC uses long blocks only.
 - AAC / HE-AAC frame size: the encoder is capped at the payload rate (AACENC_PEAK_BITRATE). If the

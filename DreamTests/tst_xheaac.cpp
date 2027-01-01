@@ -45,6 +45,10 @@ private slots:
     void encodeDecode();
     void encodeDecodeLowRate();
     void liveLoudness();
+#ifdef DREAM_FAAC_USAC
+    void faacSelection();
+    void faacRoundTrip();
+#endif
 };
 
 /* ASCs as produced by fdk-xhe-aac (AOT 42, 48 kHz, CBR); the expected bytes are
@@ -224,19 +228,18 @@ void XheAacTest::corruptedSuperFrames()
     QVERIFY(empty > 0);
 }
 
-static void roundTrip(int ch, int T, bool& started)
+static void roundTrip(CAudioCodec& enc, int ch, int T, bool& started, int durationMs = 400, int targetBps = 0)
 {
-#if defined(HAVE_LIBFDK_XHE_AAC) && defined(HAVE_LIBFDK_AAC)
+#if defined(HAVE_LIBFDK_AAC) && (defined(HAVE_LIBFDK_XHE_AAC) || defined(DREAM_FAAC_USAC))
     {
         CAudioParam ap;
         ap.eAudioCoding = CAudioParam::AC_xHE_AAC;
         ap.eAudioMode = ch == 1 ? CAudioParam::AM_MONO : CAudioParam::AM_STEREO;
         ap.eAudioSamplRate = CAudioParam::AS_48KHZ;
-        XheAacCodec enc;
         unsigned long a, b;
         QVERIFY(enc.EncOpen(ap, a, b));
         vector<uint8_t> cfg;
-        started = enc.EncStartStreaming(ap, T, cfg);
+        started = enc.EncStartStreaming(ap, T, cfg, durationMs, targetBps);
         if (!started)
             return;
         ap.xHE_AAC_config = cfg;
@@ -263,11 +266,12 @@ static void roundTrip(int ch, int T, bool& started)
         QVERIFY(dec.DecOpen(rxParam, rate));
         QCOMPARE(rate, 48000);
 
-        vector<_SAMPLE> pcm(size_t(19200 * ch));
+        const int samples = 48 * durationMs;
+        vector<_SAMPLE> pcm(size_t(samples * ch));
         vector<double> out;
         long t = 0, ok = 0, bad = 0;
         for (int sf = 0; sf < 40; sf++) {
-            for (int i = 0; i < 19200; i++, t++) {
+            for (int i = 0; i < samples; i++, t++) {
                 const double v = 0.25 * sin(t * 2 * M_PI * 440.0 / 48000.0) + 0.15 * sin(t * 2 * M_PI * 1250.0 / 48000.0);
                 for (int c = 0; c < ch; c++) pcm[size_t(i * ch + c)] = _SAMPLE(v * 16000);
             }
@@ -314,7 +318,7 @@ static void roundTrip(int ch, int T, bool& started)
         QVERIFY2(amp(3000.0) < amp(440.0) / 5, "unexpected energy at 3 kHz");
     }
 #else
-    (void)ch; (void)T; started = false;
+    (void)enc; (void)ch; (void)T; (void)durationMs; (void)targetBps; started = false;
 #endif
 }
 
@@ -324,7 +328,8 @@ void XheAacTest::encodeDecode()
 #if defined(HAVE_LIBFDK_XHE_AAC) && defined(HAVE_LIBFDK_AAC)
     for (int ch = 1; ch <= 2; ch++) {
         bool started = false;
-        roundTrip(ch, ch == 1 ? 900 : 1200, started);
+        XheAacCodec enc;
+        roundTrip(enc, ch, ch == 1 ? 900 : 1200, started);
         QVERIFY(started);
     }
 #else
@@ -337,13 +342,69 @@ void XheAacTest::encodeDecodeLowRate()
 #if defined(HAVE_LIBFDK_XHE_AAC) && defined(HAVE_LIBFDK_AAC)
     /* about 8 kbit/s mono: the submodule libs/fdk-aac can, fdk-aac 3.0.0 cannot */
     bool started = false;
-    roundTrip(1, 500, started);
+    XheAacCodec enc;
+    roundTrip(enc, 1, 500, started);
     if (!started)
         QSKIP("the fdk-xhe-aac library does not go below 12 kbit/s (fdk-aac 3.0.0 or older)");
 #else
     QSKIP("needs fdk-aac and fdk-xhe-aac");
 #endif
 }
+
+#ifdef DREAM_FAAC_USAC
+void XheAacTest::faacSelection()
+{
+    FaacXheCodec native;
+    const bool available = native.CanEncode(CAudioParam::AC_xHE_AAC);
+    QVERIFY(!native.CanEncode(CAudioParam::AC_AAC));
+    CAudioCodec::InitCodecList();
+    auto* selected = CAudioCodec::GetEncoder(CAudioParam::AC_xHE_AAC, true);
+    const bool usesFaac = dynamic_cast<FaacXheCodec*>(selected) != nullptr;
+    const bool found = selected != nullptr;
+    CAudioCodec::UnrefCodecList();
+#ifdef HAVE_LIBFDK_XHE_AAC
+    if (!available || qgetenv("DREAM_XHE_ENCODER") != "faac") {
+        QVERIFY(found && !usesFaac);
+        return;
+    }
+#endif
+    QCOMPARE(found, available);
+    QCOMPARE(usesFaac, available);
+}
+
+void XheAacTest::faacRoundTrip()
+{
+#ifdef HAVE_LIBFDK_AAC
+    FaacXheCodec enc;
+    if (!enc.CanEncode(CAudioParam::AC_xHE_AAC)) QSKIP("FAAC built without encoder-usac");
+    bool started = false;
+    roundTrip(enc, 1, 500, started);
+    QVERIFY(started);
+    roundTrip(enc, 2, 1200, started);
+    QVERIFY(started);
+    roundTrip(enc, 2, 862, started, 200, 32000);
+    QVERIFY(started);
+    CAudioParam ap;
+    ap.eAudioCoding = CAudioParam::AC_xHE_AAC;
+    ap.eAudioMode = CAudioParam::AM_MONO;
+    vector<uint8_t> cfg;
+    QVERIFY(!enc.EncStartStreaming(ap, 500, cfg, 400, 16000));
+    QVERIFY(cfg.empty());
+    vector<vector<uint8_t>> frames;
+    QVERIFY(!enc.EncProcess(nullptr, 0, frames));
+    // At high mono rates, 1024-sample USAC frames cannot fit the 15
+    // directory entries of a 400 ms superframe. Automatic mode can step
+    // down to a rate with longer access units.
+    QVERIFY(enc.EncStartStreaming(ap, 3400, cfg, 400));
+    QVERIFY(!cfg.empty());
+    vector<_SAMPLE> pcm(19200);
+    QVERIFY(enc.EncProcess(pcm.data(), pcm.size(), frames));
+    QVERIFY(!frames.empty() && frames.size() <= 15);
+#else
+    QSKIP("requires FDK xHE-AAC decoding");
+#endif
+}
+#endif
 
 void XheAacTest::liveLoudness()
 {
