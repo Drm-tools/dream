@@ -75,6 +75,10 @@ public:
 #endif		
 		return pData[iPos];}
 
+	inline TData& operator[](const size_t iPos) {
+			return *this[static_cast<int>(iPos)];
+	}
+
 	inline TData operator[](const int iPos) const {
 #ifdef _DEBUG_
 		if ((iPos < 0) || (iPos > iVectorSize - 1))
@@ -84,6 +88,11 @@ public:
 		}
 #endif
 		return pData[iPos];}
+
+
+	inline TData& operator[](const size_t iPos) const {
+			return *this[static_cast<int>(iPos)];
+	}
 
 	inline CVector<TData>& operator=(const CVector<TData>& vecI) {
 #ifdef _DEBUG_
