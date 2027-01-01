@@ -88,7 +88,7 @@ jobs:
         repository: litehtml/litehtml
         path: litehtml
 
-    - name build litehtml 
+    - name: build litehtml 
       run: |
         cd litehtml
         cmake -S . -B build
