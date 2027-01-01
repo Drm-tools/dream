@@ -18,7 +18,7 @@ Dream is a free software receiver and transmitter for Digital Radio Mondiale
 | `dream_rx` | Receiver for DRM, AM and FM |
 | `dream_tx` | DRM transmitter, and modulator for an MDI multiplex |
 
-Until 2.4 both were the one program `dream`, see [Programs](#programs).
+Until 2.4.1 both were the one program `dream`, see [Programs](#programs).
 
 [Features](#features) ·
 [New since release 2.3](#new-since-release-23) ·
