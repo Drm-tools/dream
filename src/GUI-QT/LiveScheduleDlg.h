@@ -93,9 +93,9 @@ public:
 	virtual ~CDRMLiveSchedule() {}
 
 	enum StationState {IS_ACTIVE, IS_INACTIVE, IS_PREVIEW, IS_SOON_INACTIVE};
-	int GetStationNumber() {return StationsTable.size();}
-	CLiveScheduleItem& GetItem(const int iPos) {return StationsTable[iPos];}
-	StationState CheckState(const int iPos);
+	size_t GetStationNumber() { return StationsTable.size(); }
+	CLiveScheduleItem& GetItem(size_t iPos) {return StationsTable[iPos];}
+	StationState CheckState(size_t iPos);
 
 	void LoadAFSInformations(const CAltFreqSign& AltFreqSign);
 
