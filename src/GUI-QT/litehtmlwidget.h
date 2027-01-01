@@ -4,11 +4,12 @@
 #include <QPainter>
 #include <QResizeEvent>
 #include <QWidget>
+#include <QFrame>
 #include <QMouseEvent>
-#include <QDebug>
 #include <QHash>
 #include <QImage>
 #include <QUrl>
+#include <QDebug>
 #include <litehtml.h>
 
 class History { // TODO
@@ -21,8 +22,7 @@ public:
 class LiteHtmlWidget : public QWidget
 {
 public:
-    explicit LiteHtmlWidget(
-        const char *home) : m_home(home), base_url("")
+    explicit LiteHtmlWidget(QFrame*&) : m_home(""), base_url("")
     {
         m_container.setViewportSize(QSize(640, 480));
         m_document = litehtml::document::createFromString(home, &m_container);
