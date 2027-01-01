@@ -87,6 +87,7 @@ jobs:
       with:
         repository: litehtml/litehtml
         path: litehtml
+        run: git checkout v0.10
 
     - name: build litehtml 
       run: |
