@@ -34,7 +34,7 @@
 
 SlideShowViewer::SlideShowViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     CWindow(parent, Settings, "SlideShow"),
-    rx(nrx), vecImages(), vecImageNames(), iCurImagePos(-1),
+    rx(nrx), vecImages(), vecImageNames(), sCurImagePos(-1),
     bClearMOTCache(false), iLastServiceID(0), bLastServiceValid(false)
 {
     setupUi(this);
@@ -124,7 +124,7 @@ void SlideShowViewer::OnTimer()
         motdec->GetNextObject(NewObj);
 
         /* Store received picture */
-        int iCurNumPict = vecImageNames.size();
+        auto iCurNumPict = vecImageNames.size();
         CVector<_BYTE>& imagedata = NewObj.Body.vecData;
 
         /* Load picture in QT format */
@@ -138,7 +138,7 @@ void SlideShowViewer::OnTimer()
 
         /* If the last received picture was selected, automatically show
            new picture */
-        if (iCurImagePos == iCurNumPict - 1)
+        if (sCurImagePos == iCurNumPict - 1)
             SetImage(iCurNumPict);
         else
             UpdateButtons();
@@ -147,12 +147,12 @@ void SlideShowViewer::OnTimer()
 
 void SlideShowViewer::OnButtonStepBack()
 {
-    SetImage(iCurImagePos-1);
+    SetImage(sCurImagePos-1);
 }
 
 void SlideShowViewer::OnButtonStepForward()
 {
-    SetImage(iCurImagePos+1);
+    SetImage(sCurImagePos+1);
 }
 
 void SlideShowViewer::OnButtonJumpBegin()
@@ -170,14 +170,14 @@ void SlideShowViewer::OnSave()
     /* Create directory for storing the file (if not exists) */
     CreateDirectories(strCurrentSavePath);
 
-    QString strFilename = strCurrentSavePath + VerifyFilename(vecImageNames[iCurImagePos]);
+    QString strFilename = strCurrentSavePath + VerifyFilename(vecImageNames[sCurImagePos]);
     strFilename = QFileDialog::getSaveFileName(this,
         tr("Save File"), strFilename, tr("Images (*.png *.jpg)"));
 
     /* Check if user not hit the cancel button */
     if (!strFilename.isEmpty())
     {
-        vecImages[iCurImagePos].save(strFilename);
+        vecImages[sCurImagePos].save(strFilename);
 
         strCurrentSavePath = QFileInfo(strFilename).path() + "/";
     }
@@ -196,7 +196,7 @@ void SlideShowViewer::OnSaveAll()
     {
         strCurrentSavePath = strDirectory + "/";
 
-        for(size_t i=0; i<vecImages.size(); i++)
+        for(auto i=0; i<vecImages.size(); i++)
             vecImages[i].save(strCurrentSavePath + VerifyFilename(vecImageNames[i]));
     }
 }
@@ -205,7 +205,7 @@ void SlideShowViewer::OnClearAll()
 {
     vecImages.clear();
     vecImageNames.clear();
-    iCurImagePos = -1;
+    sCurImagePos = -1;
     UpdateButtons();
     LabelTitle->setText("");
     bClearMOTCache = true;
@@ -231,17 +231,16 @@ void SlideShowViewer::eventHide(QHideEvent*)
     Timer.stop();
 }
 
-void SlideShowViewer::SetImage(int pos)
+void SlideShowViewer::SetImage(size_t which)
 {
     if(vecImages.size()==0)
         return;
-    if(pos<0)
-        pos = 0;
-    if(pos>int(vecImages.size()-1))
-        pos = vecImages.size()-1;
-    iCurImagePos = pos;
-    Image->setPixmap(vecImages[pos]);
-    QString imagename = vecImageNames[pos];
+    if(which < vecImages.size())
+        sCurImagePos = which;
+    else
+        sCurImagePos = vecImages.size()-1;
+    Image->setPixmap(vecImages[sCurImagePos]);
+    QString imagename = vecImageNames[sCurImagePos];
     Image->setToolTip(imagename);
     imagename =  "<b>" + imagename + "</b>";
     Linkify(imagename);
@@ -252,7 +251,7 @@ void SlideShowViewer::SetImage(int pos)
 void SlideShowViewer::UpdateButtons()
 {
     /* Set enable menu entry for saving a picture */
-    if (iCurImagePos < 0)
+    if (sCurImagePos < 0)
     {
         actionClear_All->setEnabled(false);
         actionSave->setEnabled(false);
@@ -265,7 +264,7 @@ void SlideShowViewer::UpdateButtons()
         actionSave_All->setEnabled(true);
     }
 
-    if (iCurImagePos <= 0)
+    if (sCurImagePos <= 0)
     {
         /* We are already at the beginning */
         ButtonStepBack->setEnabled(false);
@@ -277,7 +276,7 @@ void SlideShowViewer::UpdateButtons()
         ButtonJumpBegin->setEnabled(true);
     }
 
-    if (iCurImagePos == int(vecImages.size()-1))
+    if (sCurImagePos == vecImages.size()-1)
     {
         /* We are already at the end */
         ButtonStepForward->setEnabled(false);
@@ -290,17 +289,17 @@ void SlideShowViewer::UpdateButtons()
     }
 
     QString strTotImages = QString().setNum(vecImages.size());
-    QString strNumImage = QString().setNum(iCurImagePos + 1);
+    QString strNumImage = QString().setNum(sCurImagePos + 1);
 
     QString strSep("");
 
-    for (int i = 0; i < (strTotImages.length() - strNumImage.length()); i++)
+    for (size_t i = 0; i < (strTotImages.length() - strNumImage.length()); i++)
         strSep += " ";
 
     LabelCurPicNum->setText(strSep + strNumImage + "/" + strTotImages);
 
     /* If no picture was received, show the following text */
-    if (iCurImagePos < 0)
+    if (sCurImagePos < 0)
     {
         /* Init text browser window */
         Image->setText("<center>" + tr("MOT Slideshow Viewer") + "</center>");
