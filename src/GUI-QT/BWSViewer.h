@@ -61,8 +61,7 @@ protected:
     bool            bAllowExternalContent;
     bool            bClearCacheOnNewService;
     bool            bDirectoryIndexChanged;
-    unsigned int    iLastAwaitingOjects;
-    CCounter        waitobjs;
+    size_t          sAwaitingObjects;
     uint32_t        iLastServiceID;
     uint32_t        iCurrentDataServiceID;
     bool            bLastServiceValid;
@@ -97,6 +96,7 @@ public slots:
     void OnWebViewLoadFinished(bool ok);
     void OnWebViewTitleChanged(const QString& title);
     void Update();
+    void ObjectsAwaiting(size_t count) { sAwaitingObjects = count; UpdateStatus(); }
 };
 
 #endif

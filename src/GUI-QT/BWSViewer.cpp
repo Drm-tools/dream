@@ -214,15 +214,6 @@ void BWSViewer::OnTimer()
         ButtonClearCache->setEnabled(true);
         actionClear_Cache->setEnabled(true);
     }
-    else
-    {
-        unsigned int iAwaitingOjects = waitobjs;
-        if (iLastAwaitingOjects != iAwaitingOjects)
-        {
-            iLastAwaitingOjects = iAwaitingOjects;
-            UpdateStatus();
-        }
-    }
 }
 
 void BWSViewer::OnHome()
