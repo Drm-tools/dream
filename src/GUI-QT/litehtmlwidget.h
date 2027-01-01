@@ -128,7 +128,7 @@ public slots:
     void stop() {}
     void reload() {}
 signals:
-    void loadStarted();
-    void loadFinished(bool);
-    void titleChanged(const QString &);
+    void loadStarted() = 0;
+    void loadFinished(bool) = 0;
+    void titleChanged(const QString &) = 0;
 };
