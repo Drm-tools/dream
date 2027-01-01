@@ -100,14 +100,14 @@ void BWSViewer::UpdateButtons()
     ButtonStopRefresh->setIcon(QIcon(bPageLoading ? ICON_STOP : ICON_REFRESH));
 }
 
-QString BWSViewer::ObjectStr(unsigned int count)
+QString BWSViewer::ObjectStr(size_t count)
 {
     return QString(count > 1 ? tr("objects") : tr("object"));
 }
 
 void BWSViewer::UpdateStatus()
 {
-    unsigned int count, size;
+    size_t count, size;
     webView->getObjectCountAndSize(count, size);
     if (count == 0)
         LabelStatus->setText("");
@@ -291,7 +291,6 @@ void BWSViewer::OnWebViewTitleChanged(const QString& title)
 void BWSViewer::OnAllowExternalContent(bool isChecked)
 {
     bAllowExternalContent = isChecked;
-    interceptor->bAllowExternalContent = isChecked;
 }
 
 void BWSViewer::OnSetProfile(bool isChecked)
@@ -313,7 +312,6 @@ void BWSViewer::eventShow(QShowEvent*)
 {
     bAllowExternalContent = getSetting("allowexternalcontent", bAllowExternalContent);
     actionAllow_External_Content->setChecked(bAllowExternalContent);
-    interceptor->bAllowExternalContent = bAllowExternalContent;
 
     bSaveFileToDisk = getSetting("savefiletodisk", bSaveFileToDisk);
     actionSave_File_to_Disk->setChecked(bSaveFileToDisk);

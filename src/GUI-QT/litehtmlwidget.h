@@ -62,7 +62,7 @@ public:
 
     void clear() { } // TODO
     History* history() { return &m_history; } // TODO
-    void getObjectCountAndSize(unsigned int& count, unsigned int& size)
+    void getObjectCountAndSize(size_t& count, size_t& size)
     {
         count = m_pages.size();
         size = 0;
