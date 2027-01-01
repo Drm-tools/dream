@@ -17,6 +17,8 @@ public:
  void back() {}
  void forward() {}
  void clear() {}
+ bool canGoBack() { return false; }
+ bool canGoForward() { return false; }
 };
 // A window that shows one HTML document.
 class LiteHtmlWidget : public QWidget
@@ -25,7 +27,7 @@ public:
     explicit LiteHtmlWidget(QFrame*&) : m_home(""), base_url("")
     {
         m_container.setViewportSize(QSize(640, 480));
-        m_document = litehtml::document::createFromString(home, &m_container);
+        m_document = litehtml::document::createFromString(m_home, &m_container);
         resize(640, 480);
         m_container.onTitleChanged = [this](const QString &title) { emit titleChanged(title); };
         m_container.onLinkClicked = [this](const QUrl &url)
