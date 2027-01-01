@@ -93,7 +93,9 @@ jobs:
         cd litehtml
         cmake -S . -B build
         cmake --build build
-        # cmake --install build
+        cmake --install build
+        find .. -name litehtml.h
+        find .. -name liblitehtml.a
 
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
