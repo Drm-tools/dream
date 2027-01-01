@@ -48,15 +48,15 @@ CAudioReverb::CAudioReverb()
 void CAudioReverb::Init(CReal rT60, int iSampleRate)
 {
     /* Delay lengths for 44100 Hz sample rate */
-    int lengths[9] = { 1777, 1847, 1993, 2137, 389, 127, 43, 211, 179 };
+    std::size_t lengths[9] = { 1777, 1847, 1993, 2137, 389, 127, 43, 211, 179 };
     const CReal scaler = CReal(iSampleRate) / 44100.0;
 
-    int delay, i;
+    size_t delay, i;
     if (scaler != 1.0)
     {
         for (i = 0; i < 9; i++)
         {
-            delay = int(Floor(scaler * lengths[i]));
+            delay = size_t(Floor(scaler * static_cast<CReal>(lengths[i])));
 
             if ((delay & 1) == 0)
                 delay++;
@@ -69,17 +69,17 @@ void CAudioReverb::Init(CReal rT60, int iSampleRate)
     }
 
     for (i = 0; i < 3; i++)
-        allpassDelays_[i].Init(lengths[i + 4]);
+        allpassDelays_[i]=fir::dynamic_delay_line<int>{lengths[i + 4]};
 
     for (i = 0; i < 4; i++)
-        combDelays_[i].Init(lengths[i]);
+        combDelays_[i]=fir::dynamic_delay_line<int>{lengths[i]};
 
     setT60(rT60, iSampleRate);
     allpassCoefficient_ = 0.7;
     Clear();
 }
 
-bool CAudioReverb::isPrime(const int number)
+bool CAudioReverb::isPrime(const size_t number)
 {
 /*
     Returns true if argument value is prime. Taken from "class Effect" in
@@ -90,7 +90,7 @@ bool CAudioReverb::isPrime(const int number)
 
     if (number & 1)
     {
-        for (int i = 3; i < int(Sqrt(CReal(number))) + 1; i += 2)
+        for (size_t i = 3; i < size_t(Sqrt(CReal(number))) + 1; i += 2)
         {
             if ((number % i) == 0)
                 return false;
@@ -106,22 +106,21 @@ void
 CAudioReverb::Clear()
 {
     /* Reset and clear all internal state */
-    allpassDelays_[0].Reset(0);
-    allpassDelays_[1].Reset(0);
-    allpassDelays_[2].Reset(0);
-    combDelays_[0].Reset(0);
-    combDelays_[1].Reset(0);
-    combDelays_[2].Reset(0);
-    combDelays_[3].Reset(0);
+    for(auto& i : allpassDelays_){
+        i.reset();
+    }
+    for(auto& i: combDelays_){
+        i.reset();
+    }
 }
 
 void
 CAudioReverb::setT60(const CReal rT60, int iSampleRate)
 {
     /* Set the reverberation T60 decay time */
-    for (int i = 0; i < 4; i++)
+    for (size_t i = 0; i < 4; i++)
     {
-        combCoefficient_[i] = pow( 10.0, CReal(-3.0 * combDelays_[i].  Size() / (rT60 * iSampleRate)));
+        combCoefficient_[i] = pow( 10.0, CReal(-3.0 * static_cast<float>(combDelays_[i].size()) / (rT60 * iSampleRate)));
     }
 }
 
