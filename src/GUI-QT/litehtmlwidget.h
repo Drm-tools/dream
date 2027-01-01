@@ -24,6 +24,7 @@ public:
 class LiteHtmlWidget : public QWidget
 {
 public:
+    Q_OBJECT
     explicit LiteHtmlWidget(QObject *parent = nullptr) : m_home(""), base_url("")
     {
         m_container.setViewportSize(QSize(640, 480));
@@ -70,7 +71,10 @@ public:
             size += page.size();
     }
     void clearAll() { m_pages.clear(); }
-    bool setDirectoryIndex(const QString& index) { m_pages[QUrl("index.html")] = index.toStdString(); }
+    bool setDirectoryIndex(const QString& index)
+    {
+        m_pages[QUrl("index.html")] = index.toStdString(); return true;
+    }
     void addObject(const QString& name, const QString& contentType, const std::vector<uint8_t>& data)
     {
         m_pages[QUrl(name)] = std::string(data.begin(), data.end());
