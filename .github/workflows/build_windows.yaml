@@ -70,19 +70,19 @@ jobs:
           & "$env:MSVC_PATH\lib.exe" "/def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def" "/machine:x64" "/out:hamlib-w64-4.6.5/lib/hamlib.lib"
 
       - name: Configure CMake and fetch or make dependencies
-        run: |
-          $options = @(
-            '-DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"',
-            '-DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE"',
-            '-DVCPKG_TARGET_TRIPLET=x64-windows',
-            '-DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=D:/b"',
-            '-DCMAKE_BUILD_TYPE=Release',
-            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
-            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
-            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON',
-            '-DENABLE_BWS=ON'
-          )
-          cmake -S . -B gui @options
+
+
+        run: >-
+          cmake -S . l --build gui --config Release
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE/webengine"
+          -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=D:/b"
+
+          -DCMAKE_BUILD_TYPE=Release
+          -DENABLE_VENDORED_FDK=ON -DENABLE_OPUS=ON -DENABLE_SNDFILE=ON
+          -DENABLE_SPEEXDSP=ON -DENABLE_HAMLIB=ON -DENABLE_LIBPCAP=ON
+              -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON -DENABLE_BWS=ON
         shell: pwsh
 
       - name: Build
