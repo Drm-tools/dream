@@ -112,7 +112,7 @@ if(ENABLE_VENDORED_FDK OR ENABLE_FDK_AAC)
         FetchContent_Declare(
             fdk-aac
             GIT_REPOSITORY https://github.com/Drm-tools/fdk-aac_drm.git
-            GIT_HASH 
+            GIT_HASH 400f8e26c4bdbe7fca3e13642319108ac0c2aaac
             EXCLUDE_FROM_ALL
         )
         FetchContent_MakeAvailable(fdk-aac)
