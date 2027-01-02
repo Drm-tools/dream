@@ -203,6 +203,13 @@ jobs:
         tar xf ../dream_${RELEASE_TAG}.orig.tar.gz
         dpkg-buildpackage -us -uc -F
 
+    - name: prepare artifacts 
+      run: |
+        ls *.deb
+        mkdir artifacts
+        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+        mv dream-dbgsym_${RELEASE_TAG}_${ARCH}.deb artifacts/dream-dbgsym_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+
     - name: Check that the package has fdk-aac
       run: |
         dpkg-deb -x artifacts/*.deb check
@@ -228,13 +235,6 @@ jobs:
           > /dev/null 2> tx-input.log || status=$?
         test "$status" -eq 1
         grep -q 'SDR receiver cannot supply transmitter audio' tx-input.log
-
-    - name: prepare artifacts 
-      run: |
-        ls *.deb
-        mkdir artifacts
-        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
-        mv dream-dbgsym_${RELEASE_TAG}_${ARCH}.deb artifacts/dream-dbgsym_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
 
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
