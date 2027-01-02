@@ -205,10 +205,9 @@ jobs:
 
     - name: prepare artifacts 
       run: |
-        ls *.deb
-        ls build/*.deb
+        find . -name \*.deb -a -print
         mkdir artifacts
-        mv build/*.deb artifacts
+        # mv build/*.deb artifacts
         mv *.deb artifacts
 
     - name: Check that the package has fdk-aac
