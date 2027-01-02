@@ -175,7 +175,8 @@ jobs:
           } > debian/changelog
         elif [ -n "$TAGS" ]; then
           echo tags $TAGS
-          echo RELEASE_TAG=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'` >> $GITHUB_ENV
+          RT=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'`
+          echo RELEASE_TAG=${RT%-*} >> $GITHUB_ENB
           truncate -s 0 debian/changelog
           for r in $TAGS
           do
