@@ -195,7 +195,7 @@ jobs:
         mkdir build
         cp -r debian build
         cd build
-        tar xf ../dream_${{ github.run_id }}.orig.tar.gz
+        tar xf ../dream_${RELEASE_TAG}.orig.tar.gz
         dpkg-buildpackage -us -uc -F
 
     - name: Check that the package has fdk-aac
