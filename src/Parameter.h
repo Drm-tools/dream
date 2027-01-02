@@ -1093,6 +1093,9 @@ public:
     int iFrameIDReceiv;
 
     /* Synchronization ------------------------------------------------------ */
+    // Format of the current receiver block after input channel selection.
+    enum class InputFormat { RealIF, IQ, ShiftedIQ };
+    InputFormat inputFormat = InputFormat::RealIF;
     _REAL rFreqOffsetAcqui;
     _REAL rFreqOffsetTrack;
 
@@ -1114,6 +1117,12 @@ public:
     bool bMeasurePSD, bMeasurePSDAlways;
     _REAL rPIRStart;
     _REAL rPIREnd;
+
+    /* std::vector to hold the PSD values for the rpsd tag. */
+    CVector <_REAL> vecrPSDWide;
+
+    int iPSDWideStartFrequency;
+    int iPSDWideEndFrequency;
 
     /* std::vector to hold the PSD values for the rpsd tag. */
     CVector <_REAL> vecrPSD;

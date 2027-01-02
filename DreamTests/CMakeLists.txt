@@ -92,6 +92,7 @@ qt_add_executable(DreamTests WIN32 MACOSX_BUNDLE
     ../src/ofdmcellmapping/OFDMCellMapping.cpp
     ../src/resample/Resample.cpp
     ../src/resample/ResampleFilter.cpp
+    ../src/resample/UpDownSample.cpp
     ../src/resample/caudioresample.cpp
     ../src/resample/cspectrumresample.cpp
     ../src/resample/speexresampler.cpp

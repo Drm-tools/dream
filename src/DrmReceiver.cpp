@@ -1835,7 +1835,7 @@ void CConvertAudio::ProcessDataInternal(CParameter& Parameters)
     (void)Parameters;
     for (int i = 0; i < this->iInputBlockSize; i++)
     {
-        (*this->pvecOutputData)[2*i] = _SAMPLE((*this->pvecInputData)[i]);
-        (*this->pvecOutputData)[2*i+1] = _SAMPLE((*this->pvecInputData)[i]);
+        (*this->pvecOutputData)[2*i] = _SAMPLE(real((*this->pvecInputData)[i]));
+        (*this->pvecOutputData)[2*i+1] = _SAMPLE(imag((*this->pvecInputData)[i]));
     }
 }

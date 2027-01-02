@@ -43,26 +43,21 @@ void CTxStereoResampler::Init(int blockSamples)
 {
     fifo.clear();
     const int n = blockSamples / 2;
-    left.Init(n);
-    right.Init(n);
-    inL.Init(n);
-    inR.Init(n);
+    resample.Init(n);
+    in.Init(n);
     // At most 0.2% expansion plus rounding at a block boundary.
-    outL.Init(n + n / 500 + 2);
-    outR.Init(n + n / 500 + 2);
+    out.Init(n + n / 500 + 2);
 }
 
 void CTxStereoResampler::Push(const CVector<short>& block, _REAL offset)
 {
-    for (int i = 0; i < inL.Size(); ++i) {
-        inL[i] = block[2 * i];
-        inR[i] = block[2 * i + 1];
+    for (int i = 0; i < in.Size(); ++i) {
+        in[i] = _COMPLEX(block[2 * i], block[2 * i + 1]);
     }
-    const int n = left.Resample(&inL, &outL, 1 + offset);
-    right.Resample(&inR, &outR, 1 + offset);
+    const int n = resample.Resample(&in, &out, 1 + offset);
     for (int i = 0; i < n; ++i) {
-        fifo.push_back(Real2Sample(outL[i]));
-        fifo.push_back(Real2Sample(outR[i]));
+        fifo.push_back(Real2Sample(out[i].real()));
+        fifo.push_back(Real2Sample(out[i].imag()));
     }
 }
 

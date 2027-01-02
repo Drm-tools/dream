@@ -157,7 +157,7 @@ class CFreqOffsAcq
 public:
     CFreqOffsAcq() : bAcquisition(false), rCurNormFreqOffset((CReal) 0.0) {}
     void Init(const int iNewBlockSize);
-    bool Run(const CVector<_REAL>& vecrInpData);
+    bool Run(const CVector<_COMPLEX>& input, bool complexInput);
 
     void Start(CReal rNewNormCenter, CReal edgeMargin = 0);
     CReal GetCurResult() {
@@ -167,17 +167,12 @@ public:
 protected:
     int						iBlockSize;
     CFftPlans				FftPlanAcq;
-    CRealVector				vecrFFTInput;
-    int						iTotalBufferSize;
-    int						iHalfBuffer;
-    int						iAquisitionCounter;
-    CShiftRegister<_REAL>	vecrFFTHistory;
-    CRealVector				vecrPSD;
-    int						iSearchWinStart;
-    int						iSearchWinEnd;
-    bool				bAcquisition;
-
-    CReal					rNormCenter;
+    int iTotalBufferSize;
+    int iAquisitionCounter;
+    CShiftRegister<_COMPLEX> history;
+    bool bAcquisition;
+    CReal rNormCenter;
+    CReal rEdgeMargin;
     CReal					rCurNormFreqOffset;
 };
 
@@ -227,7 +222,7 @@ class CPLL
 public:
     CPLL() : rCurPhase((CReal) 0.0) {}
     void Init(const int iNewBlockSize);
-    void Process(CRealVector& vecrIn /* in/out */);
+    void Process(const CComplexVector& input);
 
     void SetRefNormFreq(const CReal rNewNormFreq);
     CReal GetCurPhase() {
@@ -255,7 +250,7 @@ protected:
 };
 
 /* AM demodulation module --------------------------------------------------- */
-class CAMDemodulation : public CReceiverModul<_REAL, _SAMPLE>
+class CAMDemodulation : public CReceiverModul<_COMPLEX, _SAMPLE>
 {
 public:
     CAMDemodulation();
@@ -340,7 +335,8 @@ protected:
     CComplexVector				cvecBAMAfterDem;
     CRealVector					rvecZAMAfterDem;
 
-    CRealVector					rvecInpTmp;
+    CComplexVector				cvecInpTmp;
+    CRealVector					rvecDemod;
     CComplexVector				cvecHilbert;
     int							iHilFiltBlLen;
     CFftPlans					FftPlansHilFilt;

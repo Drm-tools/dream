@@ -33,6 +33,7 @@
 #include "sound/soundinterface.h"
 #include "util/Utilities.h"
 #include "spectrumanalyser.h"
+#include "resample/UpDownSample.h"
 
   /* Length of vector for input spectrum. We use approx. 0.2 sec
      of sampled data for spectrum calculation, this is 2^13 = 8192 to
@@ -58,7 +59,7 @@ enum EInChanSel {CS_LEFT_CHAN, CS_RIGHT_CHAN, CS_MIX_CHAN, CS_SUB_CHAN, CS_IQ_PO
                    CS_IQ_NEG, CS_IQ_POS_ZERO, CS_IQ_NEG_ZERO, CS_IQ_POS_SPLIT, CS_IQ_NEG_SPLIT
                   };
 
-class CReceiveData : public CReceiverModul<_REAL, _REAL>
+class CReceiveData : public CReceiverModul<_REAL, _COMPLEX>
 {
 public:
     CReceiveData();
@@ -78,7 +79,7 @@ public:
 
     void ClearInputData() {
         mutexInpData.Lock();
-        vecrInpData.Init(INPUT_DATA_VECTOR_SIZE, 0.0);
+        veccInpData.Init(INPUT_DATA_VECTOR_SIZE, 0.0);
         mutexInpData.Unlock();
     }
 
@@ -108,7 +109,7 @@ protected:
     std::string             soundDevice;
 
     /* Access to vecrInpData buffer must be done inside a mutex */
-    CShiftRegister<_REAL>	vecrInpData;
+    CShiftRegister<_COMPLEX>	veccInpData;
     CMutex                  mutexInpData;
 
     int                     iSampleRate;
@@ -116,7 +117,9 @@ protected:
 
     int                     iUpscaleRatio;
     int                     iDownscaleRatio;
-    std::vector<float>		vecf_B, vecf_YL, vecf_YR, vecf_ZL, vecf_ZR;
+    std::vector<_REAL>          vecf_X_re, vecf_X_im;
+    std::vector<_REAL>          vecf_Y_re, vecf_Y_im;
+    CUpDownSample           upDownSample_L, upDownSample_R;
 
     EInChanSel			eInChanSelection;
 
@@ -136,8 +139,6 @@ protected:
     virtual void InitInternal(CParameter& Parameters);
     virtual void ProcessDataInternal(CParameter& Parameters);
 
-    void InterpFIR_2X(const int channels, _SAMPLE* X, std::vector<float>& Z, std::vector<float>& Y, std::vector<float>& B);
-    void DecimFIR_2X(const int channels, _SAMPLE* X, std::vector<float>& Z, std::vector<float>& Y, std::vector<float>& B);
     void emitRSCIData(CParameter& Parameters);
 };
 

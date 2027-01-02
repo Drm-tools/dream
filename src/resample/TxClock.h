@@ -38,7 +38,7 @@ public:
     void Discard(size_t count);
 
 private:
-    CResample left, right;
-    CVector<_REAL> inL, inR, outL, outR;
+    CResample resample;
+    CVector<_COMPLEX> in, out;
     std::deque<short> fifo;
 };

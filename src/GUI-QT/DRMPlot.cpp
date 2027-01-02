@@ -109,7 +109,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 	ECodScheme eMSCCodingScheme = Parameters.eMSCCodingScheme;
 	bool bAudioDecoder = !Parameters.audiodecoder.empty();
 	iAudSampleRate = Parameters.GetAudSampleRate();
-	iSigSampleRate = Parameters.GetSigSampleRate();
+	iSigSampleRate = Parameters.GetSigSampleRate() / Parameters.GetSigUpscaleRatio() * Parameters.GetSigDownscaleRatio();
     int iChanMode = pDRMRec->GetInChanSel();
 	Parameters.Unlock();
 
@@ -185,6 +185,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
         pDRMRec->GetInputSpec(vecrData, vecrScale);
 
 		if (change) SetupInpSpec();
+		SetInputScale(vecrScale, change);
 		/* Prepare graph and set data */
 		SetDCCarrier(rDCFrequency);
 		SetData(vecrData, vecrScale);
@@ -195,6 +196,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
         pDRMRec->GetInputSpec(vecrData, vecrScale);
 
 		if (change) SetupInpSpecWaterf();
+		SetInputScale(vecrScale, change);
 		/* Set data */
 		SetInpSpecWaterf(vecrData, vecrScale);
 		break;
@@ -204,6 +206,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
 		PlotManager.GetInputPSD(vecrData, vecrScale);
 
 		if (change) SetupInpPSD();
+		SetInputScale(vecrScale, change);
 		/* Prepare graph and set data */
 		SetDCCarrier(rDCFrequency);
 		SetData(vecrData, vecrScale);
@@ -215,6 +218,7 @@ void CDRMPlot::OnTimerChart() // TODO make sure timer stopped when receiver not 
         pDRMRec->GetAMBWParameters(rCenterFreq, rBandwidth);
 
 		if (change) SetupInpPSD();
+		SetInputScale(vecrScale, change);
 		/* Prepare graph and set data */
         SetDCCarrier(pDRMRec->GetAMMixerFrequencyOffset());
 		SetBWMarker(rCenterFreq, rBandwidth);
@@ -777,7 +781,7 @@ void CDRMPlot::SetupPSD()
 
 	/* Fixed scale */
 	plot->SetAxisScale(CGraphWidget::X_BOTTOM,
-		(double) 0.0, (double) iSigSampleRate / 2000);
+		(double) -iSigSampleRate / 2000, (double) iSigSampleRate / 2000);
 
 	plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_SHIF_PSD_Y_AXIS_DB,
 		MAX_VAL_SHIF_PSD_Y_AXIS_DB);
@@ -803,6 +807,23 @@ void CDRMPlot::SetupSNRSpectrum()
 	plot->SetupCurve(CGraphWidget::CURVE_1, MainPenColorPlot, 2);
 }
 
+void CDRMPlot::SetInputScale(CVector<_REAL>& scale, bool change)
+{
+	// Use the FFT bins supplied by the receiver (one-sided for real IF).
+	// A virtual IF moves the samples and the tuning markers by the same amount.
+	if (scale.Size() < 2)
+		return;
+	const _REAL offset = pDRMRec->ConvertFrequency(0) / 1000.0;
+	if (offset != 0)
+		for (int i = 0; i < scale.Size(); ++i)
+			scale[i] += offset;
+	if (change)
+	{
+		const _REAL step = scale[1] - scale[0];
+		plot->SetAxisScale(CGraphWidget::X_BOTTOM, scale[0], scale[scale.Size() - 1] + step);
+	}
+}
+
 void CDRMPlot::SetupInpSpec()
 {
 	/* Init chart for power spectram density estimation */
@@ -812,10 +833,6 @@ void CDRMPlot::SetupInpSpec()
 	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
 	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Input Spectrum [dB]"));
 
-	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
-    const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->SetAxisScale(CGraphWidget::X_BOTTOM, dXScaleMin, dXScaleMax);
 
 	plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_INP_SPEC_Y_AXIS_DB,
 		MAX_VAL_INP_SPEC_Y_AXIS_DB);
@@ -843,10 +860,6 @@ void CDRMPlot::SetupInpPSD()
 	plot->EnableAxis(CGraphWidget::Y_LEFT, true);
 	plot->SetAxisTitle(CGraphWidget::Y_LEFT, tr("Input PSD [dB]"));
 
-	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
-    const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->SetAxisScale(CGraphWidget::X_BOTTOM, dXScaleMin, dXScaleMax);
 
     plot->SetAxisScale(CGraphWidget::Y_LEFT, MIN_VAL_INP_SPEC_Y_AXIS_DB, MAX_VAL_INP_SPEC_Y_AXIS_DB);
 
@@ -864,11 +877,12 @@ void CDRMPlot::SetBWMarker(const _REAL rBWCenter, const _REAL rBWWidth)
 	{
 		QColor Color = PassBandColorPlot;
 		Color.setAlpha(125);
+		const double demodRate = pDRMRec->GetParameters()->GetSigSampleRate();
 		plot->SetBand(
 			pDRMRec->ConvertFrequency(
-			(rBWCenter - rBWWidth / 2) * (double)iSigSampleRate) / 1000.0,
+			(rBWCenter - rBWWidth / 2) * demodRate) / 1000.0,
 			pDRMRec->ConvertFrequency(
-			(rBWCenter + rBWWidth / 2) * (double)iSigSampleRate) / 1000.0,
+			(rBWCenter + rBWWidth / 2) * demodRate) / 1000.0,
 			Color);
 	}
 	else
@@ -885,10 +899,6 @@ void CDRMPlot::SetupInpSpecWaterf()
 	plot->SetGridVisible(false);
 	plot->SetWaterfallVisible(true);
 
-	/* Fixed scale */
-    const double dXScaleMin = pDRMRec->ConvertFrequency((_REAL) 0.0) / 1000;
-    const double dXScaleMax = pDRMRec->ConvertFrequency((_REAL) iSigSampleRate / 2) / 1000;
-	plot->SetAxisScale(CGraphWidget::X_BOTTOM, dXScaleMin, dXScaleMax);
 }
 
 void CDRMPlot::SetInpSpecWaterf(CVector<_REAL>& vecrData, CVector<_REAL>&)

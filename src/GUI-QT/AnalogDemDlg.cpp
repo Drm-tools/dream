@@ -568,8 +568,9 @@ void AnalogDemDlg::OnCheckSaveAudioWAV()
 void AnalogDemDlg::OnChartxAxisValSet(double dVal)
 {
 	/* Perform range check */
-	if (dVal < 0.0)
-		dVal = 0.0;
+        dVal = dVal / rx.GetParameters()->GetSigUpscaleRatio() * rx.GetParameters()->GetSigDownscaleRatio();
+	if (dVal < -1.0)
+		dVal = -1.0;
 	else if (dVal > 1.0)
 		dVal = 1.0;
 

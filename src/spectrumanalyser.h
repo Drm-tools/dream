@@ -2,6 +2,7 @@
 #define INPUTPSD_H
 #include "util/Vector.h"
 #include "matlib/Matlib.h"
+#include "matlib/MatlibStdToolbox.h"
 
 class CParameter;
 
@@ -14,8 +15,8 @@ public:
     }
     void setNegativeFrequency(bool b) { bNegativeFreq = b; }
     void setOffsetFrequency(bool b) { bOffsetFreq = b; }
-    void CalculateSpectrum(const CShiftRegister<_REAL>& vecrInpData, int n);
-    void CalculateLinearPSD(const CShiftRegister<_REAL>& vecrInpData,
+    void CalculateSpectrum(const CShiftRegister<_COMPLEX>& veccInpData, int n);
+    void CalculateLinearPSD(const CShiftRegister<_COMPLEX>& veccInpData,
                              int iLenPSDAvEachBlock, int iNumAvBlocksPSD,
                              int iPSDOverlap);
     void CalculateSigStrengthCorrection(CParameter &Parameters, CVector<_REAL> &vecrPSD);
@@ -30,6 +31,8 @@ private:
     bool bNegativeFreq;
     bool bOffsetFreq;
     CRealVector vecrSqMagSpect;
+    CFftPlans fftPlansSpectrum;
+    CFftPlans fftPlansPSD;
 };
 
 #endif // INPUTPSD_H

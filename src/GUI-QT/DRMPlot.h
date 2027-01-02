@@ -240,6 +240,7 @@ protected:
 	void SetupSNRAudHist();
 	void SetupPSD();
 	void SetupSNRSpectrum();
+	void SetInputScale(CVector<_REAL>& scale, bool change);
 	void SetupInpSpec();
 	void SetupFACConst();
 	void SetupSDCConst(const ECodScheme eNewCoSc);

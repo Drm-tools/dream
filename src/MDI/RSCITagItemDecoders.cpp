@@ -320,9 +320,15 @@ void CTagItemDecoderCdmo::DecodeTag(CVector<_BINARY>& vecbiTag, const int iLen)
     if(s == "drm_")
         pDRMReceiver->SetReceiverMode(RM_DRM);
     if(s == "am__")
+    {
         pDRMReceiver->SetReceiverMode(RM_AM);
+	pDRMReceiver->SetAMDemodType(DT_AM);
+    }
     if(s == "fm__")
-        pDRMReceiver->SetReceiverMode(RM_FM);
+    {
+        pDRMReceiver->SetReceiverMode(RM_AM);
+	pDRMReceiver->SetAMDemodType(DT_FM);
+    }
 }
 
 void CTagItemDecoderCrec::DecodeTag(CVector<_BINARY>& vecbiTag, const int iLen)
