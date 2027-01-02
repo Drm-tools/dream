@@ -72,6 +72,9 @@ void CUpDownSample::Init(int iNewOutputBlockSize, int iNewUpscaleRatio, int iNew
         if (iUpscaleRatio > 1)
         {
             const int taps = (NUM_TAPS_UPSAMPLE_FILT + 3) & ~3;
+            vecf_B.assign(taps, 0.0);
+            for (unsigned i = 0; i < NUM_TAPS_UPSAMPLE_FILT; i++)
+                vecf_B[i] = _REAL(dUpsampleFilt[i] * iUpscaleRatio);
             vecf_Z.resize(unsigned(iOutputBlockSize + taps) / 2, 0.0f);
         }
         else if (iDownscaleRatio > 1)

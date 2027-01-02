@@ -281,10 +281,14 @@ void CReceiveData::InitInternal(CParameter& Parameters)
         /* Clear input data buffer on change samplerate change */
         if (bChanged)
         {
-            ClearInputData();
-            int iNewInputDataVectorSize = iSampleRate / 48000 * INPUT_DATA_VECTOR_SIZE * iDownscaleRatio / iUpscaleRatio;
-            fprintf(stderr, "reinitialising veccInpData to size %d\n", iNewInputDataVectorSize);
-	    veccInpData.Init(iNewInputDataVectorSize,0.0);
+            /* Scaled with the input rate, but never too short for the input spectrum */
+            const int iInputSampleRate = iSampleRate * iDownscaleRatio / iUpscaleRatio;
+            int iNewInputDataVectorSize = INPUT_DATA_VECTOR_SIZE;
+            if (iInputSampleRate > 48000)
+                iNewInputDataVectorSize = iInputSampleRate / 48000 * INPUT_DATA_VECTOR_SIZE;
+            mutexInpData.Lock();
+            veccInpData.Init(iNewInputDataVectorSize, 0.0);
+            mutexInpData.Unlock();
         }
 
         /* Init 2X up/downscaler */
@@ -414,11 +418,11 @@ void CReceiveData::emitRSCIData(CParameter& Parameters)
     /* Init the constants for scale and normalization */
     bool bNegativeFrequency = (eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT || eInChanSelection == CS_IQ_POS_ZERO || eInChanSelection == CS_IQ_NEG_ZERO || eInChanSelection == CS_IQ_POS || eInChanSelection == CS_IQ_NEG);
     int iInputSampleRate = iSampleRate * iDownscaleRatio / iUpscaleRatio; // TODO have two variables throughout; input and output sample rate
-    int N = iInputSampleRate / 48000 * LEN_PSD_AV_EACH_BLOCK_RSI; // Constant is scaled for 48kHz sampling // TODO define as 187.5Hz resolution instead
+    int N = iInputSampleRate * LEN_PSD_AV_EACH_BLOCK_RSI / 48000; // Constant is scaled for 48kHz sampling // TODO define as 187.5Hz resolution instead
     spectrumAnalyser.setNegativeFrequency(bNegativeFrequency);
     spectrumAnalyser.setOffsetFrequency((eInChanSelection == CS_IQ_POS_ZERO) || (eInChanSelection == CS_IQ_NEG_ZERO));
     mutexInpData.Lock();
-    spectrumAnalyser.CalculateLinearPSD(veccInpData, N, NUM_AV_BLOCKS_PSD_RSI, iInputSampleRate / 48000 * PSD_OVERLAP_RSI);
+    spectrumAnalyser.CalculateLinearPSD(veccInpData, N, NUM_AV_BLOCKS_PSD_RSI, iInputSampleRate * PSD_OVERLAP_RSI / 48000);
     mutexInpData.Unlock();
 
 
