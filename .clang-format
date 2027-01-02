@@ -1,0 +1,70 @@
+# Dream code style for clang-format 14 or later. The rules are in
+# CONTRIBUTING.md; where it says nothing, the values follow the existing code.
+#
+# Format only the lines you change:
+#     git clang-format            (staged changes)
+#     git clang-format main       (all changes since main)
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++17
+
+# General conventions: tab size 4, tabs are kept, 80 characters
+TabWidth: 4
+UseTab: ForContinuationAndIndentation
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ConstructorInitializerIndentWidth: 4
+ColumnLimit: 80
+
+# Brackets: always on their own line, also "while" after "do { }"
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: true
+  AfterClass: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterExternBlock: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+  AfterUnion: true
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeWhile: true
+# A single command goes on its own line, without brackets. Brackets are not
+# removed here (RemoveBracesLLVM), because that changes code, not only layout.
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Inline
+
+# switch: "case" is level with the brackets
+IndentCaseLabels: false
+AllowShortCaseLabelsOnASingleLine: false
+
+# Comments: never rewrap them, section comments are exactly 80 wide
+ReflowComments: false
+SpacesBeforeTrailingComments: 1
+AlignTrailingComments: false
+# Two empty lines before a section
+MaxEmptyLinesToKeep: 2
+
+# Preprocessor: "# include" inside #ifdef, one space for each level
+IndentPPDirectives: AfterHash
+PPIndentWidth: 1
+AlignEscapedNewlines: DontAlign
+
+# Not in CONTRIBUTING.md, taken from the code
+AccessModifierOffset: -4
+PointerAlignment: Left
+DerivePointerAlignment: false
+SpaceAfterCStyleCast: true
+SpaceAfterTemplateKeyword: false
+AlwaysBreakTemplateDeclarations: Yes
+IndentExternBlock: NoIndent
+FixNamespaceComments: false
+BreakStringLiterals: false
+
+# The order matters (WinSock before windows.h, config.h first)
+SortIncludes: Never
+SortUsingDeclarations: false

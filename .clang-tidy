@@ -1,0 +1,33 @@
+# Checks for clang-tidy, tested with version 18. Needs compile_commands.json:
+#     cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+#     clang-tidy -p build src/Parameter.cpp
+#
+# Mostly checks that find faults, not taste. Nothing here may ask for
+# something CONTRIBUTING.md forbids. Left out for that reason:
+#     readability-braces-around-statements (one line of code has no brackets)
+# Left out because the whole code does it, so real faults would be hidden:
+#     bugprone-reserved-identifier (include guards), performance-enum-size,
+#     bugprone-macro-parentheses, bugprone-narrowing-conversions,
+#     modernize-use-override
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-macro-parentheses,
+  -bugprone-narrowing-conversions,
+  -bugprone-reserved-identifier,
+  -bugprone-switch-missing-default-case,
+  -bugprone-unhandled-self-assignment,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  misc-throw-by-value-catch-by-reference,
+  modernize-use-nullptr,
+  performance-*,
+  -performance-avoid-endl,
+  -performance-enum-size,
+  readability-duplicate-include,
+  readability-misleading-indentation
+WarningsAsErrors: ''
+HeaderFilterRegex: '/src/'
+FormatStyle: file

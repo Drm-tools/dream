@@ -87,3 +87,44 @@ case [condition2]:
 # include "config.h" /* Here, a space is included between # and the command */
 #endif
 ```
+
+
+# TOOLS
+
+These files apply the rules above. Most editors find them by themselves.
+
+| File | Used by |
+|------|---------|
+| `.clang-format`, `.clang-format-ignore` | clang-format 14 or later (the ignore file: 18 or later) |
+| `.clang-tidy` | clang-tidy |
+| `.editorconfig` | most editors |
+| `.kateconfig` | KDevelop, Kate |
+| `format_sources` | KDevelop |
+
+- Format only the lines you change. Many older files are indented with spaces;
+  reformatting a whole file hides the real change and causes merge conflicts.
+
+```sh
+git add -u
+git clang-format        # formats the staged lines
+git diff                # check the result, then "git add -u" again
+```
+
+- clang-format cannot check everything: brackets around a single line, capital
+  letters in comments and the two empty lines before a section are up to you.
+- clang-tidy needs to know how the files are compiled:
+
+```sh
+cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build build
+clang-tidy -p build src/Parameter.cpp
+```
+
+## KDevelop
+
+Once, in Settings > Configure KDevelop > Source Formatter: for C++ and C, choose
+the formatter "Custom Script Formatter" and the style
+"KDevelop: kdev_format_source".
+
+Then select the lines you changed and use "Reformat Source", or "Reformat Line"
+for one line. Without a selection the whole file is reformatted.
