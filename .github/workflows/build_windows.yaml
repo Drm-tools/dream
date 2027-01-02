@@ -56,7 +56,7 @@ jobs:
           & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
 
       - name: Configure CMake and fetch or make dependencies
-        run: >-
+        run: |
           $options = @(
             '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
             "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
@@ -64,11 +64,12 @@ jobs:
             '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
             '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
           )
-          cmake -S . -B gui @options
-          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE"
-          -DVCPKG_TARGET_TRIPLET=x64-windows
-          -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=D:/b"
+          cmake -S . -B gui @options \
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+              -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE" \
+
+          -DVCPKG_TARGET_TRIPLET=x64-windows \
+    -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=D:/b"
           
         shell: pwsh
 
