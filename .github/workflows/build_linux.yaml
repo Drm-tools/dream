@@ -132,6 +132,17 @@ jobs:
           -lfftw3 -o test-amcarrier
         ./test-amcarrier
 
+    - name: Decode a generated AMSS signal
+      run: |
+        g++ -std=c++17 -O2 -DNO_QT -ffunction-sections -fdata-sections -Wl,--gc-sections \
+          DreamTests/tst_amss.cpp src/AMSSDemodulation.cpp src/AMDemodulation.cpp src/InputResample.cpp \
+          src/resample/Resample.cpp src/resample/ResampleFilter.cpp src/SDC/SDCReceive.cpp \
+          src/SDC/audioparam.cpp src/Parameter.cpp src/ServiceInformation.cpp \
+          src/ofdmcellmapping/CellMappingTable.cpp src/tables/TableCarMap.cpp \
+          src/util/CRC.cpp src/util/Utilities.cpp src/matlib/MatlibStdToolbox.cpp \
+          src/matlib/MatlibSigProToolbox.cpp -lfftw3 -o test-amss
+        timeout 120 ./test-amss
+
     - name: Test MDI and live audio clock compensation
       run: |
         g++ -std=c++11 -O2 -DNO_QT -pthread DreamTests/tst_txclock.cpp \
