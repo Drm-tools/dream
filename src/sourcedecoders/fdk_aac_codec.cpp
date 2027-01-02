@@ -637,7 +637,7 @@ FdkAacCodec::Encode(CVector<_SAMPLE>& vecsEncInData, unsigned long lNumSampEncIn
 
     inargs.numInSamples = lNumSampEncIn;
 
-    for (unsigned int i=0; i<lNumSampEncIn; i++)
+    for (size_t i=0; i<lNumSampEncIn; i++)
        inputBuffer[i] = vecsEncInData[i];
 
     if (hEncoder != nullptr) {

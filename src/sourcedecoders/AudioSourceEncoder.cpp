@@ -119,11 +119,12 @@ cerr<<"Audio param changed"<<endl;
             CVector < unsigned char >vecsTmpData(lMaxBytesEncOut);
 
             /* Convert _REAL type to _SAMPLE type, copy in smaller buffer */
-            for (unsigned long k = 0; k < lNumSampEncIn; k++)
+            const size_t iFrameStart = j * lNumSampEncIn;
+            for (size_t k = 0; k < lNumSampEncIn; k++)
             {
                 for (int i = 0; i < iNumChannels; i++)
                     vecsEncInData[k * iNumChannels + i] =
-                            Real2Sample(vecTempResBufOut[i][j * lNumSampEncIn + k]);
+                            Real2Sample(vecTempResBufOut[i][iFrameStart + k]);
             }
 
             /* Actual encoding */
