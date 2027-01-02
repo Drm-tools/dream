@@ -66,7 +66,15 @@ jobs:
         shell: pwsh
 
       - name: Build
-        run: cmake --build gui --config Release
+        run: |
+          $options = @(
+            '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+            "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
+            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
+            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
+            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
+          )
+          cmake --build gui @options --config Release
 
       - name: fix
         shell: bash
