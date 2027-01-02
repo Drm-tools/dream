@@ -55,7 +55,7 @@ jobs:
             -Password "$env:GITHUB_TOKEN"
           & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
 
-      - name: Configure CMake and fetch or make dependencies for qtwidgets
+      - name: Configure CMake and fetch or make dependencies
         run: >-
           cmake -S . -B gui
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
