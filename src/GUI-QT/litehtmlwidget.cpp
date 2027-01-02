@@ -1,5 +1,12 @@
 #include "litehtmlwidget.h"
 
+// class History { // TODO
+void History::back() {}
+void History::forward() {}
+void History::clear() {}
+bool History::canGoBack() { return false; }
+bool History::canGoForward() { return false; }
+
 void LiteHtmlWidget::resizeEvent(QResizeEvent *)
 {
     m_container.setViewportSize(size());

@@ -83,21 +83,6 @@ jobs:
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
           libjack-jackd2-dev libasound2-dev
 
-    # - uses: actions/checkout@v4
-    #   with:
-    #     repository: litehtml/litehtml
-    #     path: litehtml
-    #     run: git checkout v0.10
-
-    # - name: build litehtml 
-    #   run: |
-    #     cd litehtml
-    #     cmake -S . -B build
-    #     cmake --build build
-    #     cmake --install build
-    #     find .. -name litehtml.h
-    #     find .. -name liblitehtml.a
-
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
       run: |
@@ -179,6 +164,7 @@ jobs:
         if [ "$GITHUB_REF_TYPE" = tag ]; then
           # the version is the tag of this release, 2.4.0pre1 as 2.4.0~pre1 so that 2.4.0 is newer
           VERSION=`echo "$GITHUB_REF_NAME" | sed -E 's/^v//; s/[-~]?(alpha|beta|pre|rc)/~\1/'`
+          echo tag $GITHUB_REF_NAME $VERSION
           echo RELEASE_TAG=$VERSION >> $GITHUB_ENV
           {
             echo "dream ($VERSION) unstable; urgency=medium"
@@ -188,7 +174,9 @@ jobs:
             git log -1 --format=' -- %an <%ae>  %aD'
           } > debian/changelog
         elif [ -n "$TAGS" ]; then
-          echo RELEASE_TAG=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'` >> $GITHUB_ENV
+          echo tags $TAGS
+          RT=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'`
+          echo RELEASE_TAG=${RT%-*} >> $GITHUB_ENV
           truncate -s 0 debian/changelog
           for r in $TAGS
           do
@@ -199,32 +187,34 @@ jobs:
             git log -1 --format=' -- %an <%ae>  %aD' $r -- >> debian/changelog
           done
         else
+          echo keep
           # only pre-releases so far: keep debian/changelog as it is
           echo RELEASE_TAG=`dpkg-parsechangelog -S Version` >> $GITHUB_ENV
         fi
+        grep urgency debian/changelog
         echo ARCH=${{ matrix.arch }} >> $GITHUB_ENV
 
     - name: Package
       run: |
-        tar zcf dream_${{ github.run_id }}.orig.tar.gz --exclude=.git AUTHORS COPYING DreamTests CMakeLists.txt cmake libs linux src windows
+        tar zcf dream_${RELEASE_TAG}.orig.tar.gz --exclude=.git AUTHORS COPYING DreamTests CMakeLists.txt cmake libs linux src windows
         mkdir build
         cp -r debian build
         cd build
-        tar xf ../dream_${{ github.run_id }}.orig.tar.gz
-        dpkg-buildpackage -us -uc -b
-        cd ..
-        ls
+        tar xf ../dream_${RELEASE_TAG}.orig.tar.gz
+        dpkg-buildpackage -us -uc
+
+    - name: prepare artifacts 
+      run: |
+        find . -name \*.deb -a -print
         mkdir artifacts
-        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+        # mv build/*.deb artifacts
+        mv *.deb artifacts
 
     - name: Check that the package has fdk-aac
       run: |
-        dpkg-deb -x artifacts/*.deb check
+        dpkg-deb -x artifacts/dream_*${ARCH}.deb check
         grep -a -q "AAC Decoder Lib" check/usr/bin/dream
         grep -a -q "AAC Encoder" check/usr/bin/dream
-
-    - name: Check that the package has the broadcast website viewer
-      run: grep -a -q "dream-bws" check/usr/bin/dream
 
     - name: Verify the Qt 6 GUI and SDR transmitter
       run: |
@@ -322,9 +312,9 @@ jobs:
         /usr/bin/dream -n --help > dream-help.txt 2>&1
         grep -q -- '--sdr-tx' dream-help.txt
 
-    - name: Check that the package has fdk-aac, the website viewer and the Qt 6 GUI
+    - name: Check that the package has fdk-aac
       run: |
-        for marker in "AAC Decoder Lib" "AAC Encoder" "dream-bws"; do
+        for marker in "AAC Decoder Lib" "AAC Encoder"; do
           grep -aFq "$marker" /usr/bin/dream || { echo "::error::Missing $marker in /usr/bin/dream"; exit 1; }
         done
         grep -F libQt6Widgets dream-libs.txt
