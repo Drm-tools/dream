@@ -192,6 +192,7 @@ public:
 	ECharType GetChartType() const { return CurCharType; }
 	void UpdateAnalogBWMarker();
 	void SetPlotStyle(const int iNewStyleID);
+	void SetDisplayColor(const QColor& color);
 
 	void setCaption(const QString& s) { if (DialogPlot) DialogPlot->setWindowTitle(s); }
 	void setIcon(const QIcon& s) { if (DialogPlot) DialogPlot->setWindowIcon(s); }
@@ -228,6 +229,7 @@ protected:
 	void SetGrid(double div, int step, int substep);
 	void SetQAMGrid(const ECodScheme eCoSc);
 
+	void ApplyPlotColors();
 	void PlotDefaults();
 
 	void SetupAvIR();
@@ -258,6 +260,7 @@ protected:
 	QColor			MainPenColorPlot;
 	QColor			MainPenColorConst;
 	QColor			MainGridColorPlot;
+	QColor			DisplayColor;
 	QColor			SpecLine1ColorPlot;
 	QColor			SpecLine2ColorPlot;
 	QColor			PassBandColorPlot;

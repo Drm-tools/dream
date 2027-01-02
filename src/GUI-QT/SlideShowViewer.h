@@ -45,7 +45,7 @@ public:
 protected:
     virtual void            eventShow(QShowEvent*);
     virtual void            eventHide(QHideEvent*);
-    void                    SetImage(int);
+    void                    SetImage(size_t);
     void                    UpdateButtons();
     void                    ClearMOTCache(CMOTDABDec *motdec);
     void                    GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QString* strLabel, ETypeRxStatus* eStatus=nullptr, int* shortID=nullptr, int* iPacketID=nullptr);
@@ -55,7 +55,7 @@ protected:
     CRx&                    rx;
     std::vector<QPixmap>    vecImages;
     std::vector<QString>    vecImageNames;
-    int                     iCurImagePos;
+    size_t                  sCurImagePos;
     bool                    bClearMOTCache;
     uint32_t                iLastServiceID;
     uint32_t                iCurrentDataServiceID;

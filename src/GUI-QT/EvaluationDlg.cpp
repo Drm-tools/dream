@@ -57,6 +57,7 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
     putSetting("plotstyle", iPlotStyle, true);
     MainPlot = new CDRMPlot(nullptr, plot);
     MainPlot->SetRecObj(&rx);
+    MainPlot->SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
     MainPlot->SetPlotStyle(iPlotStyle);
 
     /* Init slider control */
@@ -360,6 +361,13 @@ void systemevalDlg::eventHide(QHideEvent*)
     putSetting("plottype", QString::fromLocal8Bit(ECharTypeToPlotName(eCurCharType).c_str()));
 }
 
+void systemevalDlg::UpdateDisplayColor(const QColor& color)
+{
+    MainPlot->SetDisplayColor(color);
+    for (auto* chart : vecpDRMPlots)
+        chart->SetDisplayColor(color);
+}
+
 void systemevalDlg::UpdatePlotStyle(int iPlotStyle)
 {
     /* Save the new style */
@@ -416,6 +424,7 @@ CDRMPlot* systemevalDlg::OpenChartWin(CDRMPlot::ECharType eNewType)
     pNewChartWin->SetupChart(eNewType);
 
     /* Set plot style*/
+    pNewChartWin->SetDisplayColor(CRGBConversion::int2RGB(getSetting("colorscheme", 0xff0000, true)));
     pNewChartWin->SetPlotStyle(iPlotStyle);
 
     return pNewChartWin;
