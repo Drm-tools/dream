@@ -62,7 +62,7 @@ jobs:
             '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
             '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
             '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
-            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
+            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON',
             '-DENABLE_BWS=ON'
           )
           cmake -S . -B gui @options
