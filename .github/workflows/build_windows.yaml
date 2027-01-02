@@ -72,7 +72,7 @@ jobs:
       - name: Configure CMake and fetch or make dependencies
         shell: pwsh
         run: >-
-          cmake -S . --build gui --config Release
+          cmake -S . -B gui
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE/webengine"
           -DVCPKG_TARGET_TRIPLET=x64-windows
