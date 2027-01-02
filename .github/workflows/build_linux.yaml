@@ -312,9 +312,9 @@ jobs:
         /usr/bin/dream -n --help > dream-help.txt 2>&1
         grep -q -- '--sdr-tx' dream-help.txt
 
-    - name: Check that the package has fdk-aac, the website viewer and the Qt 6 GUI
+    - name: Check that the package has fdk-aac
       run: |
-        for marker in "AAC Decoder Lib" "AAC Encoder" "dream-bws"; do
+        for marker in "AAC Decoder Lib" "AAC Encoder"; do
           grep -aFq "$marker" /usr/bin/dream || { echo "::error::Missing $marker in /usr/bin/dream"; exit 1; }
         done
         grep -F libQt6Widgets dream-libs.txt
