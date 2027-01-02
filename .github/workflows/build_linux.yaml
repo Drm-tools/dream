@@ -201,14 +201,13 @@ jobs:
         cp -r debian build
         cd build
         tar xf ../dream_${RELEASE_TAG}.orig.tar.gz
-        dpkg-buildpackage -us -uc -F
+        dpkg-buildpackage -us -uc
 
     - name: prepare artifacts 
       run: |
         ls *.deb
         mkdir artifacts
-        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
-        mv dream-dbgsym_${RELEASE_TAG}_${ARCH}.deb artifacts/dream-dbgsym_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+        mv *.deb artifacts
 
     - name: Check that the package has fdk-aac
       run: |
