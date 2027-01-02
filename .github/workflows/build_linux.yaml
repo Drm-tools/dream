@@ -205,7 +205,7 @@ jobs:
 
     - name: prepare artifacts 
       run: |
-        find . -name \*.deb -a -print
+        find . -name \*.dsc -a -print
         mkdir artifacts
         # mv build/*.deb artifacts
         mv *.deb artifacts
