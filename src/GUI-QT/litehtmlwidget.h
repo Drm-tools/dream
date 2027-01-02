@@ -12,14 +12,15 @@
 #include <QDebug>
 #include <litehtml.h>
 
-class History { // TODO
+class History {
 public:
- void back() {}
- void forward() {}
- void clear() {}
- bool canGoBack() { return false; }
- bool canGoForward() { return false; }
+ void back();
+ void forward();
+ void clear();
+ bool canGoBack();
+ bool canGoForward();
 };
+
 // A window that shows one HTML document.
 class LiteHtmlWidget : public QWidget
 {
