@@ -67,7 +67,7 @@ jobs:
       - name: Prepare the Hamlib import library
         run: |
           New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
-          ${MSVC_PATH}/lib.exe "/def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def" "/machine:x64" "/out:hamlib-w64-4.6.5/lib/hamlib.lib"
+          & "$env:MSVC_PATH\lib.exe" "/def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def" "/machine:x64" "/out:hamlib-w64-4.6.5/lib/hamlib.lib"
 
       - name: Configure CMake and fetch or make dependencies
         run: |
