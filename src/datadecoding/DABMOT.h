@@ -560,6 +560,9 @@ class CMOTDABDec
     {
     }
 
+    // Console consumers can drain objects without saving broadcast file names.
+    void queueObjects() { queueOnly = true; }
+
     /* client methods */
     void GetNextObject (CMOTObject & NewMOTObject);
 
@@ -598,6 +601,7 @@ class CMOTDABDec
     CMOTDirectory MOTDirectory;
     std::map < TTransportID, CMOTObject > MOTCarousel;
     std::queue < TTransportID > qiNewObjects;
+    bool queueOnly = false;
 #ifdef QT_CORE_LIB
     QMutex guard;
     QWaitCondition blocker;

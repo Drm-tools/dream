@@ -3,6 +3,7 @@
 
 #include <QPushButton>
 class CTx;
+struct SoapyTxConfig;
 class QLabel;
 class QSlider;
 class TxSpectrumDlg;
@@ -14,6 +15,7 @@ public:
     SoapyTxButton(CTx& tx, QWidget* parent);
     void refresh();
     void showSpectrum();
+    void selectRadio(bool radio);
     QWidget* levelControls() const { return controls; }
 private:
     CTx& tx;
@@ -21,5 +23,6 @@ private:
     QSlider* slider;
     QLabel* peak;
     TxSpectrumDlg* spectrum = nullptr;
-    void configure();
+    void configure(bool selectRadio);
+    QString previousDevice;
 };

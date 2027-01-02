@@ -320,6 +320,23 @@ CSettings::ParseArguments(int argc, char **argv)
 	const char* ReceiverTransmitter = bIsReceiver ? "Receiver" : "Transmitter";
 	Put("command", "mode", bIsReceiver ? string("receive") : string("transmit"));
 	Put("command", "gui", string("true"));
+    bool modeE = false;
+    for (int i = 1; i < argc; ++i)
+        if (string(argv[i]) == "--mode-e") modeE = true;
+    if (modeE && !bIsReceiver) {
+        Put("command", "iq-out", string());
+        Put("command", "mode-e-slide", string());
+        Put("command", "mode-e-label", string("Dream DRM+"));
+        Put("command", "mode-e-id", 0xD00001);
+        Put("command", "mode-e-codec", string("auto"));
+        Put("command", "mode-e-channels", 2);
+        Put("command", "mode-e-bitrate", 0);
+        Put("command", "mode-e-qam", 4);
+        Put("command", "mode-e-protection", 2);
+        Put("command", "mode-e-robust-sdc", false);
+    }
+    Put("command", "mode-e", modeE);
+    Put("command", "mode-e-service", -1);
 #ifdef HAVE_SDR_TX
     // An ini file must never select RF output on startup.
     Put("command", "sdr-tx", string());
@@ -328,7 +345,60 @@ CSettings::ParseArguments(int argc, char **argv)
 
 	for (int i = 1; i < argc; i++)
 	{
-		/* Console mode flag ---------------------------------------- */
+		if (string(argv[i]) == "--mode-e") continue;
+        if (modeE && !bIsReceiver) {
+            const string arg(argv[i]);
+            if (arg == "--mode-e-codec") {
+                GetStringArgument(argc, argv, i, arg, arg, strArgument);
+                if (strArgument != "auto" && strArgument != "aac" && strArgument != "aac24" &&
+                    strArgument != "he-aac" && strArgument != "he-aac-v2" && strArgument != "xhe-aac") {
+                    cerr << "Unknown Mode E audio codec" << endl;
+                    exit(1);
+                }
+                Put("command", "mode-e-codec", strArgument);
+                continue;
+            }
+            if (arg == "--mode-e-channels" || arg == "--mode-e-bitrate") {
+                const bool channels = arg == "--mode-e-channels";
+                GetNumericArgument(argc, argv, i, arg, arg, channels ? 1 : 0, channels ? 2 : 186, rArgument);
+                if (!std::isfinite(rArgument) || rArgument != int(rArgument)) {
+                    cerr << "Expected an integer for " << arg << endl;
+                    exit(1);
+                }
+                Put("command", arg.substr(2), int(rArgument));
+                continue;
+            }
+            if (arg == "--mode-e-robust-sdc") {
+                Put("command", "mode-e-robust-sdc", true);
+                continue;
+            }
+            if (arg == "--iq-out" || arg == "--mode-e-slide" || arg == "--mode-e-label") {
+                GetStringArgument(argc, argv, i, arg, arg, strArgument);
+                Put("command", arg.substr(2), strArgument);
+                continue;
+            }
+            if (arg == "--mode-e-qam" || arg == "--mode-e-protection" || arg == "--mode-e-id") {
+                const int maximum = arg == "--mode-e-id" ? 0xffffff : arg == "--mode-e-qam" ? 16 : 3;
+                GetNumericArgument(argc, argv, i, arg, arg, 0, maximum, rArgument);
+                if (!std::isfinite(rArgument) || rArgument != int(rArgument) ||
+                    (arg == "--mode-e-qam" && rArgument != 4 && rArgument != 16) ||
+                    (arg == "--mode-e-id" && !rArgument)) {
+                    cerr << "Invalid value for " << arg << endl;
+                    exit(1);
+                }
+                Put("command", arg.substr(2), int(rArgument));
+                continue;
+            }
+        }
+        if (GetNumericArgument(argc, argv, i, "--mode-e-service", "--mode-e-service", 0, 3, rArgument)) {
+            if (!modeE || !bIsReceiver || !std::isfinite(rArgument) || rArgument != int(rArgument)) {
+                cerr << "--mode-e-service requires --mode-e and an integer short ID from 0 to 3" << endl;
+                exit(1);
+            }
+            Put("command", "mode-e-service", int(rArgument));
+            continue;
+        }
+        /* Console mode flag ---------------------------------------- */
 		if (GetFlagArgument(argc, argv, i, "-n", "--console")) {
 			Put("command", "gui", string("false"));
 			continue;
@@ -519,7 +589,7 @@ CSettings::ParseArguments(int argc, char **argv)
 		if (GetNumericArgument(argc, argv, i, "-c", "--inchansel", 0,
 							   MAX_VAL_IN_CHAN_SEL, rArgument))
 		{
-			Put("Receiver", "inchansel", (int) rArgument);
+			Put("command", "inchansel", (int) rArgument);
 			continue;
 		}
 
@@ -794,6 +864,19 @@ CSettings::UsageArguments()
 		"  -s <r>, --sampleoff <r>      sample rate offset initial value [Hz] (allowed range: -200.0...200.0)\n"
 		"  -m <b>, --muteaudio <b>      mute audio output (0: off; 1: on)\n"
 		"  -b <b>, --reverb <b>         audio reverberation on drop-out (0: off; 1: on)\n"
+		"  --mode-e                     receive DRM+ from 192 kHz stereo IQ (-f) or SoapySDR (-I and -r in kHz)\n"
+        "  -t --mode-e                  transmit DRM+ (-f audio file, -I device or -I - for 48 kHz stereo PCM)\n"
+        "  --iq-out <file.iq192>        write Mode E baseband to file, mutually exclusive with --sdr-tx\n"
+        "  --mode-e-codec <name>       auto, aac (48 kHz), aac24, he-aac, he-aac-v2 or xhe-aac\n"
+        "  --mode-e-channels <1|2>     mono or stereo (default stereo, HE-AAC v2 requires stereo)\n"
+        "  --mode-e-bitrate <n>        target audio kbit/s (0 automatic, xHE-AAC uses even rates)\n"
+        "  --mode-e-qam <4|16>          MSC constellation (default 4)\n"
+        "  --mode-e-protection <0..3>   MSC equal protection level (default 2)\n"
+        "  --mode-e-robust-sdc          use rate 1/4 for service description (default 1/2)\n"
+        "  --mode-e-slide <image>       repeat a PNG or JPEG as MOT slideshow (5.12 kbit/s)\n"
+        "  --mode-e-label <s>           programme label (up to 16 characters)\n"
+        "  --mode-e-id <n>              24-bit service ID (decimal)\n"
+		"  --mode-e-service <0..3>      select audio by short ID (default first audio service)\n"
 		"  -f <s>, --fileio <s>         disable sound card, use file <s> instead\n"
 		"  -w <s>, --writewav <s>       write output to wave file\n"
 		"  --status-file <s>            console receiver: write the status as JSON to <s> once a second\n"
@@ -820,7 +903,7 @@ CSettings::UsageArguments()
 #endif
 		"  --enablepsd <b>              if 0 then only measure PSD when RSCI in use otherwise always measure it\n"
 		"  --mdiout <s>                 MDI out address format [IP#:]IP#:port (for Content Server)\n"
-		"  --mdiin  <s>                 MDI in address (for modulator) [[IP#:]IP:]port\n"
+		"  --mdiin  <s>                 MDI file or [[IP#:]IP:]port (add --mode-e for DRM+)\n"
 		"  --rsioutprofile <s>          MDI/RSCI output profile: A|B|C|D|Q|M\n"
 		"  --rsiout <s>                 MDI/RSCI output address format [IP#:]IP#:port (prefix address with 'p' to enable the simple PFT)\n"
 		"  --rsiin <s>                  MDI/RSCI input address format [[IP#:]IP#:]port\n"

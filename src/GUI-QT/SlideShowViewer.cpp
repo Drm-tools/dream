@@ -60,7 +60,8 @@ SlideShowViewer::SlideShowViewer(CRx& nrx, CSettings& Settings, QWidget* parent)
     connect(actionClose, SIGNAL(triggered()), SLOT(close()));
     connect(&Timer, SIGNAL(timeout()), this, SLOT(OnTimer()));
 
-    OnClearAll();
+    UpdateButtons();
+    LabelTitle->clear();
 }
 
 SlideShowViewer::~SlideShowViewer()
@@ -71,8 +72,7 @@ void SlideShowViewer::OnTimer()
 {
     /* Get current service parameters */
     uint32_t iServiceID; bool bServiceValid; QString strLabel; ETypeRxStatus eStatus;
-    int shortID; int iPacketID;
-    GetServiceParams(&iServiceID, &bServiceValid, &strLabel, &eStatus, &shortID, &iPacketID);
+    GetServiceParams(&iServiceID, &bServiceValid, &strLabel, &eStatus);
 
     /* Update the window title if something have changed */
     if (iLastServiceID != iServiceID || bLastServiceValid != bServiceValid || strLastLabel != strLabel)
@@ -104,37 +104,21 @@ void SlideShowViewer::OnTimer()
         return;
     }
 
-    CMOTDABDec* motdec = DataDecoder->getApplication(iPacketID);
-    if (motdec == nullptr)
+    // Retrieve only slideshow objects, under the decoder lock. Opening
+    // this window must also show a slide received before the first click.
+    CMOTObject NewObj;
+    if (DataDecoder->GetMOTObject(NewObj,CDataDecoder::AT_MOTSLIDESHOW))
     {
-        qDebug("can't get MOT decoder for short id %d, packetId %d", shortID, iPacketID);
-        return;
-    }
-
-    if (bClearMOTCache)
-    {
-        bClearMOTCache = false;
-        ClearMOTCache(motdec);
-    }
-
-    /* Poll the data decoder module for new picture */
-    if(motdec->NewObjectAvailable())
-    {
-        CMOTObject	NewObj;
-        motdec->GetNextObject(NewObj);
-
         /* Store received picture */
         const auto iCurNumPict = vecImageNames.size();
         CVector<_BYTE>& imagedata = NewObj.Body.vecData;
 
         /* Load picture in QT format */
         QPixmap pic;
-        if (pic.loadFromData(&imagedata[0], imagedata.size()))
-        {
-            /* Set new picture in source factory */
-            vecImages.push_back(pic);
-            vecImageNames.push_back(NewObj.strName.c_str());
-        }
+        if (imagedata.empty() || !pic.loadFromData(imagedata.data(),imagedata.size()))
+            return;
+        vecImages.push_back(pic);
+        vecImageNames.push_back(NewObj.strName.c_str());
 
         /* If the last received picture was selected, automatically show
            new picture */
@@ -208,7 +192,10 @@ void SlideShowViewer::OnClearAll()
     sCurImagePos = -1;
     UpdateButtons();
     LabelTitle->setText("");
-    bClearMOTCache = true;
+    if (auto* decoder = rx.GetDataDecoder()) {
+        CMOTObject discarded;
+        while (decoder->GetMOTObject(discarded,CDataDecoder::AT_MOTSLIDESHOW)) {}
+    }
 }
 
 void SlideShowViewer::eventShow(QShowEvent*)
@@ -242,7 +229,7 @@ void SlideShowViewer::SetImage(size_t which)
     Image->setPixmap(vecImages[sCurImagePos]);
     QString imagename = vecImageNames[sCurImagePos];
     Image->setToolTip(imagename);
-    imagename =  "<b>" + imagename + "</b>";
+    imagename = "<b>" + imagename.toHtmlEscaped() + "</b>";
     Linkify(imagename);
     LabelTitle->setText(imagename);
     UpdateButtons();
@@ -307,15 +294,7 @@ void SlideShowViewer::UpdateButtons()
     }
 }
 
-void SlideShowViewer::ClearMOTCache(CMOTDABDec *motdec)
-{
-    /* Remove all object from cache */
-    CMOTObject	NewObj;
-    while (motdec->NewObjectAvailable())
-        motdec->GetNextObject(NewObj);
-}
-
-void SlideShowViewer::GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QString* strLabel, ETypeRxStatus* eStatus, int* shortID, int* iPacketID)
+void SlideShowViewer::GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QString* strLabel, ETypeRxStatus* eStatus)
 {
     CParameter& Parameters = *rx.GetParameters();
     Parameters.Lock();
@@ -330,19 +309,15 @@ void SlideShowViewer::GetServiceParams(uint32_t* iServiceID, bool* bServiceValid
 
         if (eStatus)
             *eStatus = Parameters.DataComponentStatus[iCurSelDataServ].GetStatus();
-        if (iPacketID)
-            *iPacketID = Parameters.GetDataParam(iCurSelDataServ).iPacketID;
     Parameters.Unlock();
 
     if (iServiceID)
         *iServiceID = service.iServiceID != iAudioServiceID ? service.iServiceID : 0;
     if (bServiceValid)
-        *bServiceValid = service.IsActive() && service.eAudDataFlag == CService::SF_DATA;
+        *bServiceValid = service.IsActive() && service.DataParam.iStreamID != STREAM_ID_NOT_USED;
     /* Do UTF-8 to QString (UNICODE) conversion with the label strings */
     if (strLabel)
         *strLabel = QString().fromUtf8(service.strLabel.c_str()).trimmed();
-    if (shortID)
-        *shortID = iCurSelDataServ;
 }
 
 void SlideShowViewer::UpdateWindowTitle(const uint32_t iServiceID, const bool bServiceValid, QString strLabel)

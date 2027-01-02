@@ -36,6 +36,9 @@
 #include "util/Settings.h"
 #include "util/FileTyper.h"
 #include "tuner.h"
+#ifdef USE_SOAPYSDR
+#include "sound/drm_soapySDR.h"
+#endif
 #include <algorithm>
 
 const int
@@ -209,6 +212,14 @@ CDRMReceiver::SetInputDevice(string s)
     case FileTyper::raw_pft:
         pUpstreamRSCI->SetOrigin(device);
     }
+#ifdef USE_SOAPYSDR
+    const bool nowSdr = dynamic_cast<CSoapySDRIn*>(ReceiveData.GetSoundInterface()) != nullptr;
+    if (nowSdr != sdrInput) {
+        (sdrInput ? sdrChannel : audioChannel) = ReceiveData.GetInChanSel();
+        sdrInput = nowSdr;
+        ReceiveData.SetInChanSel(sdrInput ? sdrChannel : audioChannel);
+    }
+#endif
 }
 
 void
@@ -1516,7 +1527,22 @@ CDRMReceiver::LoadSettings()
     ReceiveData.SetFlippedSpectrum(s.Get("Receiver", "flipspectrum", false));
 
     /* Input channel selection */
-    ReceiveData.SetInChanSel((EInChanSel)s.Get("Receiver", "inchansel", int(CS_MIX_CHAN)));
+    auto readChannel = [&s](const char* key, EInChanSel fallback) {
+        const int value = s.Get("Receiver", key, int(fallback));
+        return value >= CS_LEFT_CHAN && value <= CS_IQ_NEG_SPLIT ? EInChanSel(value) : fallback;
+    };
+    const auto channel = readChannel("inchansel", CS_MIX_CHAN);
+#ifdef USE_SOAPYSDR
+    // Older configurations shared a single channel selection. Preserve an
+    // explicit I/Q choice if a radio was already selected in that configuration.
+    const bool legacyIQ = sdrInput && channel >= CS_IQ_POS;
+    audioChannel = channel;
+    sdrChannel = readChannel("sdrinchansel", legacyIQ ? channel : CS_IQ_POS_ZERO);
+    const int defaultChannel = sdrInput ? int(sdrChannel) : channel;
+#else
+    const int defaultChannel = channel;
+#endif
+    ReceiveData.SetInChanSel(EInChanSel(s.Get("command", "inchansel", defaultChannel)));
 
     /* Output channel selection */
     WriteData.SetOutChanSel((EOutChanSel)s.Get("Receiver", "outchansel", int(CS_BOTH_BOTH)));
@@ -1728,7 +1754,12 @@ CDRMReceiver::SaveSettings()
     s.Put("Receiver", "flipspectrum", ReceiveData.GetFlippedSpectrum());
 
     /* Input channel selection */
+#ifdef USE_SOAPYSDR
+    s.Put("Receiver", "sdrinchansel", sdrInput ? ReceiveData.GetInChanSel() : sdrChannel);
+    s.Put("Receiver", "inchansel", sdrInput ? audioChannel : ReceiveData.GetInChanSel());
+#else
     s.Put("Receiver", "inchansel", ReceiveData.GetInChanSel());
+#endif
 
     /* Output channel selection */
     s.Put("Receiver", "outchansel",  WriteData.GetOutChanSel());

@@ -47,8 +47,7 @@ protected:
     virtual void            eventHide(QHideEvent*);
     void                    SetImage(size_t);
     void                    UpdateButtons();
-    void                    ClearMOTCache(CMOTDABDec *motdec);
-    void                    GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QString* strLabel, ETypeRxStatus* eStatus=nullptr, int* shortID=nullptr, int* iPacketID=nullptr);
+    void                    GetServiceParams(uint32_t* iServiceID, bool* bServiceValid, QString* strLabel, ETypeRxStatus* eStatus=nullptr);
     void                    UpdateWindowTitle(const uint32_t iServiceID, const bool bServiceValid, QString strLabel);
     QTimer                  Timer;
     QString                 strCurrentSavePath;

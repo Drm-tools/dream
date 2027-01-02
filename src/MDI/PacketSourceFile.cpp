@@ -54,6 +54,7 @@ typedef int SOCKET;
 # include <pcap.h>
 #endif
 
+#include <stdexcept>
 using namespace std;
 
 const size_t iMaxPacketSize = 4096;
@@ -259,6 +260,16 @@ CPacketSourceFile::readFF(vector<_BYTE>& vecbydata, int& interval)
     }
 }
 
+bool CPacketSourceFile::ReadAF(vector<_BYTE>& packet)
+{
+    if (eFileType != af)
+        throw std::runtime_error("Mode E file input requires a raw DCP AF stream");
+    int interval;
+    if (pF && readRawAF(packet, interval)) return true;
+    if (truncated) throw std::runtime_error("Invalid or truncated AF packet");
+    return false;
+}
+
 int
 CPacketSourceFile::readRawAF(vector<_BYTE>& vecbydata, int& interval)
 {
@@ -267,7 +278,9 @@ CPacketSourceFile::readRawAF(vector<_BYTE>& vecbydata, int& interval)
 
     interval = 400;
 
-    if (fread(sync, 2, 1, (FILE *) pF) != 1 || fread(&bytes, 4, 1, (FILE *) pF) != 1
+    const size_t nSync = fread(sync, 1, 2, (FILE *) pF);
+    truncated = nSync != 0 || !feof((FILE *)pF);
+    if (nSync != 2 || fread(&bytes, 4, 1, (FILE *) pF) != 1
             || sync[0] != 'A' || sync[1] != 'F')
     {
         // throw?
@@ -301,6 +314,7 @@ CPacketSourceFile::readRawAF(vector<_BYTE>& vecbydata, int& interval)
         return 0;
     }
 
+    truncated = false;
     last_packet_time += interval;
 
     return n;

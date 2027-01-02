@@ -119,49 +119,61 @@ void CMDISource::SendPacket(const vector<_BYTE>& vecbydata, uint32_t, uint16_t)
     }
 }
 
+bool CMDISource::ReadPacket(vector<_BYTE>& vecbydata, bool pacedFile)
+{
+    if (!source) return false;
+    vecbydata.clear();
+    if (!bSocket && !pacedFile)
+        return static_cast<CPacketSourceFile*>(source)->ReadAF(vecbydata);
+    /* Wait up to a second for a packet (a socket is read by the receive thread, a file
+       here). Never block in a wait condition: in a Qt build CMDIInBuffer's wait blocked for
+       the whole second, as nobody else could put a packet. */
+    const auto tStart = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point tPacket = tStart;
+    for (;;) {
+        if (!bSocket)
+            source->poll(); /* a file: read when wanted */
+        {
+            std::lock_guard<std::mutex> lock(mtxPackets);
+            if (!packets.empty()) {
+                vecbydata.swap(packets.front().first);
+                tPacket = packets.front().second;
+                packets.pop_front();
+            }
+        }
+        if (!vecbydata.empty())
+            break;
+        if (std::chrono::steady_clock::now() - tStart > std::chrono::seconds(1))
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    if (vecbydata.empty()) {
+        ulTimeouts++;
+        return false;
+    }
+    tArrived = tPacket;
+    return true;
+}
+
 bool CMDISource::NextFrame()
 {
-    if (source == nullptr)
-        return false;
     for (;;) {
         vector<_BYTE> vecbydata;
-        /* Wait up to a second for a packet (a socket is read by the receive thread, a file
-           here). Never block in a wait condition: in a Qt build CMDIInBuffer's wait blocked for
-           the whole second, as nobody else could put a packet. */
-        const auto tStart = std::chrono::steady_clock::now();
-        std::chrono::steady_clock::time_point tPacket = tStart;
-        for (;;) {
-            if (!bSocket)
-                source->poll(); /* a file: read when wanted */
-            {
-                std::lock_guard<std::mutex> lock(mtxPackets);
-                if (!packets.empty()) {
-                    vecbydata.swap(packets.front().first);
-                    tPacket = packets.front().second;
-                    packets.pop_front();
-                }
-            }
-            if (!vecbydata.empty())
-                break;
-            if (std::chrono::steady_clock::now() - tStart > std::chrono::seconds(1))
-                break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-        if (vecbydata.empty()) {
-            ulTimeouts++;
-            return false;
-        }
+        if (!ReadPacket(vecbydata)) return false;
         CVectorEx<_BINARY> vecbiAF;
         vecbiAF.Init(int(vecbydata.size()) * SIZEOF__BYTE);
         vecbiAF.ResetBitAccess();
         for (size_t i = 0; i < vecbydata.size(); i++)
             vecbiAF.Enqueue(vecbydata[i], SIZEOF__BYTE);
 
+        TagPacketDecoder.TagItemDecoderRobMod.modeE = false;
         CTagPacketDecoder::Error err = TagPacketDecoder.DecodeAFPacket(vecbiAF);
         if (err != CTagPacketDecoder::E_OK) {
             ulErrors++;
             continue;
         }
+        if (TagPacketDecoder.TagItemDecoderRobMod.modeE)
+            throw string("DRM+ MDI requires --mode-e and I/Q or SDR output");
         /* the same logical frame, or an older one which came late: not interesting */
         if (TagPacketDecoder.TagItemDecoderLoFrCnt.IsReady()) {
             const uint32_t dlfc = TagPacketDecoder.TagItemDecoderLoFrCnt.dlfc;
@@ -181,7 +193,6 @@ bool CMDISource::NextFrame()
             iLastDlfc = dlfc;
             bHaveLast = true;
         }
-        tArrived = tPacket;
         break;
     }
 

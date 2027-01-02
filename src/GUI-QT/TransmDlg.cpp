@@ -30,6 +30,7 @@
 #include "SoundCardSelMenu.h"
 #include "SettingsFileDlg.h"
 #include <QCloseEvent>
+#include <QSignalBlocker>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QSpinBox>
@@ -398,10 +399,6 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	Service.AudioParam.bTextflag = true;
 
 
-	/* Enable all controls */
-	EnableAllControlsForSet();
-
-
 	/* Set check box remove path */
 	CheckBoxRemovePath->setChecked(true);
 	OnToggleCheckBoxRemovePath(true);
@@ -410,13 +407,12 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	/* Set Menu ***************************************************************/
     CFileMenu* pFileMenu = new CFileMenu(tx, this, menu_Settings);
 
-    menu_Settings->addMenu(new CSoundCardSelMenu(tx, pFileMenu, this));
+    pSoundCardMenu = new CSoundCardSelMenu(tx, pFileMenu, this);
+    menu_Settings->addMenu(pSoundCardMenu);
     QAction* settingsFileAction = SettingsFileDlg::addToMenu(menu_Settings, tx, Settings, this);
     connect(menu_Settings, &QMenu::aboutToShow, this, [this, settingsFileAction] {
         settingsFileAction->setEnabled(!tx.isRunning());
     });
-    pSoundCardMenu = new CSoundCardSelMenu(tx, pFileMenu, this);
-    menu_Settings->addMenu(pSoundCardMenu);
 
 	/* Audio from a file */
 // 	strLiveInput = getSetting("liveinput", QString());
@@ -436,7 +432,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
         sdrAction->setEnabled(!tx.isRunning());
     });
     auto outputRow = new QHBoxLayout;
-    auto outputLabel = new QLabel(tabOutput);
+    outputLabel = new QLabel(tabOutput);
     outputLabel->setTextFormat(Qt::PlainText);
     outputLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto configure = new QPushButton(tr("SDR output…"), tabOutput);
@@ -445,16 +441,7 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
     outputRow->addWidget(configure);
     verticalLayout_3->insertLayout(0, outputRow);
 
-    auto updateOutput = [this, outputLabel] {
-        const auto device = QString::fromStdString(tx.sdrConfig().device);
-        const bool audio = device.isEmpty();
-        outputLabel->setText(audio ? tr("Output: Sound card") : tr("Output: %1").arg(device));
-        outputLabel->setToolTip(device);
-        GroupBoxOutput->setEnabled(audio);
-        GroupBoxOutputOption->setEnabled(audio);
-    };
-    connect(sdrButton, &QPushButton::clicked, this, updateOutput);
-    updateOutput();
+    connect(sdrButton,&QPushButton::clicked,this,&TransmDialog::updateOutput);
 #endif
 
 	connect(actionAbout_Dream, &QAction::triggered, &AboutDlg, &QDialog::show);
@@ -579,6 +566,8 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	/* Set timer for real-time controls */
 	Timer.start(GUI_CONTROL_UPDATE_TIME);
     TimerStop.setSingleShot(true);
+    initModeE();
+    EnableAllControlsForSet();
 }
 
 TransmDialog::~TransmDialog()
@@ -651,6 +640,8 @@ void TransmDialog::OnTimer()
         OnTimerStop();
         if (!error.empty())
             QMessageBox::warning(this, tr("Transmitter stopped"), QString::fromStdString(error));
+        else if (tx.isModeE() && !tx.modeEOptions().iqFile.empty())
+            statusBar()->showMessage(tr("Saved %1").arg(iqPath->text()),8000);
         return;
     }
 	/* Set value for input level meter (only in "start" mode) */
@@ -665,6 +656,7 @@ void TransmDialog::OnTimer()
 		/* Activate progress bar for slide show pictures only if current state
 		   can be queried and if data service is active
 		   (check box is checked) */
+        if (tx.isModeE()) return;
         if (tx.GetTransmissionStatus(strCPictureName, rCPercent) && CheckBoxEnableData->isChecked())
 		{
 			/* Enable controls */
@@ -715,6 +707,381 @@ void TransmDialog::OnTimerStop()
     CSysTray::SetToolTip(pSysTray, QString(), tr("Stopped"));
 
     EnableAllControlsForSet();
+    updateOutput();
+}
+
+void TransmDialog::initModeE()
+{
+    auto& options = tx.modeEOptions();
+    const auto& service = options.service;
+    // Keep each mode's selections when switching, including a partially edited ID.
+    auto alternatives = [this](QComboBox* box, QStringList items, int index) {
+        connect(RadioButtonRME, &QRadioButton::toggled, this,
+                [box, items, index](bool) mutable {
+            QStringList old;
+            for (int i = 0; i < box->count(); ++i) old.append(box->itemText(i));
+            const int previous = box->currentIndex();
+            box->clear();
+            box->addItems(items);
+            box->setCurrentIndex(index);
+            items = old;
+            index = previous;
+        });
+    };
+    ComboBoxSDCConstellation->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    ComboBoxMSCInterleaver->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    alternatives(ComboBoxMSCConstellation, {"4-QAM", "16-QAM"}, service.qam16);
+    alternatives(ComboBoxMSCProtLev, {"0", "1", "2", "3"}, service.protection);
+    alternatives(ComboBoxSDCConstellation, {"4-QAM  1/2", "4-QAM  1/4"}, service.robustSDC);
+    alternatives(ComboBoxMSCInterleaver, {tr("600 ms")}, 0);
+    auto swapText = [this](QLineEdit* field, QString text) {
+        connect(RadioButtonRME, &QRadioButton::toggled, this, [field, text](bool) mutable {
+            const QSignalBlocker block(field);
+            const auto previous = field->text();
+            field->setText(text);
+            text = previous;
+        });
+    };
+    swapText(LineEditServiceLabel, QString::fromStdString(service.label));
+    swapText(LineEditServiceID, QString::number(service.serviceId,16));
+
+    TextLabelServiceID->setText(tr("Service ID (hex)"));
+    auto bandwidth = new QLabel(tr("100 kHz   ·   192 kS/s I/Q   ·   Zero IF"));
+    GroupBoxBandwidth->layout()->addWidget(bandwidth);
+    auto audio = new QGroupBox(tr("Audio and data"));
+    horizontalLayout_5->addWidget(audio,1);
+    auto form = new QFormLayout(audio);
+    modeEInput = new QComboBox;
+    modeEInput->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    modeEInput->setMinimumContentsLength(18);
+    auto inputRow = new QHBoxLayout;
+    inputRow->addWidget(modeEInput,1);
+    form->addRow(tr("Audio input"),inputRow);
+#ifdef HAVE_LIBSNDFILE
+    auto browse = new QPushButton(tr("Open file…"));
+    inputRow->addWidget(browse);
+    connect(browse,&QPushButton::clicked,this,[this] {
+        const auto path = QFileDialog::getOpenFileName(this,tr("Open mono or stereo audio"));
+        if (!path.isEmpty()) selectAudioFile(path);
+    });
+#endif
+    modeESlide = new QLineEdit(QString::fromStdString(options.slide));
+    modeESlide->setPlaceholderText(tr("Optional PNG or JPEG"));
+    modeESlide->setClearButtonEnabled(true);
+    auto slideRow = new QHBoxLayout;
+    slideRow->addWidget(modeESlide,1);
+    auto chooseSlide = new QPushButton(tr("Choose image…"));
+    slideRow->addWidget(chooseSlide);
+    form->addRow(tr("MOT slideshow"),slideRow);
+    connect(chooseSlide,&QPushButton::clicked,this,[this] {
+        const auto path = QFileDialog::getOpenFileName(this,tr("MOT slideshow"),QString(),
+                                                       tr("Images (*.png *.jpg *.jpeg *.PNG *.JPG *.JPEG)"));
+        if (!path.isEmpty()) modeESlide->setText(path);
+    });
+    connect(modeESlide,&QLineEdit::textChanged,this,&TransmDialog::updateModeEProfile);
+    auto codecRow = new QHBoxLayout;
+    modeECodec = new QComboBox;
+    modeECodec->setAccessibleName(tr("Audio codec"));
+    const auto supported = AACCodecParams::capabilities();
+    aacStereo = supported.stereo;
+    if (tx.CanEncode(CAudioParam::AC_AAC)) {
+        if (supported.sbr) modeECodec->addItem(tr("Automatic"),int(modee::Profile::Auto));
+        modeECodec->addItem(tr("AAC · 48 kHz"),int(modee::Profile::AAC48));
+        modeECodec->addItem(tr("AAC · 24 kHz"),int(modee::Profile::AAC24));
+        if (supported.sbr) modeECodec->addItem(tr("HE-AAC · SBR"),int(modee::Profile::HE));
+        if (supported.ps) modeECodec->addItem(tr("HE-AAC v2 · PS"),int(modee::Profile::HEv2));
+    }
+    if (tx.CanEncode(CAudioParam::AC_xHE_AAC))
+        modeECodec->addItem(tr("xHE-AAC"),int(modee::Profile::XHE));
+    const int selected = modeECodec->findData(int(options.audio.codec));
+    if (selected >= 0) modeECodec->setCurrentIndex(selected);
+    modeEChannels = new QComboBox;
+    modeEChannels->setAccessibleName(tr("Audio channels"));
+    modeEChannels->addItems({tr("Mono"),tr("Stereo")});
+    modeEChannels->setCurrentIndex(options.audio.channels-1);
+    codecRow->addWidget(modeECodec,2);
+    codecRow->addWidget(modeEChannels,1);
+    form->addRow(tr("Audio codec"),codecRow);
+    auto rateRow = new QHBoxLayout;
+    modeEBitrate = new QSpinBox;
+    modeEBitrate->setAccessibleName(tr("Audio bitrate"));
+    modeEBitrate->setRange(0,186);
+    modeEBitrate->setSpecialValueText(tr("Automatic"));
+    modeEBitrate->setSuffix(tr(" kbit/s"));
+    modeEBitrate->setValue(options.audio.kbps);
+    modeEBitrate->setToolTip(tr("Set to zero for automatic bitrate. xHE-AAC uses 2 kbit/s steps."));
+    rateRow->addWidget(modeEBitrate);
+    profile = new QLabel;
+    rateRow->addWidget(profile,1);
+    form->addRow(tr("Target bitrate"),rateRow);
+    capacity = new QLabel;
+    form->addRow(tr("MSC capacity"),capacity);
+    connect(modeECodec,&QComboBox::currentIndexChanged,this,&TransmDialog::updateModeEProfile);
+    connect(modeEChannels,&QComboBox::currentIndexChanged,this,&TransmDialog::updateModeEProfile);
+    connect(modeEBitrate,&QSpinBox::valueChanged,this,&TransmDialog::updateModeEProfile);
+    // Keep the destination and the action together, independent of the
+    // selected parameter tab. The radio config remains the source of truth.
+    auto destinations = new QHBoxLayout;
+    horizontalLayout_8->insertLayout(0,destinations);
+    horizontalLayout_8->setStretchFactor(ButtonStartStop,1);
+#ifdef HAVE_SDR_TX
+    destination = new QComboBox;
+    auto label = new QLabel(tr("&Output"));
+    label->setBuddy(destination);
+    destinations->addWidget(label);
+    destinations->addWidget(destination);
+    destination->addItems({tr("Sound card"),tr("SDR only (no recording)")});
+    connect(destination,qOverload<int>(&QComboBox::activated),this,[this](int index) {
+        const bool radio = index == 1;
+        const bool current = !tx.sdrConfig().device.empty();
+        if (!bIsStarted && radio != current) sdrButton->selectRadio(radio);
+        updateOutput(); // Also restore the selector when setup was cancelled.
+    });
+#endif
+    fileOutput = new QWidget;
+    auto output = new QHBoxLayout(fileOutput);
+    output->setContentsMargins(0,0,0,0);
+    iqPath = new QLineEdit(QString::fromStdString(options.iqFile));
+    iqPath->setPlaceholderText(tr("Output file (*.iq192)"));
+    auto save = new QPushButton(tr("Save as…"));
+    output->addWidget(iqPath);
+    output->addWidget(save);
+    connect(save,&QPushButton::clicked,this,&TransmDialog::chooseIQFile);
+    destinations->addWidget(fileOutput,1);
+    auto showMode = [this, bandwidth, audio, normalHeight = height()](bool enabled) mutable {
+        tx.setModeE(enabled);
+        for (auto button : ButtonGroupBandwidth->buttons()) button->setVisible(!enabled);
+        bandwidth->setVisible(enabled);
+        ComboBoxMSCInterleaver->setEnabled(!enabled);
+        TabWidgetParam->setTabVisible(TabWidgetParam->indexOf(tabMiscellaneous),!enabled);
+        TabWidgetParam->setTabVisible(TabWidgetParam->indexOf(tabOutput),!enabled);
+        ButtonGroupIF->setVisible(!enabled);
+        GroupBoxOutput->setVisible(!enabled);
+        GroupBoxOutputOption->setVisible(!enabled);
+        pSoundCardMenu->menuAction()->setVisible(!enabled);
+        GroupBoxData->setVisible(!enabled);
+        GroupBoxAudio->setVisible(!enabled);
+        TextLabelCurPict->setVisible(!enabled);
+        ProgressBarCurPict->setVisible(!enabled);
+        TextLabelServiceLanguage->setVisible(!enabled);
+        ComboBoxLanguage->setVisible(!enabled);
+        audio->setVisible(enabled);
+        ButtonCodec->setVisible(enabled || iButtonCodecState == 0);
+        ButtonCodec->setEnabled(!enabled || modeECodec->count());
+        if (pAACCodecDlg) pAACCodecDlg->hide();
+        if (enabled) {
+            if (pOpusCodecDlg) pOpusCodecDlg->hide();
+            if (!modeEInput->count()) {
+                std::vector<std::string> names, descriptions;
+                std::string defaultInput;
+                tx.EnumerateInputs(names, descriptions, defaultInput);
+                auto selected = tx.GetInputDevice();
+                if (selected.empty()) selected = defaultInput;
+                for (size_t i = 0; i < names.size(); ++i) {
+                    const auto& name = names[i];
+                    if (name == "-" || name == "-mono" ||
+                        (i < descriptions.size() && descriptions[i] == "file")) continue;
+                    auto device = QString::fromStdString(name);
+                    modeEInput->addItem(device.isEmpty() ? tr("Default sound card") : tr("Live · %1").arg(device),device);
+                    if (name == selected) modeEInput->setCurrentIndex(modeEInput->count()-1);
+                }
+                const auto& file = tx.modeEOptions().file;
+                if (!file.empty()) selectAudioFile(QString::fromStdString(file));
+            }
+            updateModeEProfile();
+        }
+        updateOutput();
+        if (!isMaximized() && !isFullScreen()) {
+            if (enabled) {
+                normalHeight = height();
+                // Wait for the hidden slideshow and text controls to leave
+                // the layout before measuring the remaining service rows.
+                QTimer::singleShot(0,this,[this] {
+                    if (!tx.isModeE() || isMaximized() || isFullScreen()) return;
+                    const int compact = centralwidget->minimumSizeHint().height() +
+                        menuBar()->height() + statusBar()->height() + 12;
+                    if (height() > compact) resize(width(),compact);
+                });
+            } else {
+                resize(width(),normalHeight);
+            }
+        }
+    };
+    connect(RadioButtonRME,&QRadioButton::toggled,this,showMode);
+    showMode(false);
+    if (tx.GetSettings()->Get("command","mode-e",false)) RadioButtonRME->setChecked(true);
+}
+
+void TransmDialog::selectAudioFile(const QString& path)
+{
+    const int previous = modeEInput->findData(path);
+    if (previous >= 0) modeEInput->removeItem(previous);
+    modeEInput->insertItem(0,tr("File · %1").arg(QFileInfo(path).fileName()),path);
+    modeEInput->setItemData(0,true,Qt::UserRole+1);
+    modeEInput->setItemData(0,path,Qt::ToolTipRole);
+    modeEInput->setCurrentIndex(0);
+}
+
+modee::AudioOptions TransmDialog::modeEAudio() const
+{
+    return {modee::Profile(modeECodec->currentData().toInt()),
+            modeEChannels->currentIndex()+1,modeEBitrate->value(),tx.modeEOptions().audio.loudness};
+}
+
+void TransmDialog::updateModeEProfile()
+{
+    if (!tx.isModeE()) return;
+    modee::Programme service;
+    service.qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
+    service.protection = ComboBoxMSCProtLev->currentIndex();
+    service.slideshow = !modeESlide->text().isEmpty();
+    if (!modeECodec->count()) {
+        profile->setText(tr("No DRM audio encoder available"));
+        return;
+    }
+    const auto codec = modeEAudio().codec;
+    const bool ps = codec == modee::Profile::HEv2;
+    const bool monoOnly = !aacStereo && codec != modee::Profile::XHE;
+    if (ps || monoOnly) {
+        QSignalBlocker block(modeEChannels);
+        modeEChannels->setCurrentIndex(ps ? 1 : 0);
+    }
+    modeEChannels->setEnabled(!ps && !monoOnly);
+    const auto audio = modeEAudio();
+    const auto plan = modee::planAudio(service,audio);
+    if (pAACCodecDlg) {
+        if (plan.codec == modee::Profile::XHE) pAACCodecDlg->hide();
+        else pAACCodecDlg->Refresh(audio.parameters(service.qam16),true);
+    }
+    // From an odd value inherited from AAC, the next click must reach an even rate.
+    const bool paired = plan.codec == modee::Profile::XHE && modeEBitrate->value()%2 == 0;
+    modeEBitrate->setSingleStep(paired ? 2 : 1);
+    QString name;
+    switch (plan.codec) {
+    case modee::Profile::HE: name = tr("HE-AAC · 24 kHz + SBR"); break;
+    case modee::Profile::HEv2: name = tr("24 kHz + SBR · parametric stereo"); break;
+    case modee::Profile::XHE: name = tr("xHE-AAC · 48 kHz"); break;
+    case modee::Profile::AAC24: name = tr("AAC · 24 kHz"); break;
+    default: name = tr("AAC · 48 kHz"); break;
+    }
+    profile->setText(plan.error.empty() ? name : QString::fromStdString(plan.error));
+    const int bytes = modee::muxBytes(service.qam16,service.protection);
+    QString status = tr("%1 kbit/s").arg(bytes*0.08,0,'f',2);
+    if (service.slideshow) status += tr(" · %1 MOT").arg(modee::Programme::SlideBytes*0.08,0,'f',2);
+    status += tr(" · Up to %1 kbit/s before codec limits").arg(plan.maximum);
+    capacity->setText(status);
+}
+
+void TransmDialog::updateOutput()
+{
+    bool rf = false;
+#ifdef HAVE_SDR_TX
+    const auto device = QString::fromStdString(tx.sdrConfig().device);
+    rf = !device.isEmpty();
+    destination->setItemText(0,tx.isModeE() ? tr("I/Q file only (no RF)") : tr("Sound card"));
+    destination->setCurrentIndex(rf ? 1 : 0);
+    destination->setToolTip(rf ? device : QString());
+    outputLabel->setText(rf ? tr("Output: %1").arg(device) :
+                         tx.isModeE() ? tr("Output: I/Q file") : tr("Output: Sound card"));
+    outputLabel->setToolTip(device);
+    GroupBoxOutput->setEnabled(!rf);
+    GroupBoxOutputOption->setEnabled(!rf);
+#endif
+    const bool file = tx.isModeE() && !rf;
+    fileOutput->setVisible(file);
+    horizontalLayout_8->setStretch(0,file ? 3 : 0);
+    if (!bIsStarted) {
+        ButtonStartStop->setText(rf ? tr("&Transmit RF") : tx.isModeE() ? tr("&Save I/Q file") : tr("&Start"));
+        if (pActionStartStop) pActionStartStop->setText(ButtonStartStop->text());
+    }
+}
+
+void TransmDialog::chooseIQFile()
+{
+    auto path = QFileDialog::getSaveFileName(this,tr("I/Q output"),iqPath->text(),
+        tr("Dream I/Q (*.iq192)"),nullptr,QFileDialog::DontConfirmOverwrite);
+    if (path.isEmpty()) return;
+    if (!path.endsWith(".iq192")) path += ".iq192";
+    iqPath->setText(path);
+}
+
+bool TransmDialog::prepareModeE()
+{
+    auto& options = tx.modeEOptions();
+    auto& service = options.service;
+    service.label = LineEditServiceLabel->text().toStdString();
+    bool valid;
+    service.serviceId = LineEditServiceID->text().toUInt(&valid,16);
+    if (!valid || service.serviceId < 1 || service.serviceId > 0xffffff) {
+        QMessageBox::warning(this,tr("Service ID"),tr("Enter a hexadecimal ID from 1 to FFFFFF."));
+        return false;
+    }
+    service.qam16 = ComboBoxMSCConstellation->currentIndex() == 1;
+    service.protection = ComboBoxMSCProtLev->currentIndex();
+    service.robustSDC = ComboBoxSDCConstellation->currentIndex() == 1;
+    if (!modeECodec->count()) {
+        QMessageBox::warning(this,tr("Audio codec"),tr("No DRM audio encoder available"));
+        return false;
+    }
+    if (modeEInput->currentIndex() < 0) {
+        QMessageBox::warning(this,tr("Audio input"),tr("Select a live input or an audio file."));
+        return false;
+    }
+    const bool file = modeEInput->currentData(Qt::UserRole+1).toBool();
+    const auto source = modeEInput->currentData().toString().toStdString();
+    options.file = file ? source : "";
+    options.input = file ? "" : source;
+    options.slide = modeESlide->text().toStdString();
+    options.audio = modeEAudio();
+    service.slideshow = !options.slide.empty();
+    const auto plan = modee::planAudio(service,options.audio);
+    if (!plan.error.empty()) {
+        QMessageBox::warning(this,tr("Audio bitrate"),QString::fromStdString(plan.error));
+        return false;
+    }
+    options.iqFile.clear();
+#ifdef HAVE_SDR_TX
+    if (!tx.sdrConfig().device.empty()) return true;
+#endif
+    if (iqPath->text().isEmpty()) chooseIQFile();
+    if (iqPath->text().isEmpty()) return false;
+    if (QFileInfo::exists(iqPath->text()) && QMessageBox::question(this,tr("Replace file"),
+            tr("Replace %1?").arg(iqPath->text())) != QMessageBox::Yes) return false;
+    options.iqFile = iqPath->text().toStdString();
+    return true;
+}
+
+void TransmDialog::prepareNarrowband()
+{
+    int i;
+    /* Set text message */
+    tx.ClearTextMessage();
+
+    for (i = 1; i < vecstrTextMessage.Size(); i++)
+        tx.SetTextMessage(vecstrTextMessage[i]);
+
+    /* Set file names for data application */
+    tx.ClearPicFileNames();
+
+    /* Iteration through table widget items */
+    int count = TreeWidgetFileNames->topLevelItemCount();
+
+    for (i = 0; i <count; i++)
+    {
+        /* Complete file path is in third column */
+        QTreeWidgetItem* item = TreeWidgetFileNames->topLevelItem(i);
+        if (item)
+        {
+            /* Get the file path  */
+            const QString strFileName = item->text(2);
+
+            /* Extract format string */
+            QFileInfo FileInfo(strFileName);
+            const QString strFormat = FileInfo.suffix();
+
+            tx.SetPicFileName(strFileName.toStdString(), strFormat.toStdString());
+        }
+    }
 }
 
 void TransmDialog::OnButtonStartStop()
@@ -736,44 +1103,21 @@ void TransmDialog::OnButtonStartStop()
 		}
 		else
 		{
-			int i;
+            if (tx.isModeE()) {
+                if (!prepareModeE()) return;
+            } else {
+                prepareNarrowband();
+            }
 
-			/* Start transmitter */
-			/* Set text message */
-            tx.ClearTextMessage();
-
-			for (i = 1; i < vecstrTextMessage.Size(); i++)
-                tx.SetTextMessage(vecstrTextMessage[i]);
-
-			/* Set file names for data application */
-            tx.ClearPicFileNames();
-
-			/* Iteration through table widget items */
-			int count = TreeWidgetFileNames->topLevelItemCount();
-
-			for (i = 0; i <count; i++)
-			{
-				/* Complete file path is in third column */
-				QTreeWidgetItem* item = TreeWidgetFileNames->topLevelItem(i);
-				if (item)
-				{
-					/* Get the file path  */
-					const QString strFileName = item->text(2);
-
-					/* Extract format string */
-					QFileInfo FileInfo(strFileName);
-					const QString strFormat = FileInfo.suffix();
-
-                    tx.SetPicFileName(strFileName.toStdString(), strFormat.toStdString());
-				}
-			}
-
+            /* Start transmitter */
+            statusBar()->clearMessage();
             tx.Restart();
 
 			ButtonStartStop->setText(tr("&Stop"));
 			if (pActionStartStop)
 				pActionStartStop->setText(ButtonStartStop->text());
-			CSysTray::SetToolTip(pSysTray, QString(), tr("Transmitting"));
+			CSysTray::SetToolTip(pSysTray, QString(), tx.isModeE() && !tx.modeEOptions().iqFile.empty()
+                ? tr("Saving I/Q file") : tr("Transmitting"));
 
 			DisableAllControlsForSet();
 
@@ -1127,22 +1471,43 @@ void TransmDialog::OnButtonClearAllFileNames()
 
 void TransmDialog::OnButtonCodec()
 {
-	/* Create Codec Dialog if nullptr */
-    if(RadioButtonAAC->isChecked()) {
-        if (!pAACCodecDlg)
-        {
-            const int iShortID = 0; // TODO
-            CParameter& Parameters = *tx.GetParameters();
-            pAACCodecDlg = new AACCodecParams(Settings, Parameters, iShortID, this);
+    const bool wideband = tx.isModeE();
+    const bool xhe = wideband ? modeEAudio().codec == modee::Profile::XHE : RadioButtonXHEAAC->isChecked();
+    if (!xhe && (wideband || RadioButtonAAC->isChecked())) {
+        if (!pAACCodecDlg) {
+            pAACCodecDlg = new AACCodecParams(Settings, this);
+            connect(pAACCodecDlg, &AACCodecParams::parametersChanged, this, [this](const CAudioParam& ap) {
+                if (tx.isModeE()) {
+                    auto audio = modeEAudio();
+                    audio.setAAC(ap, ComboBoxMSCConstellation->currentIndex() == 1);
+                    const QSignalBlocker codecBlock(modeECodec), channelBlock(modeEChannels);
+                    modeECodec->setCurrentIndex(modeECodec->findData(int(audio.codec)));
+                    modeEChannels->setCurrentIndex(audio.channels-1);
+                    updateModeEProfile();
+                } else {
+                    auto& params = *tx.GetParameters();
+                    params.Lock();
+                    auto& audio = params.Service[0].AudioParam;
+                    audio.eAudioMode = ap.eAudioMode;
+                    audio.eAudioSamplRate = ap.eAudioSamplRate;
+                    audio.eSBRFlag = ap.eSBRFlag;
+                    audio.bParamChanged = true;
+                    params.Unlock();
+                }
+            });
         }
-        /* Toggle the visibility */
-        if (pAACCodecDlg)
-        {
-            pAACCodecDlg->Refresh();
-            pAACCodecDlg->Toggle();
+        if (wideband) {
+            updateModeEProfile();
+        } else {
+            auto& params = *tx.GetParameters();
+            params.Lock();
+            const auto audio = params.Service[0].AudioParam;
+            params.Unlock();
+            pAACCodecDlg->Refresh(audio, false);
         }
+        pAACCodecDlg->Toggle();
     }
-    else if (RadioButtonXHEAAC->isChecked()) {
+    else if (xhe) {
         CParameter& parameters = *tx.GetParameters();
         parameters.Lock();
         const int target = parameters.Service[0].AudioParam.iXheLoudness;
@@ -1153,7 +1518,7 @@ void TransmDialog::OnButtonCodec()
         auto* form = new QFormLayout(&dialog);
         auto* channels = new QComboBox(&dialog);
         channels->addItems({tr("Mono"), tr("Stereo")});
-        channels->setCurrentIndex(CheckBoxXHEStereo->isChecked() ? 1 : 0);
+        channels->setCurrentIndex(wideband ? modeEChannels->currentIndex() : int(CheckBoxXHEStereo->isChecked()));
         form->addRow(tr("&Channels"), channels);
         auto* loudness = new QSpinBox(&dialog);
         loudness->setRange(CAudioParam::XHE_MIN_LUFS, CAudioParam::XHE_MAX_LUFS);
@@ -1162,10 +1527,14 @@ void TransmDialog::OnButtonCodec()
         loudness->setToolTip(tr("Target for the live loudness leveler. Dream also signals this value to receivers."));
         form->addRow(tr("&Loudness target"), loudness);
         form->addRow(tr("Sample rate"), new QLabel(tr("48 kHz"), &dialog));
-        form->addRow(tr("Bit rate"), new QLabel(tr("Automatic (DRM capacity)"), &dialog));
-        auto* help = new QLabel(tr("Dream uses mono if stereo does not fit the available bit rate."), &dialog);
-        help->setWordWrap(true);
-        form->addRow(help);
+        if (wideband) {
+            form->addRow(tr("Bit rate"), new QLabel(modeEBitrate->text(), &dialog));
+        } else {
+            form->addRow(tr("Bit rate"), new QLabel(tr("Automatic (DRM capacity)"), &dialog));
+            auto* help = new QLabel(tr("Dream uses mono if stereo does not fit the available bit rate."), &dialog);
+            help->setWordWrap(true);
+            form->addRow(help);
+        }
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -1174,7 +1543,9 @@ void TransmDialog::OnButtonCodec()
             parameters.Lock();
             parameters.Service[0].AudioParam.iXheLoudness = loudness->value();
             parameters.Unlock();
-            CheckBoxXHEStereo->setChecked(channels->currentIndex() == 1);
+            tx.modeEOptions().audio.loudness = loudness->value();
+            if (wideband) modeEChannels->setCurrentIndex(channels->currentIndex());
+            else CheckBoxXHEStereo->setChecked(channels->currentIndex() == 1);
         }
     }
     else if (RadioButtonOPUS->isChecked()) {
@@ -1213,6 +1584,7 @@ void TransmDialog::OnTextChangedSndCrdIF(const QString& strIF)
 
 void TransmDialog::OnTextChangedServiceID(const QString& strID)
 {
+    if (tx.isModeE()) return;
     CParameter& Parameters = *tx.GetParameters();
 
 	if(strID.length()<6)
@@ -1233,6 +1605,7 @@ void TransmDialog::OnTextChangedServiceID(const QString& strID)
 
 void TransmDialog::OnTextChangedServiceLabel(const QString& strLabel)
 {
+    if (tx.isModeE()) return;
     CParameter& Parameters = *tx.GetParameters();
 
 	Parameters.Lock();
@@ -1243,6 +1616,7 @@ void TransmDialog::OnTextChangedServiceLabel(const QString& strLabel)
 
 void TransmDialog::OnComboBoxMSCInterleaverActivated(int iID)
 {
+    if (tx.isModeE()) return;
     CParameter& Parameters = *tx.GetParameters();
 
 	Parameters.Lock();
@@ -1261,6 +1635,7 @@ void TransmDialog::OnComboBoxMSCInterleaverActivated(int iID)
 
 void TransmDialog::OnComboBoxMSCConstellationActivated(int iID)
 {
+    if (tx.isModeE()) { updateModeEProfile(); return; }
     CParameter& Parameters = *tx.GetParameters();
 
 	Parameters.Lock();
@@ -1291,6 +1666,7 @@ void TransmDialog::OnComboBoxMSCConstellationActivated(int iID)
 
 void TransmDialog::OnComboBoxMSCProtLevActivated(int iID)
 {
+    if (tx.isModeE()) { updateModeEProfile(); return; }
     CParameter& Parameters = *tx.GetParameters();
 	Parameters.Lock();
 	Parameters.MSCPrLe.iPartB = iID;
@@ -1326,6 +1702,7 @@ void TransmDialog::UpdateMSCProtLevCombo()
 
 void TransmDialog::OnComboBoxSDCConstellationActivated(int iID)
 {
+    if (tx.isModeE()) return;
     CParameter& Parameters = *tx.GetParameters();
 	Parameters.Lock();
 	switch (iID)
@@ -1360,6 +1737,7 @@ void TransmDialog::OnComboBoxProgramTypeActivated(int iID)
 
 void TransmDialog::OnRadioRobustnessMode(int iID)
 {
+    if (tx.isModeE()) return;
 	iID = -iID - 2; // TODO understand why
     CParameter& Parameters = *tx.GetParameters();
 
@@ -1597,9 +1975,8 @@ void TransmDialog::OnRadioCodec(int iID)
 
 	Parameters.Unlock();
 
-	/* Refresh() locks the parameters itself: only call it after the unlock */
-	if (eNewAudioCoding == CAudioParam::AC_AAC && pAACCodecDlg)
-		pAACCodecDlg->Refresh();
+    if (pAACCodecDlg) pAACCodecDlg->hide();
+    if (pOpusCodecDlg) pOpusCodecDlg->hide();
 }
 
 void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
@@ -1615,26 +1992,34 @@ void TransmDialog::OnCheckBoxXHEStereo(bool bChecked)
 
 void TransmDialog::DisableAllControlsForSet()
 {
-    // xHE-AAC channel and loudness signalling are fixed at encoder startup.
-    if (RadioButtonXHEAAC->isChecked())
+    fileOutput->setEnabled(false);
+#ifdef HAVE_SDR_TX
+    destination->setEnabled(false);
+#endif
+    // Mode E and xHE-AAC signalling are fixed at encoder startup.
+    if (tx.isModeE() || RadioButtonXHEAAC->isChecked()) {
         ButtonCodec->setEnabled(false);
+        if (pAACCodecDlg) pAACCodecDlg->hide();
+    }
 	TabWidgetEnableTabs(TabWidgetParam, false);
 	TabWidgetEnableTabs(TabWidgetServices, false);
 
 	GroupInput->setEnabled(true); /* For run-mode */
-	pSoundCardMenu->SetInputDeviceEnabled(false);
+	pSoundCardMenu->setEnabled(false);
 }
 
 void TransmDialog::EnableAllControlsForSet()
 {
-    if (RadioButtonXHEAAC->isChecked())
-        ButtonCodec->setEnabled(true);
+    fileOutput->setEnabled(true);
+#ifdef HAVE_SDR_TX
+    destination->setEnabled(true);
+#endif
+    ButtonCodec->setEnabled(!tx.isModeE() || modeECodec->count());
 	TabWidgetEnableTabs(TabWidgetParam, true);
 	TabWidgetEnableTabs(TabWidgetServices, true);
 
 	GroupInput->setEnabled(false); /* For run-mode */
-	if (pSoundCardMenu)
-		pSoundCardMenu->SetInputDeviceEnabled(true);
+	pSoundCardMenu->setEnabled(true);
 
 	/* Reset status bars */
 	ProgrInputLevel->setValue(RET_VAL_LOG_0);
@@ -1698,7 +2083,7 @@ void TransmDialog::AddWhatsThisHelp()
 	/* DRM Robustness Mode */
 	const QString strRobustnessMode =
 		tr("<b>DRM Robustness Mode:</b> In a DRM system, "
-		"four possible robustness modes are defined to adapt the system to "
+		"five possible robustness modes are defined to adapt the system to "
 		"different channel conditions. According to the DRM standard:"
 		"<ul><li><i>Mode A:</i> Gaussian channels, with "
 		"minor fading</li><li><i>Mode B:</i> Time "
@@ -1706,13 +2091,14 @@ void TransmDialog::AddWhatsThisHelp()
 		"</li><li><i>Mode C:</i> As robustness mode B, "
 		"but with higher Doppler spread</li><li><i>Mode D:"
 		"</i> As robustness mode B, but with severe delay and "
-		"Doppler spread</li></ul>");
+		"Doppler spread</li><li><i>Mode E:</i> DRM+ in a 100 kHz channel</li></ul>");
 
 	GroupBoxRobustnessMode->setWhatsThis(strRobustnessMode);
 	RadioButtonRMA->setWhatsThis(strRobustnessMode);
 	RadioButtonRMB->setWhatsThis(strRobustnessMode);
 	RadioButtonRMC->setWhatsThis(strRobustnessMode);
 	RadioButtonRMD->setWhatsThis(strRobustnessMode);
+    RadioButtonRME->setWhatsThis(strRobustnessMode);
 
 	/* Bandwidth */
 	const QString strBandwidth =

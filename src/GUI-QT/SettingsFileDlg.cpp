@@ -9,6 +9,7 @@
 
 #include "SettingsFileDlg.h"
 #include "../DrmTransceiver.h"
+#include "../util/Settings.h"
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -65,6 +66,8 @@ struct SSection
 };
 
 const char OnOff[] = TR("0=Off|1=On");
+const char InputChannels[] = TR("0=Left channel|1=Right channel|2=Mix both channels|3=Subtract right from left|4=I/Q positive|"
+        "5=I/Q negative|6=I/Q positive (0 Hz IF)|7=I/Q negative (0 Hz IF)|8=I/Q positive split|9=I/Q negative split");
 const char SampleRates[] = "24000=24000 Hz|48000=48000 Hz|96000=96000 Hz|192000=192000 Hz";
 const char Profiles[] = "A=A|B=B|C=C|D=D|Q=Q|M=M";
 
@@ -87,7 +90,7 @@ const SSection sections[] = {
 const SOption options[] = {
     {"Receiver", "mode", TR("Start in mode"), Choice, TR("0=DRM|1=AM|2=FM"), 0, 0, "0", "--rxmode",
      TR("The receiver mode at the start.")},
-    {"Receiver", "frequency", TR("Frequency (kHz)"), Integer, "", 0, 110000, "0", "-r, --frequency",
+    {"Receiver", "frequency", TR("Frequency (kHz)"), Integer, "", 0, MAX_RF_FREQ, "0", "-r, --frequency",
      TR("The tuned frequency, also written to the log file.")},
     {"Receiver", "snddevin", TR("Signal input device"), InputDevice, "", 0, 0, "", "-I, --snddevin",
      TR("The sound card or SDR which receives the signal.")},
@@ -100,15 +103,18 @@ const SOption options[] = {
     {"Receiver", "sigupratio", TR("Signal upscale ratio"), Choice, "1=1|2=2", 0, 0, "1", "-U, --sigupratio", ""},
     {"Receiver", "sigdownratio", TR("Signal downscale ratio"), Choice, "1=1|2=2", 0, 0, "1", "", ""},
     {"Receiver", "inchansel", TR("Input channel"), Choice,
-     TR("0=Left channel|1=Right channel|2=Mix both channels|3=Subtract right from left|4=I/Q positive|"
-        "5=I/Q negative|6=I/Q positive (0 Hz IF)|7=I/Q negative (0 Hz IF)|8=I/Q positive split|9=I/Q negative split"),
+     InputChannels,
      0, 0, "2", "-c, --inchansel", TR("Which channels of the input carry the signal.")},
+#ifdef USE_SOAPYSDR
+    {"Receiver", "sdrinchansel", TR("SDR input channel"), Choice, InputChannels, 0, 0, "6", "-c, --inchansel",
+     TR("For a DRM30 station centred on the SDR frequency, select I/Q positive (0 Hz IF).")},
+#endif
     {"Receiver", "outchansel", TR("Output channel"), Choice,
      TR("0=Both channels|1=Left only, right muted|2=Right only, left muted|3=Mix to left, right muted|"
         "4=Mix to right, left muted"), 0, 0, "0", "-u, --outchansel", ""},
     {"Receiver", "flipspectrum", TR("Flip input spectrum"), Choice, OnOff, 0, 0, "0", "-p, --flipspectrum", ""},
     {"Receiver", "muteaudio", TR("Mute audio"), Choice, OnOff, 0, 0, "0", "-m, --muteaudio", ""},
-    {"Receiver", "audiogain", TR("Audio gain (dB)"), Integer, "", 0, 24, "0", "", ""},
+    {"Receiver", "audiogain", TR("Audio gain (dB)"), Integer, "", -24, 24, "0", "", ""},
     {"Receiver", "reverb", TR("Reverberation on drop-out"), Choice, OnOff, 0, 0, "1", "-b, --reverb",
      TR("Fades the audio with reverberation when the reception drops out.")},
     {"Receiver", "filter", TR("Bandpass filter"), Choice, OnOff, 0, 0, "0", "-F, --filter",

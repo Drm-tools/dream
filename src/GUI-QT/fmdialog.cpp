@@ -27,6 +27,9 @@
 \******************************************************************************/
 
 #include "fmdialog.h"
+#ifdef USE_SOAPYSDR
+#include "SoapyRxPanel.h"
+#endif
 #include "DialogUtil.h"
 #ifdef HAVE_LIBHAMLIB
 # include "../util-QT/Rig.h"
@@ -50,6 +53,9 @@ FMDialog::FMDialog(CRx& nrx, CSettings& Settings,
 	pFileMenu(pFileMenu), pSoundCardMenu(pSoundCardMenu), eReceiverMode(RM_NONE)
 {
 	setupUi(this);
+#ifdef USE_SOAPYSDR
+    verticalLayout->insertWidget(0, new SoapyRxPanel(rx, centralwidget));
+#endif
 
 	/* Set help text for the controls */
 	AddWhatsThisHelp();

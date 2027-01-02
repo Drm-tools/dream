@@ -44,25 +44,33 @@ MDITxDialog::MDITxDialog(CTx& ntx, QWidget* parent)
     grid->addWidget(pStartStop, row, 2);
     row++;
 
-    grid->addWidget(new QLabel(tr("Output:")), row, 0);
+    tx.setModeE(pSettings && pSettings->Get("command","mode-e",false));
+    grid->addWidget(new QLabel(tx.isModeE() ? tr("I/Q file:") : tr("Output:")), row, 0);
     pOutput = new QComboBox(this);
-    std::vector<std::string> names, descriptions;
-    std::string defaultOutput;
-    tx.EnumerateOutputs(names, descriptions, defaultOutput);
-    const std::string current = tx.GetOutputDevice();
-    bool bFound = current.empty();
-    for (size_t i = 0; i < names.size(); i++) {
-        bFound = bFound || names[i] == current;
-        outputNames.push_back(names[i]);
-        pOutput->addItem(QString::fromStdString(descriptions[i].empty() ? names[i] : descriptions[i]));
-        if (names[i] == current || (current.empty() && names[i] == defaultOutput))
-            pOutput->setCurrentIndex(int(i));
-    }
-    if (!bFound) {
-        /* a device which was given on the command line and is not on the list, like "-" for stdout */
-        outputNames.push_back(current);
-        pOutput->addItem(QString::fromStdString(current));
-        pOutput->setCurrentIndex(pOutput->count() - 1);
+    if (tx.isModeE()) {
+        setWindowTitle(tr("Dream - DRM+ MDI modulator"));
+        pOutput->setEditable(true);
+        pOutput->lineEdit()->setPlaceholderText(tr("Output file (.iq192)"));
+        pOutput->setEditText(QString::fromStdString(tx.modeEOptions().iqFile));
+    } else {
+        std::vector<std::string> names, descriptions;
+        std::string defaultOutput;
+        tx.EnumerateOutputs(names, descriptions, defaultOutput);
+        const std::string current = tx.GetOutputDevice();
+        bool bFound = current.empty();
+        for (size_t i = 0; i < names.size(); i++) {
+            bFound = bFound || names[i] == current;
+            outputNames.push_back(names[i]);
+            pOutput->addItem(QString::fromStdString(descriptions[i].empty() ? names[i] : descriptions[i]));
+            if (names[i] == current || (current.empty() && names[i] == defaultOutput))
+                pOutput->setCurrentIndex(int(i));
+        }
+        if (!bFound) {
+            /* a device which was given on the command line and is not on the list, like "-" for stdout */
+            outputNames.push_back(current);
+            pOutput->addItem(QString::fromStdString(current));
+            pOutput->setCurrentIndex(pOutput->count() - 1);
+        }
     }
     grid->addWidget(pOutput, row, 1, 1, 2);
     row++;
@@ -132,7 +140,13 @@ void MDITxDialog::OnStartStop()
     CSettings* pSettings = tx.GetSettings();
     if (pSettings != nullptr)
         pSettings->Put("Transmitter", "mdiaddress", addr);
-    tx.SetMDIInput(addr);
+    if (tx.isModeE()) {
+        auto& options = tx.modeEOptions();
+        options.mdi = addr;
+        options.iqFile = pOutput->isEnabled() ? pOutput->currentText().toStdString() : std::string();
+    } else {
+        tx.SetMDIInput(addr);
+    }
     tx.Restart();
     bStarted = true;
     pStartStop->setText(tr("&Stop"));
@@ -164,6 +178,7 @@ void MDITxDialog::OnTimer()
         return;
     }
     if (bRunning) {
+        if (tx.isModeE() && !tx.mdiStarted()) return;
         pState->setText(tr("Transmitting"));
         pChannel->setText(QString::fromStdString(tx.MDIChannel()));
         pCounters->setText(QString::fromStdString(tx.MDIStatus()));

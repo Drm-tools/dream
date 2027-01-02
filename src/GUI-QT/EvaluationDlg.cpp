@@ -27,6 +27,8 @@
 \******************************************************************************/
 
 #include "EvaluationDlg.h"
+#include "../modee/Evaluation.h"
+#include "../tables/TableFAC.h"
 #include "DialogUtil.h"
 #ifdef HAVE_LIBHAMLIB
 # include "../util-QT/Rig.h"
@@ -268,7 +270,7 @@ void systemevalDlg::UpdateControls()
     CheckBoxModiMetric->setChecked(rx.isIntefererConsiderationEnabled());
     CheckBoxMuteAudio->setChecked(rx.isAudioMuted());
     SliderAudioGain->setValue(rx.GetAudioGain());
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(rx.GetAudioGain()));
+    LabelAudioGainValue->setText(QString(rx.GetAudioGain() > 0 ? "+%1 dB" : "%1 dB").arg(rx.GetAudioGain()));
     CheckBoxFlipSpec->setChecked(rx.isSpectrumFlipped());
 
     CheckBoxSaveAudioWave->setChecked(rx.isWriteWaveFile());
@@ -308,8 +310,7 @@ void systemevalDlg::eventShow(QShowEvent*)
     }
 
     /* Update controls */
-    UpdateControls();
-
+    OnTimer();
     /* Activate real-time timer */
     Timer.start(GUI_CONTROL_UPDATE_TIME);
 
@@ -358,7 +359,7 @@ void systemevalDlg::eventHide(QHideEvent*)
     vecpDRMPlots.clear();
 
     /* Store current plot type */
-    putSetting("plottype", QString::fromLocal8Bit(ECharTypeToPlotName(eCurCharType).c_str()));
+    putSetting(wide ? "modeeplottype" : "plottype", QString::fromLocal8Bit(ECharTypeToPlotName(eCurCharType).c_str()));
 }
 
 void systemevalDlg::UpdateDisplayColor(const QColor& color)
@@ -401,7 +402,7 @@ void systemevalDlg::OnCustomContextMenuRequested(const QPoint& p)
 {
 	QModelIndex index = chartSelector->indexAt(p);
     /* Make sure we have a non root item */
-    if (index.parent() != QModelIndex())
+    if (index.parent() != QModelIndex() && (index.flags() & Qt::ItemIsEnabled))
     {
         /* Popup the context menu */
         eNewCharType = CDRMPlot::ECharType(index.data(Qt::UserRole).toInt());
@@ -494,9 +495,88 @@ void systemevalDlg::SetStatus(CMultColorLED* LED, ETypeRxStatus state)
     }
 }
 
+void systemevalDlg::setModeE(bool enabled)
+{
+    if (wide == enabled) return;
+    putSetting(wide ? "modeeplottype" : "plottype", QString::fromStdString(ECharTypeToPlotName(eCurCharType)));
+    wide = enabled;
+    for (QTreeWidgetItemIterator it(chartSelector,QTreeWidgetItemIterator::NoChildren); *it; ++it) {
+        const auto type = CDRMPlot::ECharType((*it)->data(0,Qt::UserRole).toInt());
+        (*it)->setDisabled(wide && !CDRMPlot::supportsModeE(type));
+    }
+    const auto saved = getSetting(wide ? "modeeplottype" : "plottype",QString());
+    auto type = PlotNameToECharType(saved.toStdString());
+    if (wide && (saved.isEmpty() || !CDRMPlot::supportsModeE(type))) type = CDRMPlot::INPUT_SIG_PSD;
+    chartSelector->setCurrentItem(FindItemByECharType(type));
+    const bool adjustable = !wide && !rx.inputIsRSCI();
+    for (auto group : {ButtonGroupChanEstTimeInt, ButtonGroupChanEstFreqInt,
+                       ButtonGroupTimeSyncTrack, GroupBoxInterfRej})
+        group->setEnabled(adjustable);
+    SliderNoOfIterations->setEnabled(adjustable);
+    CheckBoxFlipSpec->setEnabled(adjustable);
+    CheckBoxReverb->setEnabled(!wide);
+    CheckBoxWriteLog->setEnabled(!wide);
+    CheckBoxSaveAudioWave->setEnabled(!wide);
+    TextLabelLEDMSCCRC->setText(wide ? tr("MSC service") : tr("MSC CRC:"));
+    TextLabelLEDIOInterface->setText(wide ? tr("I/Q input") : tr("I/O Interface:"));
+    TextNumOfIterations->setEnabled(adjustable);
+    TextFreqOffset->setText(wide ? tr("Carrier offset") : tr("DC Frequency of DRM Signal:"));
+    TextSampFreqOffset->setText(wide ? tr("Peak input level") : tr("Sample Frequency Offset:"));
+    TextWiener->setText(wide ? tr("FAC / SDC / MSC frames") : tr("Doppler / Delay:"));
+    FACTimeDateL->setText(wide ? tr("Audio frames / errors") : tr("Received time - date:"));
+    TextSNRText->setToolTip(wide ? tr("Estimated from the cyclic prefix and its repetition") : QString());
+    if (isVisible()) OnTimer();
+}
+
+void systemevalDlg::updateModeE()
+{
+    const auto& p = rx.modeEProgress;
+    const auto& e = p.status.evaluation;
+    const bool locked = p.status.frame >= 0 && e;
+    const auto sync = locked ? RX_OK : NOT_PRESENT;
+    SetStatus(LEDFAC,sync);
+    SetStatus(LEDTimeSync,sync);
+    SetStatus(LEDFrameSync,sync);
+    SetStatus(LEDSDC,!locked || e->sdc.empty() ? NOT_PRESENT : e->sdcOK ? RX_OK : CRC_ERROR);
+    SetStatus(LEDMSC,rx.modeEMSC);
+    SetStatus(LEDIOInterface,e ? RX_OK : NOT_PRESENT);
+
+    const QString missing = QStringLiteral("---");
+    auto db = [&](double value) {
+        return std::isfinite(value) ? tr("%1 dB").arg(value,0,'f',1) : missing;
+    };
+    ValueSNR->setText(locked ? db(e->snr) : missing);
+    ValueMERWMER->setText(locked ? db(e->wmer) + " / " + db(e->mer) : missing);
+    ValueFreqOffset->setText(locked ? tr("%1 Hz").arg(p.status.offsetHz,0,'f',2) : missing);
+    ValueSampFreqOffset->setText(e ? tr("%1 dBFS").arg(p.status.levelDb,0,'f',1) : missing);
+    ValueWiener->setText(tr("%1 / %2 / %3").arg(p.fac).arg(p.sdc).arg(p.msc));
+    FACDRMModeBWV->setText(tr("E / 100 kHz"));
+    FACInterleaverDepthV->setText(tr("600 ms"));
+    FACSDCMSCModeV->setText(locked ? tr("4-QAM (%1) / %2-QAM")
+        .arg(e->robustSDC ? tr("robust") : tr("standard")).arg(p.mux.qam16 ? 16 : 4) : missing);
+    FACCodeRateV->setText(locked && e->haveMux ?
+        tr("%1 / %2").arg(p.mux.protectionB).arg(p.mux.protectionA) : missing);
+    FACNumServicesV->setText(missing);
+    if (locked) {
+        for (int audio = 0; audio <= 4; ++audio)
+            for (int data = 0; data <= 4; ++data)
+                if (iTableNumOfServices[audio][data] == e->services)
+                    FACNumServicesV->setText(tr("Audio: %1 / Data: %2").arg(audio).arg(data));
+    }
+    FACTimeDateV->setText(tr("%1 / %2").arg(p.audio).arg(p.errors));
+}
+
 void systemevalDlg::OnTimer()
 {
     CParameter& Parameters = *(rx.GetParameters());
+    if (wide) {
+        updateModeE();
+        Parameters.Lock();
+        UpdateGPS(Parameters);
+        Parameters.Unlock();
+        UpdateControls();
+        return;
+    }
 
     Parameters.Lock();
 
@@ -923,7 +1003,7 @@ void systemevalDlg::OnCheckBoxMuteAudio()
 void systemevalDlg::OnSliderAudioGain(int iDb)
 {
     rx.SetAudioGain(iDb);
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(iDb));
+    LabelAudioGainValue->setText(QString(iDb > 0 ? "+%1 dB" : "%1 dB").arg(iDb));
 }
 
 void systemevalDlg::OnCheckBoxReverb()

@@ -43,6 +43,7 @@ public:
     virtual int Encode(CVector<_SAMPLE>& vecsEncInData, unsigned long lNumSampEncIn, CVector<uint8_t>& vecsEncOutData, unsigned long lMaxBytesEncOut);
     virtual void EncClose();
     virtual void EncSetBitrate(int iBitRate);
+    int EncGetBitrate() const override;
     virtual void EncUpdate(CAudioParam&) {}
     virtual std::string fileName(const CParameter&) const { return ""; }
 

@@ -55,7 +55,7 @@ For qmake, expose the installed `faac` and `faad3` pkg-config files and add
 `CONFIG+=faac3`. The native option replaces the legacy AAC library loader.
 
 Use the existing AAC controls or set `codec=AAC` in the transmitter service.
-The signalled `audiosamplerate` is the 12 or 24 kHz AAC core rate.
+For Modes A–D, `audiosamplerate` signals a 12 or 24 kHz AAC core rate.
 
 | Profile | audiomode | sbr | PCM rate | Samples per channel |
 | --- | --- | --- | --- | --- |
@@ -63,10 +63,21 @@ The signalled `audiosamplerate` is the 12 or 24 kHz AAC core rate.
 | HE-AAC v1 | mono or stereo | 1 | 24 or 48 kHz | 1920 |
 | HE-AAC v2 | pstereo | forced on | 24 or 48 kHz | 1920 |
 
-Use a 24 kHz core for regular stereo. If the FAAC build lacks PS, Dream
+For regular stereo in Modes A–D, use a 24 kHz core. If the FAAC build lacks PS, Dream
 uses regular stereo with a 24 kHz core. If it lacks SBR, Dream uses AAC-LC.
 The SDC follows the profile used for transmission. FAAD3 receives all three
 profiles when its SBR and PS decoders are enabled.
+
+For Mode E, use `--mode-e-codec aac` for 48 kHz AAC-LC or
+`--mode-e-codec aac24` for 24 kHz AAC-LC. The 48 kHz option requires
+[FAAC and FAAD3 with Mode E support](https://github.com/Drm-tools/faac/commit/dd0ff165dc2dd99cc5cd832fb23ad9d35e4fbf6e).
+Dream primes the encoder with silence before consuming programme audio.
+The current FAAC encoder buffers two frames, adding 40 ms at 48 kHz or
+80 ms at 24 kHz. Each Mode E audio superframe still spans 200 ms.
+
+To test native Mode E transmission and reception, add
+`-DENABLE_MODE_E_TESTS=ON` to the native build above, rebuild and run
+`ctest --test-dir build/native -R modee_faac --output-on-failure`.
 
 To cross-check both directions and FDK priority, add `-DENABLE_VENDORED_FDK=ON`
 and `-DENABLE_CODEC_TESTS=ON` to the CMake invocation above, rebuild and run
@@ -88,7 +99,16 @@ Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
 the live loudness target. Dream passes this target to the encoder and signals
 the same level to receivers in the DRM static configuration. In the service
 section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
-Missing or invalid values use -23 LUFS.
+Missing or invalid values use -20 LUFS in DRM30 and DRM+. Existing
+settings, including an explicit -23 LUFS, keep their selected target.
+
+The xHE-AAC live leveler works in both DRM30 and DRM+. The AAC-LC and
+HE-AAC encoders do not apply this target. A loud source can therefore play
+back louder on HE-AAC than on xHE-AAC. For a coverage comparison, use
+the same input, codec, channel configuration and playback gain in both
+modes. Allow the live leveler to settle before comparing loudness. When
+broadcasting with different codecs, match programme loudness before
+encoding and leave peak headroom.
 
 The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
 left after signalling and framing. If stereo cannot fit, Dream retries in mono.

@@ -2,7 +2,7 @@ Source: dream
 Section: hamradio
 Priority: optional
 Maintainer: Julian Cable <julian.cable@yahoo.com>
-Build-Depends: debhelper-compat (= 13), cmake (>= 3.18), ninja-build, pkg-config,
+Build-Depends: debhelper-compat (= 13), cmake (>= 3.18), ninja-build, pkg-config, python3:native <!nocheck>,
  qt6-base-dev (>= 6.4), qt6-base-dev-tools, qt6-webengine-dev,
  zlib1g-dev, libhamlib-dev, libpulse-dev, libfftw3-dev, libopus-dev,
  libsndfile1-dev, libspeexdsp-dev, libgps-dev, libpcap-dev,

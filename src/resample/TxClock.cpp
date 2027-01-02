@@ -52,21 +52,26 @@ void CTxStereoResampler::Init(int blockSamples)
     outR.Init(n + n / 500 + 2);
 }
 
-void CTxStereoResampler::Push(const CVector<short>& block, _REAL offset)
+void CTxStereoResampler::Resample(_REAL offset)
 {
-    for (int i = 0; i < inL.Size(); ++i) {
-        inL[i] = block[2 * i];
-        inR[i] = block[2 * i + 1];
-    }
     const int n = left.Resample(&inL, &outL, 1 + offset);
     right.Resample(&inR, &outR, 1 + offset);
     for (int i = 0; i < n; ++i) {
-        fifo.push_back(Real2Sample(outL[i]));
-        fifo.push_back(Real2Sample(outR[i]));
+        fifo.push_back(outL[i]);
+        fifo.push_back(outR[i]);
     }
 }
 
 bool CTxStereoResampler::Pop(CVector<short>& frame)
+{
+    if (fifo.size() < frame.size())
+        return false;
+    std::transform(fifo.begin(), fifo.begin() + frame.size(), frame.begin(), Real2Sample);
+    Discard(frame.size());
+    return true;
+}
+
+bool CTxStereoResampler::Pop(CVector<float>& frame)
 {
     if (fifo.size() < frame.size())
         return false;

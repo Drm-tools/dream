@@ -145,8 +145,12 @@ void CTagItemDecoderRobMod::DecodeTag(CVector<_BINARY>& vecbiTag, const int iLen
 	if (iLen != 8)
 		return; // TODO: error handling!!!!!!!!!!!!!!!!!!!!!!
 
-	switch (vecbiTag.Separate(8))
+	const auto mode = vecbiTag.Separate(8);
+	modeE = mode == 4;
+	switch (mode)
 	{
+	default:
+		return;
 	case 0:
 		/* Robustness mode A */
 		eRobMode = RM_ROBUSTNESS_MODE_A;
