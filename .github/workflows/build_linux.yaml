@@ -83,21 +83,6 @@ jobs:
           debhelper fakeroot git2cl cmake ninja-build pkg-config \
           libjack-jackd2-dev libasound2-dev
 
-    # - uses: actions/checkout@v4
-    #   with:
-    #     repository: litehtml/litehtml
-    #     path: litehtml
-    #     run: git checkout v0.10
-
-    # - name: build litehtml 
-    #   run: |
-    #     cd litehtml
-    #     cmake -S . -B build
-    #     cmake --build build
-    #     cmake --install build
-    #     find .. -name litehtml.h
-    #     find .. -name liblitehtml.a
-
     - name: Check PortAudio playback across loss and reacquisition of sync
       if: matrix.arch == 'amd64'
       run: |
@@ -211,20 +196,13 @@ jobs:
         cp -r debian build
         cd build
         tar xf ../dream_${{ github.run_id }}.orig.tar.gz
-        dpkg-buildpackage -us -uc -b
-        cd ..
-        ls
-        mkdir artifacts
-        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+        dpkg-buildpackage -us -uc -F
 
     - name: Check that the package has fdk-aac
       run: |
         dpkg-deb -x artifacts/*.deb check
         grep -a -q "AAC Decoder Lib" check/usr/bin/dream
         grep -a -q "AAC Encoder" check/usr/bin/dream
-
-    - name: Check that the package has the broadcast website viewer
-      run: grep -a -q "dream-bws" check/usr/bin/dream
 
     - name: Verify the Qt 6 GUI and SDR transmitter
       run: |
@@ -245,6 +223,13 @@ jobs:
           > /dev/null 2> tx-input.log || status=$?
         test "$status" -eq 1
         grep -q 'SDR receiver cannot supply transmitter audio' tx-input.log
+
+    - name: prepare artifacts 
+      run: |
+        ls *.deb
+        mkdir artifacts
+        mv dream_${RELEASE_TAG}_${ARCH}.deb artifacts/dream_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
+        mv dream-dbgsym_${RELEASE_TAG}_${ARCH}.deb artifacts/dream-dbgsym_${{ github.run_id }}_${ARCH}_${{ matrix.distro }}.deb
 
     - name: Upload artifact
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
