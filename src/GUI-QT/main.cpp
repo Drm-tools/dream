@@ -5,7 +5,7 @@
  * Author(s):
  *	Volker Fischer, Stephane Fillod
  *
- * Description:
+ * Description: start of dream_rx and dream_tx, see main.h
  *
  * 11/10/2004 Stephane Fillod
  *	- QT translation
@@ -31,145 +31,22 @@
 #include <csignal>
 #include <iostream>
 #include <QTranslator>
-#include <QThread>
 #include <QApplication>
 #include <QCoreApplication>
-#include <QMessageBox>
 #include <string>
 #include "../GlobalDefinitions.h"
-#include "../DrmReceiver.h"
-#include "../DrmTransmitter.h"
-#include "../DrmSimulation.h"
 #include "../util/Settings.h"
-#include "fdrmdialog.h"
-#include "TransmDlg.h"
-#include "MDITxDlg.h"
-#ifdef QT_WEBENGINEWIDGETS_LIB
-#include "BWSViewer.h"
-#endif
+#include "main.h"
 #include "DialogUtil.h"
 
 using namespace std;
 
-#ifdef HAVE_LIBHAMLIB
-#include "../util-QT/Rig.h"
-#endif
 #ifdef USE_OPENSL
 #include <SLES/OpenSLES.h>
 SLObjectItf engineObject = nullptr;
 #endif
 
-#include "../main-Qt/crx.h"
-#include "../main-Qt/ctx.h"
-
-CTRx *trx;
-
-class Worker: public QThread
-{
-    public:
-    Worker(CTRx* ntrx):trx(ntrx) {
-      trx->moveToThread(this);
-    }
-    void run() override { trx->run(); }
-    private:
-    CTRx* trx;
-};
-
-void guirx(CSettings &Settings, QApplication &app) {
-  CDRMReceiver DRMReceiver(&Settings);
-
-  /* First, initialize the working thread. This should be done in an extra
-     routine since we cannot 100% assume that the working thread is
-     ready before the GUI thread */
-
-#ifdef HAVE_LIBHAMLIB
-  CRig rig(DRMReceiver.GetParameters());
-  rig.LoadSettings(Settings); // must be before DRMReceiver for G313
-#endif
-  trx = new CRx(DRMReceiver);
-  Worker worker(trx);
-
-#ifdef HAVE_LIBHAMLIB
-  DRMReceiver.SetTuner(&rig);
-
-  if (DRMReceiver.GetDownstreamRSCIOutEnabled()) {
-    rig.subscribe();
-  }
-  FDRMDialog mainDlg(dynamic_cast<CRx*>(trx), Settings, rig);
-#else
-  FDRMDialog mainDlg(dynamic_cast<CRx*>(trx), Settings);
-#endif
-  // Destroy child windows (including WebEngine pages) before QApplication exits.
-  trx->LoadSettings(); // load settings after GUI initialised so LoadSettings
-                     // signals get captured
-
-  /* Start working thread */
-  worker.start();
-
-  /* Set main window */
-  app.exec();
-  static_cast<CRx*>(trx)->Stop();
-  worker.wait();
-
-#ifdef HAVE_LIBHAMLIB
-  if (DRMReceiver.GetDownstreamRSCIOutEnabled()) {
-    rig.unsubscribe();
-  }
-  rig.SaveSettings(Settings);
-#endif
-  trx->SaveSettings();
-}
-
-void consolerx(CSettings &Settings, QCoreApplication &app) {
-
-  CDRMSimulation DRMSimulation;
-  DRMSimulation.SimScript();
-
-  CDRMReceiver DRMReceiver(&Settings);
-  DRMReceiver.LoadSettings();
-
-  trx = new CRx(DRMReceiver);
-  Worker worker(trx);
-
-  QObject::connect(&worker, SIGNAL(finished()), &app, SLOT(quit()), Qt::QueuedConnection);
-
-  worker.start();
-  app.exec(); 
-  trx->SaveSettings();
-}
-
-bool txgc(CSettings &Settings, QCoreApplication &app, bool gui = true)
-{
-  CDRMTransmitter DRMTransmitter(&Settings);
-  trx = new CTx(DRMTransmitter);
-  Worker worker(trx);
-  QObject::connect(&worker, SIGNAL(finished()), &app, SLOT(quit()), Qt::QueuedConnection);
-  if (gui && !Settings.Get("command", "mdiin", string()).empty()) {
-    /* MDI input (--mdiin): the transmitter has nothing to set up, a simple window */
-    dynamic_cast<CTx*>(trx)->SetWaitForStart(true);
-    trx->LoadSettings();
-    MDITxDialog *pMdiDlg = new MDITxDialog(*dynamic_cast<CTx*>(trx));
-    pMdiDlg->show();
-  } else if (gui) {
-    dynamic_cast<CTx*>(trx)->SetWaitForStart(true); // transmit only after the Start button
-    TransmDialog *pMainDlg = new TransmDialog(*dynamic_cast<CTx*>(trx));
-    trx->LoadSettings(); // load settings after GUI initialised so LoadSettings
-                       // signals get captured
-    pMainDlg->show();
-  } else {
-    trx->LoadSettings();
-  }
-  worker.start();
-  app.exec();
-  if (gui) {
-    dynamic_cast<CTx*>(trx)->Quit();
-    worker.wait();
-  }
-  trx->SaveSettings();
-  return DRMTransmitter.GetLastError().empty();
-}
-
-void platform_init(QCoreApplication &app) {
+static void platform_init(QCoreApplication &app) {
 #ifdef _WIN32
   /* Initialize Winsock */
   WSADATA wsaData;
@@ -197,40 +74,29 @@ int main(int argc, char **argv) {
 
   /* Load and install multi-language support (if available) */
   QTranslator translator(nullptr);
-  CSettings Settings;
+  CSettings Settings(program);
 
   try {
 
     Settings.Load(argc, argv);
     bool gui = (Settings.Get("command", "gui", string()) == "true");
-    string mode = Settings.Get("command", "mode", string());
+    const bool help = Settings.Get("command", "mode", string()) == "help";
 
-#if defined(__unix__) && !defined(__APPLE__)
-    /* no display (a server, a ssh session): the MDI modulator needs no window, use the console */
-    if (gui && mode == "transmit" && !Settings.Get("command", "mdiin", string()).empty() &&
-        getenv("DISPLAY") == nullptr && getenv("WAYLAND_DISPLAY") == nullptr)
-      gui = false;
-#endif
+    Prepare(Settings, gui);
 
     if (gui) {
-#ifdef QT_WEBENGINEWIDGETS_LIB
-      BWSViewer::RegisterUrlScheme();
-#endif
       QApplication app(argc, argv);
       platform_init(app);
 
       if (translator.load("dreamtr"))
         app.installTranslator(&translator);
 
-      if (mode == "receive") {
-        guirx(Settings, app);
-      } else if (mode == "transmit") {
-        txgc(Settings, app);
-      } else {
-        CHelpUsage HelpUsage(Settings.UsageArguments(), argv[0]);
+      if (help) {
+        CHelpUsage HelpUsage(Settings.UsageArguments().c_str(), argv[0]);
         app.exec();
         exit(0);
       }
+      Run(Settings, app, true);
     } else {
       QCoreApplication app(argc, argv);
       platform_init(app);
@@ -238,12 +104,7 @@ int main(int argc, char **argv) {
       if (translator.load("dreamtr"))
         app.installTranslator(&translator);
 
-      if (mode == "receive") {
-        consolerx(Settings, app);
-      } else if (mode == "transmit") {
-        if (!txgc(Settings, app, false))
-          return 1;
-      } else {
+      if (help) {
         string usage(Settings.UsageArguments());
         for (;;) {
           size_t pos = usage.find("$EXECNAME");
@@ -254,6 +115,8 @@ int main(int argc, char **argv) {
         cerr << usage << endl << endl;
         exit(0);
       }
+      if (!Run(Settings, app, false))
+        return 1;
     }
   }
   catch (CGenErr GenErr) {

@@ -38,7 +38,8 @@ BuildRequires:  pkgconfig(zlib)
 Digital Radio Mondiale (DRM) is the digital radio standard for
 the long, medium and short wave ranges.
 
-Dream is an open source software implementation of a DRM receiver.
+Dream is an open source software implementation of a DRM receiver, dream_rx,
+and a DRM transmitter, dream_tx.
 
 
 %prep
@@ -65,12 +66,18 @@ cp -p libs/fdk-aac/NOTICE NOTICE.fdk-aac
 %files
 %license COPYING NOTICE.fdk-aac
 %doc AUTHORS ChangeLog.md README.md docs/TRANSMIT-AAC.md
-%{_bindir}/dream
-%{_mandir}/man1/dream.1*
+%{_bindir}/dream_rx
+%{_bindir}/dream_tx
+%{_mandir}/man1/dream_rx.1*
+%{_mandir}/man1/dream_tx.1*
 
 %changelog
 * Wed Dec 30 2026 Dream developers <https://github.com/Drm-tools/dream> - 2.4.0~pre0-1
  - Moved to GitHub from SourceForge
+ - The receiver and the transmitter are separate programs: dream is now
+   dream_rx, and dream -t is now dream_tx. Each has only its own command line
+   options. Each has its own settings file,
+   dream_rx.ini and dream_tx.ini. They start with the settings of Dream.ini.
  - Transmitter
    - AAC, HE-AAC, HE-AAC v2 and xHE-AAC encoders, using the DRM fork of fdk-aac (#54)
    - optional AAC encoder and decoder from FAAC and FAAD3 (#100)

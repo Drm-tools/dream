@@ -82,7 +82,7 @@ jobs:
         New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
         lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:hamlib-w64-4.6.5/lib/hamlib.lib
 
-    - name: Build Qt 6 GUI and standalone console
+    - name: Build Qt 6 GUI and standalone console programs
       shell: pwsh
       run: |
         $vcpkg = "$Env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
@@ -105,9 +105,11 @@ jobs:
         cmake --build cli --parallel 4
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         mkdir release
-        copy gui/dream.exe release/dream.exe
-        copy cli/dream.exe release/cdream.exe
-        windeployqt --release --dir release release/dream.exe
+        foreach ($program in 'dream_rx', 'dream_tx') {
+          copy "gui/$program.exe" "release/$program.exe"
+          copy "cli/$program.exe" "release/c$program.exe"
+        }
+        windeployqt --release --dir release release/dream_rx.exe release/dream_tx.exe
 
     - name: Copy DLLs to release folder
       run: |
@@ -116,22 +118,28 @@ jobs:
         copy COPYING release/COPYING.txt
         copy libs/fdk-aac/NOTICE release/NOTICE.fdk-aac.txt
 
-    - name: Check that both programs have fdk-aac and SDR TX
+    - name: Check that the programs have fdk-aac and SDR TX
       shell: pwsh
       run: |
-        foreach ($exe in 'release/dream.exe', 'release/cdream.exe') {
-          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
-          foreach ($s in 'AAC Decoder Lib', 'AAC Encoder') {
-            if (!$text.Contains($s)) { throw "$exe is built without fdk-aac: no '$s'" }
+        $required = @{
+          'dream_rx' = @('AAC Decoder Lib')
+          # the name of an option is in both programs, its help text only with SDR TX
+          'dream_tx' = @('AAC Encoder', 'send I/Q to SoapySDR')
+        }
+        foreach ($program in $required.Keys) {
+          foreach ($exe in "release/$program.exe", "release/c$program.exe") {
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
+            foreach ($s in $required[$program]) {
+              if (!$text.Contains($s)) { throw "$exe is not complete: no '$s'" }
+            }
           }
-          if (!$text.Contains('--sdr-tx')) { throw "$exe is built without SDR TX" }
         }
 
     - name: Check that the broadcast website viewer is complete
       shell: pwsh
       run: |
-        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'release/dream.exe')))
-        if (!$text.Contains('dream-bws')) { throw 'dream.exe is built without the website viewer' }
+        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'release/dream_rx.exe')))
+        if (!$text.Contains('dream-bws')) { throw 'dream_rx.exe is built without the website viewer' }
         foreach ($f in 'Qt6WebEngineCore.dll', 'QtWebEngineProcess.exe', 'resources/icudtl.dat', 'resources/qtwebengine_resources.pak') {
           if (!(Test-Path "release/$f")) { throw "release/$f is missing" }
         }

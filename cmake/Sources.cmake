@@ -1,4 +1,4 @@
-target_sources(dream PRIVATE
+target_sources(dream_core PRIVATE
     src/AMDemodulation.cpp
     src/AMSSDemodulation.cpp
     src/DataIO.cpp
@@ -121,42 +121,57 @@ target_sources(dream PRIVATE
 )
 
 if(USE_QT)
-    target_sources(dream PRIVATE
+    target_sources(dream_core PRIVATE src/MDI/PacketSocketHTTP.cpp)
+
+    # Windows and helpers of both programs, compiled for each of them
+    set(DREAM_GUI_SOURCES
         src/GUI-QT/res/icons.qrc
-        src/GUI-QT/AACCodecParams.cpp
-        src/GUI-QT/AnalogDemDlg.cpp
         src/GUI-QT/CWindow.cpp
-        src/GUI-QT/DRMPlot.cpp
         src/GUI-QT/DialogUtil.cpp
+        src/GUI-QT/Gauges.cpp
+        src/GUI-QT/GraphWidget.cpp
+        src/GUI-QT/MultColorLED.cpp
+        src/GUI-QT/SettingsFileDlg.cpp
+        src/GUI-QT/SoundCardSelMenu.cpp
+        src/GUI-QT/main.cpp
+        src/main-Qt/ctrx.cpp
+        src/util-QT/Util.cpp
+    )
+    target_sources(dream_rx PRIVATE
+        ${DREAM_GUI_SOURCES}
+        src/GUI-QT/AnalogDemDlg.cpp
+        src/GUI-QT/DRMPlot.cpp
         src/GUI-QT/EPGDlg.cpp
         src/GUI-QT/EvaluationDlg.cpp
-        src/GUI-QT/Gauges.cpp
         src/GUI-QT/GeneralSettingsDlg.cpp
         src/GUI-QT/GingaViewer.cpp
-        src/GUI-QT/GraphWidget.cpp
         src/GUI-QT/JLViewer.cpp
         src/GUI-QT/LiveScheduleDlg.cpp
-        src/GUI-QT/MDITxDlg.cpp
-        src/GUI-QT/MultColorLED.cpp
+        src/GUI-QT/Logging.cpp
         src/GUI-QT/MultSettingsDlg.cpp
-        src/GUI-QT/OpusCodecParams.cpp
         src/GUI-QT/Schedule.cpp
-        src/GUI-QT/SettingsFileDlg.cpp
         src/GUI-QT/SlideShowViewer.cpp
-        src/GUI-QT/SoundCardSelMenu.cpp
         src/GUI-QT/StationsDlg.cpp
-        src/GUI-QT/TransmDlg.cpp
         src/GUI-QT/fdrmdialog.cpp
         src/GUI-QT/fmdialog.cpp
         src/GUI-QT/jlbrowser.cpp
-        src/GUI-QT/main.cpp
-        src/GUI-QT/Logging.cpp
-        src/MDI/PacketSocketHTTP.cpp
+        src/GUI-QT/main_rx.cpp
         src/main-Qt/crx.cpp
-        src/main-Qt/ctrx.cpp
-        src/main-Qt/ctx.cpp
         src/util-QT/EPG.cpp
-        src/util-QT/Util.cpp
         src/util-QT/epgdec.cpp
     )
+    target_sources(dream_tx PRIVATE
+        ${DREAM_GUI_SOURCES}
+        src/GUI-QT/AACCodecParams.cpp
+        src/GUI-QT/MDITxDlg.cpp
+        src/GUI-QT/OpusCodecParams.cpp
+        src/GUI-QT/TransmDlg.cpp
+        src/GUI-QT/main_tx.cpp
+        src/main-Qt/ctx.cpp
+    )
+    # The About window tells which program it is
+    target_compile_definitions(dream_tx PRIVATE DREAM_TRANSMITTER)
+else()
+    target_sources(dream_rx PRIVATE src/main.cpp src/main_rx.cpp)
+    target_sources(dream_tx PRIVATE src/main.cpp src/main_tx.cpp)
 endif()

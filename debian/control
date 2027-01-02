@@ -19,3 +19,5 @@ Description: A software radio for AM and Digital Radio Mondiale (DRM)
  Dream is a software implementation of a Digital Radio Mondiale (DRM) receiver.
  With Dream, DRM broadcasts can be received with an SDR dongle or 
  a modified analog receiver (SW, MW, LW) and a PC with a sound card.
+ .
+ The receiver is dream_rx. The package also has a DRM transmitter, dream_tx.

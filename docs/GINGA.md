@@ -36,7 +36,7 @@ Use the Ginga example in [WSCS](https://github.com/Drm-tools/wscs).
 From its `examples` directory, point `mdigen.conf` at
 `services-ginga.xml`. For a short test, set `max_frames` to 49 under
 `drm`. Run `../mdigen/mdigen mdigen.conf` and open `dump.mdi` as
-the MDI input in Dream's transmitter. For live input, select a UDP
+the MDI input in Dream's transmitter, `dream_tx`. For live input, select a UDP
 destination in WSCS, remove the frame limit and use the matching port
 in Dream. The content server builds the carousel, SDC and MSC. Dream
 modulates that multiplex. No Ginga installation is needed for transmission.
@@ -48,8 +48,8 @@ SDC mode 1, 621 bytes per frame and packet payload 204. To make and play
 a local DRM+ recording, use the following commands.
 
 ```sh
-dream -n -t --mode-e --mdiin dump.mdi --iq-out ginga.iq192
-dream --mode-e -f ginga.iq192
+dream_tx -n --mode-e --mdiin dump.mdi --iq-out ginga.iq192
+dream_rx --mode-e -f ginga.iq192
 ```
 
 ## Compatibility

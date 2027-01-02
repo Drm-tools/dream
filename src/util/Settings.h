@@ -35,7 +35,8 @@
 
 
 /* Definitions ****************************************************************/
-#define DREAM_INIT_FILE_NAME		"Dream.ini"
+/* The settings file up to version 2.4, for receiver and transmitter */
+#define DREAM_OLD_INIT_FILE_NAME	"Dream.ini"
 
 /* Maximum number of sound devices */
 #define MAX_NUM_SND_DEV				10
@@ -141,9 +142,9 @@ public:
 				const std::string& strDefaultVal = "") const;
 	void PutIniSetting(const std::string& strSection, const std::string& strKey="",
 				const std::string& strVal = "");
+	INIFile Copy() const;
 protected:
 	static void WriteIni(std::ostream&, const INIFile&);
-	INIFile Copy() const;
 
 	INIFile ini;
 	CMutex Mutex;
@@ -152,11 +153,17 @@ protected:
 class CSettings: public CIniFile
 {
 public:
-    CSettings();
+    /* Which program this is: dream_rx and dream_tx have a settings file each */
+    enum EProgram { RECEIVER, TRANSMITTER };
+
+    explicit CSettings(EProgram);
     ~CSettings();
     void Load(int argc, char** argv);
 	bool Save();
 	void Clear();
+	const char* FileName() const;
+	/* Whether this program uses the entry, or any of the section if key is empty */
+	bool IsOwn(const std::string& section, const std::string& key = "") const;
 
 	/* Edits made in the settings file dialog. Dream writes its running state to
 	   the settings file when it ends, so an edit is kept apart from the running
@@ -175,11 +182,12 @@ public:
 	void Put(const std::string& section, const std::string& key, const _REAL value);
 	void Get(const std::string& section, CWinGeom&) const;
 	void Put(const std::string& section, const CWinGeom&);
-	const char* UsageArguments();
+	std::string UsageArguments() const;
 
 protected:
-	int IsReceiver(const char *argv0);
 	void ParseArguments(int argc, char** argv);
+	/* At the first start: take the own entries of Dream.ini, which stays as it is */
+	void ImportOldFile();
 	void ApplyStartupSection();
 	void FileArg(const std::string&);
 	bool GetFlagArgument(int argc, char** argv, int& i, std::string strShortOpt,
@@ -192,6 +200,7 @@ protected:
 							   std::string strShortOpt, std::string strLongOpt,
 							   std::string& strArg);
 
+	const EProgram program;
 	INIFile nextStart;
 };
 

@@ -13,6 +13,13 @@ Additional contributions by Julian Cable, Rafael Diniz, Stephane Fillod, Mark J 
 Dream is a free software receiver and transmitter for Digital Radio Mondiale
 (DRM). It runs on Linux, Windows and macOS, with a Qt 6 interface or on the console.
 
+| Program | Purpose |
+| --- | --- |
+| `dream_rx` | Receiver for DRM, AM and FM |
+| `dream_tx` | DRM transmitter, and modulator for an MDI multiplex |
+
+Until 2.4.1 both were the one program `dream`, see [Programs](#programs).
+
 [Features](#features) ·
 [New since release 2.3](#new-since-release-23) ·
 [Documentation](#documentation) ·
@@ -98,10 +105,12 @@ Release 2.3 repaired xHE-AAC reception. The features below were added to the
 
 **Program and packages**
 
+- Receiver and transmitter are separate programs, `dream_rx` and `dream_tx`
+  ([usage](#programs))
 - Qt 6 and CMake ([#76](https://github.com/Drm-tools/dream/pull/76))
 - Several sound systems in one build
   ([#28](https://github.com/Drm-tools/dream/pull/28))
-- Editor for `Dream.ini` under **Settings → Settings File…**
+- Editor for the settings file under **Settings → Settings File…**
   ([#96](https://github.com/Drm-tools/dream/pull/96))
 - Console use in scripts: audio and signal through standard input and output,
   and on Linux the receiver status as JSON with `--status-file`
@@ -188,6 +197,25 @@ and the source code.
 
 
 
+Programs
+--------
+
+| Before | Now |
+| --- | --- |
+| `dream` | `dream_rx` |
+| `dream -t` | `dream_tx` |
+| `dream --mdiin ADDRESS` | `dream_tx --mdiin ADDRESS` |
+
+Both have a window, and run on the console with `-n`. The other options are as
+before, but each program has only its own ones: `--help` lists them. An option
+of the other program ends the program with a message. `dream_tx` still accepts
+`-t`, so a script only needs the new name.
+
+Each program has its own settings file in the directory it is run from:
+`dream_rx.ini` and `dream_tx.ini`. When a program does not find its file, it takes
+its settings from the `Dream.ini` of earlier versions. `Dream.ini` itself is not
+changed, and is no longer read once the new file exists.
+
 Building the Qt 6 application
 -----------------------------
 
@@ -204,13 +232,17 @@ cmake -S . -B build/qt6 -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DENABLE_VENDORED_FDK=ON \
     -DENABLE_PULSEAUDIO=ON -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
 cmake --build build/qt6
-build/qt6/dream
+build/qt6/dream_rx
 ```
 
-Run `build/qt6/dream -t` for the transmitter or `build/qt6/dream -n --help`
-for command-line options. Use `-DENABLE_BWS=OFF` to omit the
-broadcast website viewer and its Qt WebEngine dependency. A standalone
-console build uses `-DUSE_QT=OFF` and does not need Qt.
+Run `build/qt6/dream_tx` for the transmitter. Add `-n --help` to either program
+for its command-line options. Use `-DENABLE_BWS=OFF` to omit the
+broadcast website viewer and its Qt WebEngine dependency, which only the
+receiver has. A standalone console build uses `-DUSE_QT=OFF` and does not need Qt.
+
+To build only one program, name its CMake target:
+`cmake --build build/qt6 --target dream_tx`. Both are linked with the static
+library `dream_core`, which holds the signal processing, codecs and sound drivers.
 
 To run the plot and gauge tests, configure with `-DENABLE_PLOT_TESTS=ON`,
 build and run `ctest --test-dir build/qt6 -R widgets_plot --output-on-failure`.
@@ -218,6 +250,10 @@ build and run `ctest --test-dir build/qt6 -R widgets_plot --output-on-failure`.
 To run the AAC and xHE-AAC round-trip tests, add
 `-DENABLE_CODEC_TESTS=ON` to the configure command, build and run
 `(cd build/qt6 && ctest --output-on-failure)`.
+
+To test the two programs themselves, add `-DENABLE_PROGRAM_TESTS=ON`. This needs
+Python 3, but no radio or sound card. With `ENABLE_VENDORED_FDK` and
+`ENABLE_SNDFILE` it also sends a tone through `dream_tx` and `dream_rx`.
 
 For a Debian package, install the build dependencies from `debian/control`
 with `sudo apt build-dep .`, prepare the submodule as above and
@@ -267,8 +303,8 @@ or other mono or stereo file which libsndfile can read (configure with
 `-DENABLE_SNDFILE=ON`; without it only raw 16-bit files such as `.pcm` work).
 Each start begins at the start of the file. With **Repeat** the file is played
 again and again, without it the transmitter stops at the end of the file. On the
-command line use `dream -t -I music.wav`; `audiofileloop=0` in the
-`[Transmitter]` section of `Dream.ini` turns the repetition off.
+command line use `dream_tx -I music.wav`; `audiofileloop=0` in the
+`[Transmitter]` section of `dream_tx.ini` turns the repetition off.
 
 ### macOS
 
@@ -304,7 +340,7 @@ cmake -S . -B build/mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DENABLE_SOAPYSDR=ON -DENABLE_SDR_TX=ON
 cmake --build build/mac
 (cd build/mac && ctest --output-on-failure)
-build/mac/dream
+build/mac/dream_rx
 ```
 
 For local testing, put the matching Qt 6 `macdeployqt` on your `PATH` and run
@@ -313,8 +349,8 @@ For local testing, put the matching Qt 6 `macdeployqt` on your `PATH` and run
 macx/package-qt6.sh build/mac
 ```
 
-The script writes `Dream.app` and `Dream.zip` to a new directory under
-`build/mac` and prints their paths. If libraries are installed outside
+The script writes `dream_rx.app`, `dream_tx.app` and `Dream.zip` with both to a new
+directory under `build/mac` and prints their paths. If libraries are installed outside
 the default search paths, append a `-libpath=/path/to/lib` argument for
-each directory. The script signs the app ad hoc and verifies the signature.
+each directory. The script signs the apps ad hoc and verifies the signatures.
 It skips Developer ID signing and notarization.

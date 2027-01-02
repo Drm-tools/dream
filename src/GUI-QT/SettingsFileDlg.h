@@ -1,6 +1,6 @@
 /******************************************************************************\
- * Dream, editor for the settings file (Dream.ini). It covers the options of the
- * command line and, on request, every other entry of the file.
+ * Dream, editor for the settings file of the program. It covers the options of
+ * the command line and, on request, every other entry of the file.
  *
  * This program is free software; you can redistribute it and/or modify it under
  * the terms of the GNU General Public License as published by the Free Software

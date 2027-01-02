@@ -1,0 +1,99 @@
+.TH DREAM_TX 1 LOCAL
+.SH NAME
+
+dream_tx \- Digital Radio Mondiale transmitter and MDI modulator
+
+.SH SYNTAX
+
+.B dream_tx <options>
+
+.SH DESCRIPTION
+
+Digital Radio Mondiale (DRM) is the digital radio standard for the
+long-, medium- and short-wave ranges. dream_tx encodes audio, text messages and
+slideshows and modulates them as a DRM signal. With --mdiin it modulates the
+ready-made multiplex of a content server instead. The signal goes to a sound
+card, to standard output or to a SoapySDR radio.
+
+The window transmits after Start is pressed. In console mode the transmission
+starts with the program.
+
+.SH OPTIONS
+
+.IP "-n, --console"
+console mode (no GUI). Used by itself for --mdiin when there is no display
+.IP "--mdiin <s>"
+MDI in address (for modulator) [[IP#:]IP:]port, or a file
+.IP "-I <s>, --snddevin <s>"
+set sound in device, or an audio file, or - for standard input
+.IP "-O <s>, --snddevout <s>"
+set sound out device, or - for standard output
+.IP "-R <n>, --samplerate <n>"
+set audio and signal sound card sample rate [Hz]
+.IP "--audsrate <n>"
+set audio sound card sample rate [Hz], allowed range 8000 - 192000
+.IP "--sigsrate <n>"
+set signal sound card sample rate [Hz], allowed values 24000, 48000, 96000, 192000
+.IP "-t, --transmitter"
+does nothing, for scripts made for the former "dream -t"
+.IP "-h, -?, --help"
+this help text
+
+.SH SDR OPTIONS
+
+These are in builds with direct SDR transmission only. Starting SDR output can
+transmit RF.
+
+.IP "--sdr-tx <s>"
+send I/Q to SoapySDR (driver=...,serial=...)
+.IP "--sdr-frequency <Hz>"
+DRM reference frequency, required for --sdr-tx
+.IP "--sdr-rate <Hz>"
+device sample rate
+.IP "--sdr-channel <n>"
+TX channel (default 0)
+.IP "--sdr-gain <dB>"
+overall TX gain (default \-6 dB if supported, otherwise minimum)
+.IP "--sdr-gains <s>"
+gain overrides (stage=dB,...)
+.IP "--sdr-sample-gain <dB>"
+digital I/Q gain from 0 to 12 dB (default 0)
+.IP "--sdr-bandwidth <Hz>"
+device filter bandwidth
+.IP "--sdr-antenna <s>"
+TX antenna port
+.IP "--sdr-clock <s>"
+clock source
+.IP "--sdr-settings <s>"
+device settings (key=value,...)
+
+.SH EXAMPLES
+
+dream_tx -I music.wav
+
+dream_tx -n --mdiin 9998 -O -
+
+.SH AUTHOR 
+
+Dream is maintained by David Flamand and Julian Cable.
+
+Quality Assurance and user testing is provided by Simone Stoeppler
+
+This man page by Julian Cable
+
+.SH HISTORY 
+The Dream software development was started at
+.I "Darmstadt University of Technology"
+at the Institute of Communication Technology by
+.I "Volker Fischer"
+and
+.I "Alexander Kurpiers"
+in 2001-2005. The core digital signal processing and most of the GUI were the result of this development.
+
+.SH FILES
+
+dream_tx keeps its settings in dream_tx.ini in the directory it is run from. If it does not exist, the transmitter settings are taken from Dream.ini, the file of earlier versions.
+
+.SH SEE ALSO
+
+.BR dream_rx (1)

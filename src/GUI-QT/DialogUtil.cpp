@@ -41,7 +41,8 @@
 #include "../Version.h"
 #include "../util-QT/Util.h"
 #include "DialogUtil.h"
-#ifdef HAVE_LIBHAMLIB
+/* The transmitter does not control a radio */
+#if defined(HAVE_LIBHAMLIB) && !defined(DREAM_TRANSMITTER)
 # include "../util-QT/Rig.h"
 #endif
 
@@ -93,8 +94,14 @@ QString VersionString(QWidget* parent)
             .arg(dream_version_patch)
             .arg(dream_version_build);
     strVersionText +=
-        "</b><br> " + parent->tr("Open-Source Software Implementation of "
-                                 "a DRM-Receiver") +
+        "</b><br> " +
+#ifdef DREAM_TRANSMITTER
+        parent->tr("Open-Source Software Implementation of "
+                   "a DRM-Transmitter") +
+#else
+        parent->tr("Open-Source Software Implementation of "
+                   "a DRM-Receiver") +
+#endif
         "<br>";
     strVersionText += parent->tr("Under the GNU General Public License (GPL)") +
         "</center>";
@@ -119,9 +126,14 @@ CAboutDlg::CAboutDlg(QWidget* parent):
 #endif
     QString strCredits = 
         "<p>" /* General description of Dream software */
-        "<big><b>Dream</b> " + tr("is a software implementation of a Digital "
+        "<big><b>Dream</b> " +
+#ifdef DREAM_TRANSMITTER
+        tr("is a software implementation of a Digital Radio Mondiale (DRM) transmitter.")
+#else
+        tr("is a software implementation of a Digital "
                                   "Radio Mondiale (DRM) receiver. With Dream, DRM broadcasts can be received "
                                   "with a modified analog receiver (SW, MW, LW) and a PC with a sound card.")
+#endif
         + "</big></p><br>"
         "<p><font face=\"" FONT_COURIER "\">" /* GPL header text */
         "This program is free software; you can redistribute it and/or modify "
@@ -156,7 +168,7 @@ CAboutDlg::CAboutDlg(QWidget* parent):
 #ifdef QT_CORE_LIB
         "<li><b>Qt</b> (" + QString(QT_VERSION_STR) + ") <i>http://qt-project.org</i></li>"
 #endif
-#ifdef HAVE_LIBHAMLIB
+#if defined(HAVE_LIBHAMLIB) && !defined(DREAM_TRANSMITTER)
         "<li><b>Hamlib</b> (" + 
 #ifdef _WIN32
     QString("4")

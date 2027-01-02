@@ -87,7 +87,7 @@ at 0 Hz the signal does not decode.
 Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
 the live loudness target. Dream passes this target to the encoder and signals
 the same level to receivers in the DRM static configuration. In the service
-section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
+section of dream_tx.ini, `xheloudness` accepts whole LUFS from -31 to -10.
 Missing or invalid values use -23 LUFS.
 
 The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity
@@ -127,8 +127,8 @@ modulation. The content server of the BBC (`mdigen` in https://github.com/Drm-to
 `rafael2k-main`) can produce DRM AAC, HE-AAC, HE-AAC v2 and xHE-AAC, several services and data (MOT
 slideshow).
 
-    dream --mdiin dump.mdi -O -            # console (no X needed), raw s16le stereo on stdout
-    dream --mdiin 127.0.0.1:9998           # UDP; without --mdiin the normal transmitter
+    dream_tx -n --mdiin dump.mdi -O -      # console (no X needed), raw s16le stereo on stdout
+    dream_tx --mdiin 127.0.0.1:9998        # UDP; without --mdiin the normal transmitter
 
 With a display a small window shows the address, the output device, Start/Stop and the state of the
 input. See docs/MDI-INPUT-DESIGN.md.

@@ -4,7 +4,8 @@ Makefile
 moc/
 ui/
 data/
-dream
+/dream_rx
+/dream_tx
 qrc_icons.cpp
 build
 build/
@@ -21,9 +22,11 @@ dream.pro.user
 .Dream.ini.swp
 ..gitignore.kate-swp
 Dream.ini
+dream_rx.ini
+dream_tx.ini
 .qt/
 CMakeFiles/
-dream_autogen/
+*_autogen/
 CMakeCache.txt
 cmake_install.cmake
 # Prerequisites
