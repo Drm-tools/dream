@@ -57,7 +57,14 @@ jobs:
 
       - name: Configure CMake and fetch or make dependencies
         run: >-
-          cmake -S . -B gui
+          $options = @(
+            '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+            "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
+            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
+            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
+            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
+          )
+          cmake -S . -B gui @options
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE"
           -DVCPKG_TARGET_TRIPLET=x64-windows
@@ -67,13 +74,6 @@ jobs:
 
       - name: Build
         run: |
-          $options = @(
-            '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-            "-DCMAKE_PREFIX_PATH=$hamlib;$vcpkg;$Env:QT_ROOT_DIR",
-            '-DENABLE_VENDORED_FDK=ON', '-DENABLE_OPUS=ON', '-DENABLE_SNDFILE=ON',
-            '-DENABLE_SPEEXDSP=ON', '-DENABLE_HAMLIB=ON', '-DENABLE_LIBPCAP=ON',
-            '-DENABLE_SOAPYSDR=ON', '-DENABLE_SDR_TX=ON'
-          )
           cmake --build gui @options --config Release
 
       - name: fix
