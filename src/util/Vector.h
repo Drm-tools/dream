@@ -435,9 +435,10 @@ template<class TData> class CMatrix
 {
 public:
 	CMatrix() : ppData(nullptr), iRow(0), iCol(0) {}
-	CMatrix(const int iNewR, const int iNewC) {Init(iNewR, iNewC);}
-	CMatrix(const int iNewR, const int iNewC, const TData tInVa) 
-		{Init(iNewR, iNewC, tInVa);}
+	CMatrix(const int iNewR, const int iNewC) :
+		ppData(nullptr), iRow(0), iCol(0) {Init(iNewR, iNewC);}
+	CMatrix(const int iNewR, const int iNewC, const TData tInVa) :
+		ppData(nullptr), iRow(0), iCol(0) {Init(iNewR, iNewC, tInVa);}
 	CMatrix(const CMatrix& m): ppData(nullptr) {
 		Init(m.iRow,m.iCol); 
 		for (int i=0; i<m.NumRows(); i++)
