@@ -59,7 +59,7 @@ jobs:
         run: >-
           cmake -S . -B gui
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE/qt-widgets-example"
+          -DVCPKG_MANIFEST_DIR="$env:GITHUB_WORKSPACE"
           -DVCPKG_TARGET_TRIPLET=x64-windows
           -DVCPKG_INSTALL_OPTIONS="--x-buildtrees-root=D:/b"
           
