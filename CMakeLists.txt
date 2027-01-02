@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.28)
 project(dream LANGUAGES C CXX)
 include(GNUInstallDirs)
+include(FetchContent)
+set(FETCHCONTENT_FULLY_DISCONNECTED OFF)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(USE_QT "Build the Qt 6 GUI" ON)
@@ -11,9 +13,6 @@ if(CONSOLE)
 endif()
 if (MSVC)
     add_compile_options(/utf-8)
-endif()
-if(ENABLE_VENDORED_FDK)
-    include(cmake/VendoredFDK.cmake)
 endif()
 if(USE_QT)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Xml)
@@ -110,7 +109,13 @@ if(ENABLE_VENDORED_FDK OR ENABLE_FDK_AAC)
     target_sources(dream PRIVATE src/sourcedecoders/fdk_aac_codec.cpp src/sourcedecoders/fdk_aac_enc_codec.cpp)
     target_compile_definitions(dream PRIVATE HAVE_LIBFDK_AAC HAVE_USAC)
     if(ENABLE_VENDORED_FDK)
-        target_include_directories(dream PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include")
+        FetchContent_Declare(
+            fdk-aac
+            GIT_REPOSITORY https://github.com/Drm-tools/fdk-aac_drm.git
+            GIT_HASH 
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_MakeAvailable(fdk-aac)
         target_link_libraries(dream PRIVATE fdk-xhe-aac fdk-aac)
         target_compile_definitions(dream PRIVATE HAVE_LIBFDK_XHE_AAC)
     else()
@@ -175,14 +180,12 @@ if(USE_QT)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewerWebEngineWidgets.cpp)
         target_link_libraries(dream PRIVATE Qt6::WebEngineWidgets)
       else()
-        include(FetchContent)
         FetchContent_Declare(
             litehtml
             GIT_REPOSITORY https://github.com/litehtml/litehtml.git
             GIT_TAG        v0.10
             EXCLUDE_FROM_ALL
         )
-        set(FETCHCONTENT_FULLY_DISCONNECTED OFF)
         FetchContent_MakeAvailable(litehtml)
         target_link_libraries(dream PRIVATE litehtml)
         target_sources(dream PRIVATE src/GUI-QT/BWSViewer.cpp src/GUI-QT/litehtmlwidget.cpp src/GUI-QT/qpaintercontainer.cpp)
