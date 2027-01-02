@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.18)
+cmake_minimum_required(VERSION 3.28)
 project(dream LANGUAGES C CXX)
 include(GNUInstallDirs)
 set(CMAKE_CXX_STANDARD 17)
@@ -173,6 +173,7 @@ if(USE_QT)
             litehtml
             GIT_REPOSITORY https://github.com/litehtml/litehtml.git
             GIT_TAG        v0.10
+            EXCLUDE_FROM_ALL
         )
         set(FETCHCONTENT_FULLY_DISCONNECTED OFF)
         FetchContent_MakeAvailable(litehtml)
