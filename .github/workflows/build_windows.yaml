@@ -64,7 +64,9 @@ jobs:
           extract: true
 
       - shell: bash
-        run: find ${GITHUB_WORKSPACE} -name lib.exe -a -print
+        run: |
+          find C:/ -name lib.exe -a -print
+          find D:/ -name lib.exe -a -print
 
       - name: Prepare the Hamlib import library
         run: |
