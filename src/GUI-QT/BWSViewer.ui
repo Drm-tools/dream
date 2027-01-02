@@ -409,9 +409,9 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>QWebEngineView</class>
+   <class>LiteHtmlWidget</class>
    <extends>QWidget</extends>
-   <header>QWebEngineView</header>
+   <header>LiteHtmlWidget</header>
   </customwidget>
   <customwidget>
    <class>CMultColorLED</class>
