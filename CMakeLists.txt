@@ -83,7 +83,7 @@ endif()
 # The Windows CI stages the vcpkg and Hamlib import libraries in one prefix.
 function(dream_library module)
     if(WIN32)
-        find_library(${module} CONFIG REQUIRED)
+        find_package(${module} CONFIG REQUIRED)
         target_link_libraries(dream PRIVATE "${module}")
     else()
         pkg_check_modules(${module} REQUIRED IMPORTED_TARGET ${module})
