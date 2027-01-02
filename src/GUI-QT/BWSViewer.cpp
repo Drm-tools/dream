@@ -81,7 +81,7 @@ BWSViewer::BWSViewer(CRx& nrx, CSettings& Settings, QWidget* parent):
     connect(ButtonClearCache, SIGNAL(clicked()), this, SLOT(OnClearCache()));
     connect(webView, SIGNAL(loadStarted()), this, SLOT(OnWebViewLoadStarted()));
     connect(webView, SIGNAL(loadFinished(bool)), this, SLOT(OnWebViewLoadFinished(bool)));
-    connect(webView, SIGNAL(titleChanged(const QString &)), this, SLOT(OnWebViewTitleChanged(const QString &)));
+    connect(webView, &LiteHtmlWidget::titleChanged(const QString &), this, &BWSViewer::OnWebViewTitleChanged(const QString &));
     connect(&Timer, SIGNAL(timeout()), this, SLOT(OnTimer()));
 }
 
