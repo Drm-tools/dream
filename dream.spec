@@ -76,7 +76,8 @@ cp -p libs/fdk-aac/NOTICE NOTICE.fdk-aac
  - Moved to GitHub from SourceForge
  - The receiver and the transmitter are separate programs: dream is now
    dream_rx, and dream -t is now dream_tx. Each has only its own command line
-   options. Both share Dream.ini and can run at the same time.
+   options. Each has its own settings file,
+   dream_rx.ini and dream_tx.ini. They start with the settings of Dream.ini.
  - Transmitter
    - AAC, HE-AAC, HE-AAC v2 and xHE-AAC encoders, using the DRM fork of fdk-aac (#54)
    - optional AAC encoder and decoder from FAAC and FAAD3 (#100)

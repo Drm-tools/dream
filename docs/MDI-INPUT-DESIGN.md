@@ -62,7 +62,7 @@ exactly `iLenPartA + iLenPartB` per 400 ms frame (the content server already pro
 
 ## Parameters come from the stream
 
-The transmitter's `CParameter` is built from the received FAC/SDC, not from `Dream.ini`:
+The transmitter's `CParameter` is built from the received FAC/SDC, not from `dream_tx.ini`:
 
 1. Wait for the first valid frame (FAC, and SDC when it is present: the SDC goes out once per
    superframe, not in every frame).
@@ -144,7 +144,7 @@ While the start settles the target is followed by ", settling" and the rate is 0
 ## Interface
 
 - `dream_tx --mdiin <addr>`: the address is whatever `CUpstreamDI::SetOrigin` accepts (file, or
-  `udp://[group@]ip:port`, tcp). Also read from `Dream.ini` (`[command] mdiin`).
+  `udp://[group@]ip:port`, tcp). Also read from `dream_tx.ini` (`[Startup] mdiin`).
 - Two front ends, same engine: console (`dream_tx -n --mdiin <addr>`, no Qt window, status lines on
   stderr, Ctrl-C to stop) and, in the Qt TX program, a simple dialog for MDI mode: the MDI address,
   Start/Stop, the output device, and read-only status (received frames, lost frames, underruns,

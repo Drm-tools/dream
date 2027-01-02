@@ -87,7 +87,7 @@ at 0 Hz the signal does not decode.
 Select xHE-AAC and open **Codec Parameters** to choose mono or stereo and set
 the live loudness target. Dream passes this target to the encoder and signals
 the same level to receivers in the DRM static configuration. In the service
-section of Dream.ini, `xheloudness` accepts whole LUFS from -31 to -10.
+section of dream_tx.ini, `xheloudness` accepts whole LUFS from -31 to -10.
 Missing or invalid values use -23 LUFS.
 
 The encoder uses 48 kHz PCM. Dream selects the bit rate from the audio capacity

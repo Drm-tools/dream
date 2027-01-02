@@ -22,6 +22,8 @@ dream.pro.user
 .Dream.ini.swp
 ..gitignore.kate-swp
 Dream.ini
+dream_rx.ini
+dream_tx.ini
 .qt/
 CMakeFiles/
 *_autogen/

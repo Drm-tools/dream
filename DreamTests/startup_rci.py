@@ -18,7 +18,7 @@ def check(executable, extra, expected_khz):
     with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
         sock.settimeout(0.2)
-        Path(tmp, "Dream.ini").write_text(
+        Path(tmp, "dream_rx.ini").write_text(
             "[Receiver]\nmode=0\nfrequency=9470\nsnddevout=-\n"
             "[Hamlib]\nhamlib-model=0\n[FrontEnd]\ntunerfreqoffset=12\n")
         env = dict(os.environ, HOME=tmp, QT_QPA_PLATFORM="offscreen",

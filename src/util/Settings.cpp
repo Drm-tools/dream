@@ -69,10 +69,40 @@ CSettings::Load(int argc, char **argv)
 {
 	/* First load settings from init-file and then parse command line arguments.
 	   The command line arguments overwrite settings in init-file! */
-	(void)LoadIni(DREAM_INIT_FILE_NAME);
-	loaded = Copy();
+	if (!LoadIni(FileName()))
+		ImportOldFile();
 	ParseArguments(argc, argv);
 	ApplyStartupSection();
+}
+
+const char*
+CSettings::FileName() const
+{
+	return program == TRANSMITTER ? "dream_tx.ini" : "dream_rx.ini";
+}
+
+bool
+CSettings::IsOwn(const string& section, const string& key) const
+{
+	const StlIniCompareStringNoCase less;
+	const auto same = [&less](const string& a, const char* b) { return !less(a, b) && !less(b, a); };
+
+	if (same(section, "Startup"))
+		return key.empty() || same(key, "mdiin") == (program == TRANSMITTER);
+	/* [Transmitter], [Transmitter Service 1] and [Transmit Dialog] */
+	const bool bTransmitter = same(section.substr(0, 8), "Transmit") || same(section, "Codec Dialog");
+	return bTransmitter == (program == TRANSMITTER);
+}
+
+void
+CSettings::ImportOldFile()
+{
+	CIniFile old;
+	(void)old.LoadIni(DREAM_OLD_INIT_FILE_NAME);
+	for (const auto& section : old.Copy())
+		for (const auto& entry : section.second)
+			if (IsOwn(section.first, entry.first))
+				Put(section.first, entry.first, entry.second);
 }
 
 void
@@ -120,16 +150,11 @@ CSettings::ApplyStartupSection()
 bool
 CSettings::Save()
 {
-	/* Read the file before it is opened for writing, which empties it */
-	const INIFile running = Copy();
-	const INIFile result = NextStart();
-	ofstream file(DREAM_INIT_FILE_NAME);
-	WriteIni(file, result);
+	/* Just write settings in init-file */
+	ofstream file(FileName());
+	WriteIni(file, NextStart());
 	file.close();
-	if (file.fail())
-		return false;
-	loaded = running;
-	return true;
+	return !file.fail();
 }
 
 void
@@ -144,27 +169,6 @@ INIFile
 CSettings::NextStart() const
 {
 	INIFile result = Copy();
-
-	CSettings file(program);
-	(void)file.LoadIni(DREAM_INIT_FILE_NAME);
-	for (const auto& section : file.ini)
-	{
-		for (const auto& entry : section.second)
-		{
-			const auto find = [&](const INIFile& settings) -> const string* {
-				const auto iSection = settings.find(section.first);
-				if (iSection == settings.end())
-					return nullptr;
-				const auto iEntry = iSection->second.find(entry.first);
-				return iEntry == iSection->second.end() ? nullptr : &iEntry->second;
-			};
-			const string* now = find(result);
-			const string* before = find(loaded);
-			const bool bChangedHere = now != nullptr && (before == nullptr || *before != *now);
-			if (!bChangedHere)
-				result[section.first][entry.first] = entry.second;
-		}
-	}
 	result.erase("command");
 	const_cast<CMutex*>(&Mutex)->Lock();
 	for (const auto& section : nextStart)

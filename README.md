@@ -110,7 +110,7 @@ Release 2.3 repaired xHE-AAC reception. The features below were added to the
 - Qt 6 and CMake ([#76](https://github.com/Drm-tools/dream/pull/76))
 - Several sound systems in one build
   ([#28](https://github.com/Drm-tools/dream/pull/28))
-- Editor for `Dream.ini` under **Settings → Settings File…**
+- Editor for the settings file under **Settings → Settings File…**
   ([#96](https://github.com/Drm-tools/dream/pull/96))
 - Console use in scripts: audio and signal through standard input and output,
   and on Linux the receiver status as JSON with `--status-file`
@@ -211,8 +211,10 @@ before, but each program has only its own ones: `--help` lists them. An option
 of the other program ends the program with a message. `dream_tx` still accepts
 `-t`, so a script only needs the new name.
 
-Both programs use the same `Dream.ini`, so existing settings stay in use. They
-can run at the same time: each writes only the settings which it has changed.
+Each program has its own settings file in the directory it is run from:
+`dream_rx.ini` and `dream_tx.ini`. When a program does not find its file, it takes
+its settings from the `Dream.ini` of earlier versions. `Dream.ini` itself is not
+changed, and is no longer read once the new file exists.
 
 Building the Qt 6 application
 -----------------------------
@@ -302,7 +304,7 @@ or other mono or stereo file which libsndfile can read (configure with
 Each start begins at the start of the file. With **Repeat** the file is played
 again and again, without it the transmitter stops at the end of the file. On the
 command line use `dream_tx -I music.wav`; `audiofileloop=0` in the
-`[Transmitter]` section of `Dream.ini` turns the repetition off.
+`[Transmitter]` section of `dream_tx.ini` turns the repetition off.
 
 ### macOS
 

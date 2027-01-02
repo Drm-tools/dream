@@ -145,7 +145,7 @@ jobs:
           src/sound/TxSpectrum.cpp src/matlib/MatlibStdToolbox.cpp -lfftw3 -o test-txspectrum
         ./test-txspectrum
 
-    - name: Test the settings file shared by receiver and transmitter
+    - name: Test the settings files of receiver and transmitter
       run: |
         g++ -std=c++17 -O1 -DNO_QT -pthread DreamTests/tst_settings.cpp \
           src/util/Settings.cpp src/util/FileTyper.cpp -o test-settings

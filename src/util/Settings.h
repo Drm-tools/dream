@@ -35,7 +35,8 @@
 
 
 /* Definitions ****************************************************************/
-#define DREAM_INIT_FILE_NAME		"Dream.ini"
+/* The settings file up to version 2.4, for receiver and transmitter */
+#define DREAM_OLD_INIT_FILE_NAME	"Dream.ini"
 
 /* Maximum number of sound devices */
 #define MAX_NUM_SND_DEV				10
@@ -141,9 +142,9 @@ public:
 				const std::string& strDefaultVal = "") const;
 	void PutIniSetting(const std::string& strSection, const std::string& strKey="",
 				const std::string& strVal = "");
+	INIFile Copy() const;
 protected:
 	static void WriteIni(std::ostream&, const INIFile&);
-	INIFile Copy() const;
 
 	INIFile ini;
 	CMutex Mutex;
@@ -152,7 +153,7 @@ protected:
 class CSettings: public CIniFile
 {
 public:
-    /* Which program this is: dream_rx and dream_tx share the settings file */
+    /* Which program this is: dream_rx and dream_tx have a settings file each */
     enum EProgram { RECEIVER, TRANSMITTER };
 
     explicit CSettings(EProgram);
@@ -160,14 +161,15 @@ public:
     void Load(int argc, char** argv);
 	bool Save();
 	void Clear();
+	const char* FileName() const;
+	/* Whether this program uses the entry, or any of the section if key is empty */
+	bool IsOwn(const std::string& section, const std::string& key = "") const;
 
 	/* Edits made in the settings file dialog. Dream writes its running state to
 	   the settings file when it ends, so an edit is kept apart from the running
 	   settings and put on top of them each time the file is written. */
 	void PutForNextStart(const std::string& section, const std::string& key, const std::string& value);
-	/* What Save() would write now, including these edits. The settings file is
-	   shared, and the other program may have changed it in the meantime: what
-	   this program has not changed since Load() is taken from the file. */
+	/* What Save() would write now, including these edits */
 	INIFile NextStart() const;
 
 	std::string Get(const std::string& section, const std::string& key, const std::string& def="") const;
@@ -184,6 +186,8 @@ public:
 
 protected:
 	void ParseArguments(int argc, char** argv);
+	/* At the first start: take the own entries of Dream.ini, which stays as it is */
+	void ImportOldFile();
 	void ApplyStartupSection();
 	void FileArg(const std::string&);
 	bool GetFlagArgument(int argc, char** argv, int& i, std::string strShortOpt,
@@ -197,7 +201,6 @@ protected:
 							   std::string& strArg);
 
 	const EProgram program;
-	INIFile loaded; /* the settings file as it was last read or written */
 	INIFile nextStart;
 };
 

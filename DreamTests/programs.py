@@ -71,7 +71,7 @@ def level(samples, frequency):
 def check_audio(rx, tx):
     with tempfile.TemporaryDirectory() as tmp:
         env = environment(tmp)
-        Path(tmp, "Dream.ini").write_text("[Transmitter]\naudiofileloop=0\n")
+        Path(tmp, "dream_tx.ini").write_text("[Transmitter]\naudiofileloop=0\n")
         with wave.open(str(Path(tmp, "tone.wav")), "wb") as file:
             file.setparams((1, 2, RATE, 0, "NONE", ""))
             file.writeframes(array.array("h", (int(8000 * math.sin(2 * math.pi * TONE * i / RATE))

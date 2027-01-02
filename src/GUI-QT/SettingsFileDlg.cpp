@@ -1,5 +1,5 @@
 /******************************************************************************\
- * Dream, editor for the settings file (Dream.ini). See SettingsFileDlg.h.
+ * Dream, editor for the settings file. See SettingsFileDlg.h.
  *
  * This program is free software; you can redistribute it and/or modify it under
  * the terms of the GNU General Public License as published by the Free Software
@@ -497,7 +497,7 @@ SettingsFileDlg::SettingsFileDlg(CDRMTransceiverInterface& trx, CSettings& NSett
 {
     setWindowTitle(tr("Settings File"));
 
-    QLabel* file = new QLabel(QDir::toNativeSeparators(QFileInfo(DREAM_INIT_FILE_NAME).absoluteFilePath()), this);
+    QLabel* file = new QLabel(QDir::toNativeSeparators(QFileInfo(Settings.FileName()).absoluteFilePath()), this);
     file->setTextFormat(Qt::PlainText);
     file->setTextInteractionFlags(Qt::TextSelectableByMouse);
     file->setWordWrap(true);
@@ -588,12 +588,12 @@ void SettingsFileDlg::fill(bool bTransmitter)
         for (const SSection& section : sections)
         {
             const bool bOpen = bTransmitter ? section.bTransmitter : section.bReceiver;
-            if (bOpen != bFirst)
+            if (bOpen != bFirst || !Settings.IsOwn(section.name))
                 continue;
             QTreeWidgetItem* parent = addSection(section.name, translate(section.title));
             INISection& entries = ini[section.name];
             for (int i = 0; i < int(std::size(options)); i++)
-                if (same(section.name, options[i].section))
+                if (same(section.name, options[i].section) && Settings.IsOwn(section.name, options[i].key))
                     addItem(parent, options[i].key, QString::fromStdString(entries[options[i].key]).trimmed(), i);
             for (const auto& entry : entries)
                 if (findOption(section.name, entry.first) < 0)
@@ -750,7 +750,7 @@ void SettingsFileDlg::accept()
     {
         QMessageBox::warning(this, tr("Settings File"),
                              tr("The settings file could not be written:\n%1")
-                                 .arg(QDir::toNativeSeparators(QFileInfo(DREAM_INIT_FILE_NAME).absoluteFilePath())));
+                                 .arg(QDir::toNativeSeparators(QFileInfo(Settings.FileName()).absoluteFilePath())));
         return;
     }
     QDialog::accept();
