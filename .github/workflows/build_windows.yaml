@@ -23,6 +23,7 @@ jobs:
       FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
       VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
       VCPKG_BINARY_SOURCES: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'clear' || format('clear;nuget,https://nuget.pkg.github.com/{0}/index.json,readwrite', github.repository_owner) }}
+      MSVC_PATH: C:/Program Files/Microsoft Visual Studio/18/Enterprise/SDK/ScopeCppSDK/vc15/VC/bin
     steps:
 
       - uses: actions/checkout@v4
@@ -64,11 +65,9 @@ jobs:
           extract: true
 
       - name: Prepare the Hamlib import library
-        env:
-          LIB: C:/Program Files/Microsoft Visual Studio/18/Enterprise/SDK/ScopeCppSDK/vc15/VC/bin/lib.exe
         run: |
           New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
-          ${LIB} /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:hamlib-w64-4.6.5/lib/hamlib.lib
+          ${MSVC_PATH}/lib "/def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def" "/machine:x64" "/out:hamlib-w64-4.6.5/lib/hamlib.lib"
 
       - name: Configure CMake and fetch or make dependencies
         run: |
