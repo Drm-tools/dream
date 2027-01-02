@@ -26,9 +26,7 @@
  *
 \******************************************************************************/
 
-#ifndef CUPDOWNSAMPLE_H
-#define UPDOWNSAMPLE_H
-
+#pragma once
 #include "../util/Utilities.h"
 
 class CUpDownSample 
@@ -50,6 +48,3 @@ protected:
     void InterpFIR_2X(const int channels, _REAL* X, _REAL* Y);
     void DecimFIR_2X(const int channels, _REAL* X, _REAL* Y);
 };
-
-
-#endif // CUPDOWNSAMPLE_H
