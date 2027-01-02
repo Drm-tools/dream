@@ -7,8 +7,6 @@
       "name": "qtbase",
       "features": ["windeployqt"]
     },
-    "qtwebengine",
-    "qwt",
     "zlib",
     "dlfcn-win32",
     "winpcap",
