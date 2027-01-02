@@ -80,7 +80,7 @@ public:
 			fseek(pFile, 4 /* offset */, SEEK_SET /* origin */);
 			(void)fwrite((const void*) &iFileLength, size_t(4), size_t(1), pFile);
 
-			const uint32_t iDataLength = iBytesWritten - sizeof(CWaveHdr);
+			const uint32_t iDataLength = iBytesWritten - static_cast<uint32_t>(sizeof(CWaveHdr));
 			fseek(pFile, 40 /* offset */, SEEK_SET /* origin */);
 			(void)fwrite((const void*) &iDataLength, size_t(4), size_t(1), pFile);
 
