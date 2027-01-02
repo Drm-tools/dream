@@ -58,6 +58,11 @@ public:
 	virtual void Init(const int iNewSize, const TData tIniVal);
 	void Reset(const TData tResetVal);
 
+	/* These hide resize() of the base class, which does not know of the size
+	   and the data pointer kept here */
+	void resize(const int iNewSize);
+	void resize(const size_t iNewSize) {resize(static_cast<int>(iNewSize));}
+
 	void Enlarge(const int iAddedSize);
 	void Add(const TData& tI) {Enlarge(1); pData[iVectorSize - 1] = tI;}
 
@@ -126,15 +131,20 @@ protected:
 
 
 /* Implementation *************************************************************/
-template<class TData> void CVector<TData>::Init(const int iNewSize)
+template<class TData> void CVector<TData>::resize(const int iNewSize)
 {
+	std::vector<TData>::resize(static_cast<size_t>(iNewSize));
 	iVectorSize = iNewSize;
 
-	/* Clear old buffer and reserve memory for new buffer, get iterator
-	   for pointer operations */
-	this->clear();
-	this->resize(iNewSize);
+	/* The memory may have moved, get iterator for pointer operations */
 	pData = this->begin();
+}
+
+template<class TData> void CVector<TData>::Init(const int iNewSize)
+{
+	/* Clear old buffer and reserve memory for new buffer */
+	this->clear();
+	resize(iNewSize);
 }
 
 template<class TData> void CVector<TData>::Init(const int iNewSize, 
@@ -149,12 +159,7 @@ template<class TData> void CVector<TData>::Init(const int iNewSize,
 
 template<class TData> void CVector<TData>::Enlarge(const int iAddedSize)
 {
-	iVectorSize += iAddedSize;
-	this->resize(iVectorSize);
-
-	/* We have to reset the pointer since it could be that the std::vector size was
-	   zero before enlarging the std::vector */
-	pData = this->begin();
+	resize(iVectorSize + iAddedSize);
 }
 
 template<class TData> void CVector<TData>::Reset(const TData tResetVal)
