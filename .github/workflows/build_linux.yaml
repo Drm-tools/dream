@@ -132,6 +132,12 @@ jobs:
           -lfftw3 -o test-amcarrier
         ./test-amcarrier
 
+    - name: Check audio sample rate conversion
+      run: |
+        g++ -std=c++17 -O2 -DNO_QT DreamTests/tst_audioresample.cpp \
+          src/resample/caudioresample.cpp -o test-audioresample
+        ./test-audioresample
+
     - name: Test MDI and live audio clock compensation
       run: |
         g++ -std=c++11 -O2 -DNO_QT -pthread DreamTests/tst_txclock.cpp \
