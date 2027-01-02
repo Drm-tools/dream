@@ -63,6 +63,9 @@ jobs:
           fileName: 'hamlib-w64-4.6.5.zip'
           extract: true
 
+      - shell: bash
+        run: find ${GITHUB_WORKSPACE} -name lib.exe -a -print
+
       - name: Prepare the Hamlib import library
         run: |
           New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
