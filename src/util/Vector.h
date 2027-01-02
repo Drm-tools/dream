@@ -58,10 +58,11 @@ public:
 	virtual void Init(const int iNewSize, const TData tIniVal);
 	void Reset(const TData tResetVal);
 
-	/* These hide resize() of the base class, which does not know of the size
-	   and the data pointer kept here */
+	/* These hide resize() and push_back() of the base class, which do not know
+	   of the size and the data pointer kept here */
 	void resize(const int iNewSize);
 	void resize(const size_t iNewSize) {resize(static_cast<int>(iNewSize));}
+	void push_back(const TData& tI);
 
 	void Enlarge(const int iAddedSize);
 	void Add(const TData& tI) {Enlarge(1); pData[iVectorSize - 1] = tI;}
@@ -135,6 +136,15 @@ template<class TData> void CVector<TData>::resize(const int iNewSize)
 {
 	std::vector<TData>::resize(static_cast<size_t>(iNewSize));
 	iVectorSize = iNewSize;
+
+	/* The memory may have moved, get iterator for pointer operations */
+	pData = this->begin();
+}
+
+template<class TData> void CVector<TData>::push_back(const TData& tI)
+{
+	std::vector<TData>::push_back(tI);
+	iVectorSize++;
 
 	/* The memory may have moved, get iterator for pointer operations */
 	pData = this->begin();
