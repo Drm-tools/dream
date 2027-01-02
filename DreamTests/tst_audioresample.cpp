@@ -66,6 +66,24 @@ int main()
                 assert(db >= 75);
             }
 
+    // The number of samples taken from a recording must not drift.
+    for (int block : {640, 480, 400}) {
+        CAudioResample resampler;
+        resampler.Init(block, 44100, 48000);
+        CVector<_REAL> in(resampler.GetMaxInputSize(), 0.0), out(block);
+        int total = 0;
+        for (int b = 0; b < 200; ++b) {
+            const int needed = resampler.GetFreeInputSize();
+            if (block == 480)
+                assert(needed == 441);
+            if (block == 400)
+                assert(needed == (b % 2 == 0 ? 367 : 368));
+            total += needed;
+            resampler.Resample(in, out);
+        }
+        assert(total == (block == 640 ? 117600 : block == 480 ? 88200 : 73500));
+    }
+
     // Encoder: what does not fit into the new rate must not fold back.
     for (double tone : {13000., 15000., 20000.}) {
         CAudioResample resampler;
@@ -105,5 +123,19 @@ int main()
         resampler.Resample(in, out);
         assert(resampler.GetMaxInputSize() == 0);
     }
+
+    // Fixed output size with an unknown rate: a copy, as with equal rates.
+    for (int rateIn : {0, -1, 48000})
+        for (int rateOut : {0, 48000}) {
+            CAudioResample resampler;
+            resampler.Init(640, rateIn, rateOut);
+            assert(resampler.GetFreeInputSize() == 640);
+            assert(resampler.GetMaxInputSize() == 640);
+            CVector<_REAL> in(640), out(640, 0.0);
+            for (int i = 0; i < 640; ++i)
+                in[i] = i;
+            resampler.Resample(in, out);
+            assert(std::equal(in.begin(), in.end(), out.begin()));
+        }
     std::cout << "Audio resampler tests passed" << std::endl;
 }

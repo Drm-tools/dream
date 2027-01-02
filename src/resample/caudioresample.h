@@ -19,7 +19,8 @@ public:
     /* Fixed input size. The output size is iNewInputBlockSize * rNewRatio,
        rounded down; the ratio of the two sizes is the one used */
     void Init(int iNewInputBlockSize, _REAL rNewRatio);
-    /* Fixed output size, exact ratio of the sample rates */
+    /* Fixed output size, exact ratio of the sample rates. If one of the rates is
+       not known (zero or less), the samples are copied as with equal rates */
     void Init(int iNewOutputBlockSize, int iInputSamplerate, int iOutputSamplerate);
     void Resample(CVector<_REAL>& rInput, CVector<_REAL>& rOutput);
     /* Number of input samples the next call of Resample() takes */

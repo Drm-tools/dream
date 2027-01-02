@@ -90,8 +90,11 @@ A file at another sample rate is converted in `CAudioFileIn` by `CAudioResample`
 
 ### 2. Sample rate offset: `CInputResample`
 
-Converts by 1 + offset with `CResample` (12 taps, 10 phases, linear
-interpolation). The offset comes from step 6 and is limited to ±200 Hz at 48 kHz.
+Converts by `Fs / (Fs - offset)` with `CResample` (12 taps, 10 phases, linear
+interpolation). `Fs` is the signal rate and the offset is in Hz, so the ratio is
+about `1 + offset / Fs`. The offset comes from step 6 and is limited to ±200 Hz at
+48 kHz. With synchronous input (`SetSyncInput()`, simulation only) the samples are
+copied.
 
 ### 3. Frequency offset: `CFreqSyncAcq` (`src/sync/FreqSyncAcq.cpp`)
 
@@ -293,4 +296,12 @@ stereo decoding and no rate conversion in this mode.
 | Waterfall | `CSpectrumResample` | keeps the peaks, display only |
 
 `CAudioResample` calculates its low-pass for the ratio (96 taps, more when the
-rate is reduced) and keeps its position across blocks.
+rate is reduced). It has two ways to set the ratio:
+
+- **Fixed output size** (sound files): the exact ratio of the two sample rates. The
+  position is kept across blocks, so the number of input samples can change from
+  block to block. `CAudioFileIn` allocates for `GetMaxInputSize()` once and asks
+  `GetFreeInputSize()` before each read. From 44.1 to 48 kHz, half a symbol in
+  mode D (400 samples) takes 367 and 368 samples in turn.
+- **Fixed input size** (audio codecs, AM audio): the ratio of the two block sizes,
+  which are whole numbers. Each block starts at the same position.
