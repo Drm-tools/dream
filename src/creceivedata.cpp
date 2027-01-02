@@ -417,8 +417,8 @@ void CReceiveData::emitRSCIData(CParameter& Parameters)
 {
     /* Init the constants for scale and normalization */
     bool bNegativeFrequency = (eInChanSelection == CS_IQ_POS_SPLIT || eInChanSelection == CS_IQ_NEG_SPLIT || eInChanSelection == CS_IQ_POS_ZERO || eInChanSelection == CS_IQ_NEG_ZERO || eInChanSelection == CS_IQ_POS || eInChanSelection == CS_IQ_NEG);
-    int iInputSampleRate = iSampleRate * iDownscaleRatio / iUpscaleRatio; // TODO have two variables throughout; input and output sample rate
-    int N = iInputSampleRate * LEN_PSD_AV_EACH_BLOCK_RSI / 48000; // Constant is scaled for 48kHz sampling // TODO define as 187.5Hz resolution instead
+    int iInputSampleRate = iSampleRate * iDownscaleRatio / iUpscaleRatio;
+    int N = iInputSampleRate * LEN_PSD_AV_EACH_BLOCK_RSI / 48000; // 187.5 Hz per bin at any input rate
     spectrumAnalyser.setNegativeFrequency(bNegativeFrequency);
     spectrumAnalyser.setOffsetFrequency((eInChanSelection == CS_IQ_POS_ZERO) || (eInChanSelection == CS_IQ_NEG_ZERO));
     mutexInpData.Lock();

@@ -431,9 +431,9 @@ void CFreqSyncAcq::InitInternal(CParameter& Parameters)
 		iEndDCSearch = iSearchWinSize;
 
 	/* Set bound for ratio between filtered signal to signal. Use a lower bound
-	   if the search window is smaller */
-// TODO work out what this should be
-	if (((_REAL) iEndDCSearch - iStartDCSearch) / iFrAcFFTSize < (_REAL) 0.042)
+	   if the search window is smaller. The limit is relative to half the
+	   sample rate (about 1 kHz at 48 kHz), so use half of the complex FFT */
+	if (((_REAL) iEndDCSearch - iStartDCSearch) / (iFrAcFFTSize / 2) < (_REAL) 0.042)
 		rPeakBoundFiltToSig = PEAK_BOUND_FILT2SIGNAL_0_042;
 	else
 		rPeakBoundFiltToSig = PEAK_BOUND_FILT2SIGNAL_1;

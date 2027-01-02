@@ -255,8 +255,7 @@ void CDRMSimulation::Init()
 
     /* Receiver modules */
     /* The order of modules are important! */
-	// TODO: put back
-    // InputResample.Init(Parameters, InpResBuf);
+    InputResample.Init(Parameters, InpResBuf);
     FreqSyncAcq.Init(Parameters, FreqSyncAcqBuf);
     TimeSync.Init(Parameters, TimeSyncBuf);
     SyncUsingPil.Init(Parameters, SyncUsingPilBuf);
