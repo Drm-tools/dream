@@ -7,6 +7,7 @@
       "name": "qtbase",
       "features": ["windeployqt"]
     },
+    "fftw3",
     "zlib",
     "dlfcn-win32",
     "winpcap",
