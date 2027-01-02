@@ -250,10 +250,12 @@ void CPhaseDial::paintEvent(QPaintEvent*)
 	Painter.translate(width() / 2.0, height() / 2.0);
 
 	/* Sunken frame */
-	QLinearGradient Gradient(-dRadius, -dRadius, dRadius, dRadius);
-	Gradient.setColorAt(0.2, palette().color(QPalette::Dark));
-	Gradient.setColorAt(0.8, palette().color(QPalette::Light));
-	Painter.setPen(QPen(QBrush(Gradient), DIAL_FRAME_WIDTH));
+	//QLinearGradient Gradient(-dRadius, -dRadius, dRadius, dRadius);
+	//Gradient.setColorAt(0.2, palette().color(QPalette::Dark));
+	//Gradient.setColorAt(0.8, palette().color(QPalette::Light));
+	//Painter.setPen(QPen(QBrush(Gradient), DIAL_FRAME_WIDTH));
+	/* Flat frame */
+	Painter.setPen(QPen(palette().color(QPalette::Text), 1));
 	Painter.setBrush(palette().brush(QPalette::Base));
 	Painter.drawEllipse(QPointF(), dRadius, dRadius);
 
