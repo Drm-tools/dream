@@ -56,6 +56,19 @@ jobs:
             -Password "$env:GITHUB_TOKEN"
           & $nuget setapikey "$env:GITHUB_TOKEN" -Source "$env:FEED_URL"
 
+      - name: Download hamlib
+        uses: robinraju/release-downloader@v1
+        with:
+          repository: 'Hamlib/Hamlib'
+          tag: '4.6.5'
+          fileName: 'hamlib-w64-4.6.5.zip'
+          extract: true
+
+      - name: Prepare the Hamlib import library
+        run: |
+          New-Item -ItemType Directory -Force hamlib-w64-4.6.5/lib | Out-Null
+          lib /def:hamlib-w64-4.6.5/lib/msvc/libhamlib-4.def /machine:x64 /out:hamlib-w64-4.6.5/lib/hamlib.lib
+
       - name: Configure CMake and fetch or make dependencies
         run: |
           $options = @(
