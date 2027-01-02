@@ -1,3 +1,4 @@
+#pragma once
 #include "qpaintercontainer.h"
 
 #include <QPaintEvent>
