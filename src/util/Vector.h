@@ -85,11 +85,6 @@ public:
 #endif
 		return pData[iPos];}
 
-
-	inline TData& operator[](const size_t iPos) const {
-			return (*this)[static_cast<int>(iPos)];
-	}
-
 	inline CVector<TData>& operator=(const CVector<TData>& vecI) {
 #ifdef _DEBUG_
 		/* Vectors which shall be copied MUST have same size! (If this is
