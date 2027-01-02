@@ -185,6 +185,7 @@ CParameter::CParameter(const CParameter& p):
     bValidUTCOffsetAndSense(p.bValidUTCOffsetAndSense),
     iFrameIDTransm(p.iFrameIDTransm),
     iFrameIDReceiv(p.iFrameIDReceiv),
+    inputFormat(p.inputFormat),
     rFreqOffsetAcqui(p.rFreqOffsetAcqui),
     rFreqOffsetTrack(p.rFreqOffsetTrack),
     rResampleOffset(p.rResampleOffset),
@@ -294,6 +295,7 @@ CParameter& CParameter::operator=(const CParameter& p)
     iUTCMin = p.iUTCMin;
     iFrameIDTransm = p.iFrameIDTransm;
     iFrameIDReceiv = p.iFrameIDReceiv;
+    inputFormat = p.inputFormat;
     rFreqOffsetAcqui = p.rFreqOffsetAcqui;
     rFreqOffsetTrack = p.rFreqOffsetTrack;
     rResampleOffset = p.rResampleOffset;

@@ -106,12 +106,16 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
     if(bBad)
         return;
 
+    const EInChanSel channel = eInChanSelection;
+    const bool shifted = channel == CS_IQ_POS_ZERO || channel == CS_IQ_NEG_ZERO;
+    const bool iq = shifted || channel == CS_IQ_POS || channel == CS_IQ_NEG;
+    const bool flip = bFippedSpectrum;
 
     {
 
         /* Write data to output buffer. Do not set the switch command inside
            the for-loop for efficiency reasons */
-        switch (eInChanSelection)
+        switch (channel)
         {
         case CS_LEFT_CHAN:
             for (i = 0; i < iInputBufferSize; i++)
@@ -147,58 +151,29 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
             }
             break;
 
-        /* I / Q input */
         case CS_IQ_POS:
-            for (i = 0; i < iInputBufferSize; i++)
-            {
-		vecf_X_re[i] = _REAL(sample2real(vecsSoundBuffer[2 * i]));
-		vecf_X_im[i] = _REAL(sample2real(vecsSoundBuffer[2 * i + 1]));
-            }
-            break;
-
         case CS_IQ_NEG:
-            for (i = 0; i < iInputBufferSize; i++)
-            {
-		vecf_X_re[i] = _REAL(sample2real(vecsSoundBuffer[2 * i + 1]));
-		vecf_X_im[i] = _REAL(sample2real(vecsSoundBuffer[2 * i]));
-            }
-            break;
-
         case CS_IQ_POS_ZERO:
-            for (i = 0; i < iInputBufferSize; i++)
-            {
-                /* Shift signal to vitual intermediate frequency before applying
-                   the Hilbert filtering */
-                _COMPLEX cCurSig = _COMPLEX(_REAL(sample2real(vecsSoundBuffer[2 * i])), _REAL(sample2real(vecsSoundBuffer[2 * i + 1])));
-
-                cCurSig *= cCurExp;
-
-                /* Rotate exp-pointer on step further by complex multiplication
-                   with precalculated rotation vector cExpStep */
-                cCurExp *= cExpStep;
-
-		vecf_X_re[i] = real(cCurSig);
-		vecf_X_im[i] = imag(cCurSig);
-            }
-            break;
-
         case CS_IQ_NEG_ZERO:
-            for (i = 0; i < iInputBufferSize; i++)
+        {
+            const int inPhase = channel == CS_IQ_NEG || channel == CS_IQ_NEG_ZERO ? 1 : 0;
+            for (i = 0; i < iInputBufferSize; ++i)
             {
-                /* Shift signal to vitual intermediate frequency before applying
-                   the Hilbert filtering */
-                _COMPLEX cCurSig = _COMPLEX(_REAL(sample2real(vecsSoundBuffer[2 * i + 1])), _REAL(sample2real(vecsSoundBuffer[2 * i])));
-
-                cCurSig *= cCurExp;
-
-                /* Rotate exp-pointer on step further by complex multiplication
-                   with precalculated rotation vector cExpStep */
-                cCurExp *= cExpStep;
-
-		vecf_X_re[i] = real(cCurSig);
-		vecf_X_im[i] = imag(cCurSig);
+                _COMPLEX sample(sample2real(vecsSoundBuffer[2 * i + inPhase]),
+                                sample2real(vecsSoundBuffer[2 * i + 1 - inPhase]));
+                // Reflect around DC before any translation to the virtual IF.
+                if (flip)
+                    sample = std::conj(sample);
+                if (shifted)
+                {
+                    sample *= cCurExp;
+                    cCurExp *= cExpStep;
+                }
+                vecf_X_re[i] = real(sample);
+                vecf_X_im[i] = imag(sample);
             }
             break;
+        }
 
         case CS_IQ_POS_SPLIT: // These take Re{s(t) exp j pi/2 t} which converts a complex baseband signal to a real low-IF signal centred on f_s/4. Apparently for use with the 1:2 upsampler
             for (i = 0; i < iInputBufferSize; i += 4)
@@ -230,20 +205,6 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
         }
     }
 
-    /* Flip spectrum if necessary ------------------------------------------- */
-// TODO: this only works for real signals.
-    if (bFippedSpectrum)
-    {
-        /* Since iOutputBlockSize is always even we can do some opt. here */
-        for (i = 0; i < iOutputBlockSize; i+=2)
-        {
-            /* We flip the spectrum by using the mirror spectrum at the negative
-               frequencys. If we shift by half of the sample frequency, we can
-               do the shift without the need of a Hilbert transformation */
-            (*pvecOutputData)[i] = -(*pvecOutputData)[i];
-        }
-    }
-
     /* Copy data in buffer for spectrum calculation */
     CVector<_COMPLEX> veccData(iInputBufferSize);
     for (int i=0; i<iInputBufferSize; i++)
@@ -259,9 +220,17 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
     for (int i=0; i<iOutputBlockSize; i++)
       (*pvecOutputData)[i] = _COMPLEX(vecf_Y_re[i], vecf_Y_im[i]);
 
+    // Real IF (including split input) has a conjugate image. Shift that
+    // image by half the output rate, after the resampler has written it.
+    if (flip && !iq)
+        for (int i = 0; i < iOutputBlockSize; i += 2)
+            (*pvecOutputData)[i] = -(*pvecOutputData)[i];
+
     /* Update level meter */
     SignalLevelMeter.Update((*pvecOutputData));
     Parameters.Lock();
+    using Format = CParameter::InputFormat;
+    Parameters.inputFormat = shifted ? Format::ShiftedIQ : iq ? Format::IQ : Format::RealIF;
     Parameters.SetIFSignalLevel(SignalLevelMeter.Level());
     Parameters.Unlock();
 
@@ -347,7 +316,8 @@ void CReceiveData::InitInternal(CParameter& Parameters)
 
         /* Set rotation vector to mix signal from zero frequency to virtual
            intermediate frequency */
-        const _REAL rNormCurFreqOffsetIQ = 2.0 * crPi * VIRTUAL_INTERMED_FREQ / _REAL(iSampleRate);
+        const _REAL rNormCurFreqOffsetIQ = 2.0 * crPi * VIRTUAL_INTERMED_FREQ * iUpscaleRatio /
+                                            (_REAL(iSampleRate) * iDownscaleRatio);
 
         cExpStep = _COMPLEX(cos(rNormCurFreqOffsetIQ), sin(rNormCurFreqOffsetIQ));
 
