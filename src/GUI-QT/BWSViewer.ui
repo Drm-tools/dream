@@ -411,7 +411,7 @@
   <customwidget>
    <class>LiteHtmlWidget</class>
    <extends>QWidget</extends>
-   <header>LiteHtmlWidget</header>
+   <header>litehtmlwidget.h</header>
   </customwidget>
   <customwidget>
    <class>CMultColorLED</class>
