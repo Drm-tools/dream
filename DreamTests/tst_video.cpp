@@ -2,6 +2,8 @@
 #ifdef HAVE_DRTV_TX
 #include <drtv/drtv.hpp>
 #endif
+#include "DRMApplicationIds.h"
+#include "util/Vector.h"
 #include "datadecoding/VideoStream.h"
 #include "GUI-QT/VideoDecoder.h"
 #include <zlib.h>
@@ -15,6 +17,27 @@ using drmvideo::Stream;
 static void check(bool result, const char* message)
 {
     if (!result) throw std::runtime_error(message);
+}
+
+static void signalling()
+{
+    // DRM30 reads consecutive entities through the same bit cursor. An
+    // unknown extension must leave the following service label aligned.
+    for (int length = 1; length <= 127; ++length) {
+        CVector<_BINARY> bits(8*(length-1)+16);
+        bits.ResetBitAccess();
+        if (length >= 2) bits.Enqueue(0x52,8);
+        if (length >= 3) bits.Enqueue(0x54,8);
+        for (int i = 3; i < length; ++i) bits.Enqueue(0xff,8);
+        bits.Enqueue(0x0210,16);
+        bits.ResetBitAccess();
+        std::string language = "bzs";
+        auto app = drmapp::readSynchronousApplication(length,true,
+            [&](int width) { return bits.Separate(width); },language);
+        check(length < 3 ? !app : app == 0x5254,"RT requires a complete identifier");
+        check(language.empty(),"clear old sign language");
+        check(bits.Separate(16) == 0x0210,"next SDC entity");
+    }
 }
 
 static Bytes fragment(const Bytes& data, size_t offset, uint16_t seq, uint8_t flags)
@@ -247,6 +270,7 @@ static void roundtrip(bool sd)
 
 int main(int argc,char** argv)
 {
+    signalling();
     timing();
     transport();
     intervalCapacity();

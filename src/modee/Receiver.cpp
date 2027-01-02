@@ -53,15 +53,19 @@ bool parseSDC(const Bits& bits, Multiplex& mux)
             // The enhancement bit precedes the three-bit application domain.
             auto& packet = next.services[id].packet;
             packet = {};
-            if (length == 3 && field(bits,body+4,8) == 0) {
-                packet = {field(bits,body+2,2),0,0,field(bits,body+12,16),0,true};
-            } else if (length == drmapp::SignedVideoLength && field(bits,body+4,8) == 0) {
-                const int app = field(bits,body+12,16);
-                const int role = field(bits,body+28,8);
-                std::string code;
-                for (int i = 0; i < 3; ++i) code += char(field(bits,body+36+8*i,8));
-                if (drmapp::validSignedVideo(app,role,code))
-                    packet = {field(bits,body+2,2),0,0,app,0,true,code};
+            if (field(bits,body+4,8) == 0) {
+                int pos = body+12;
+                auto read = [&](int width) {
+                    const int value = field(bits,pos,width);
+                    pos += width;
+                    return value;
+                };
+                if (auto app = drmapp::readSynchronousApplication(length,true,read,packet.signLanguage)) {
+                    packet.stream = field(bits,body+2,2);
+                    packet.application = *app;
+                    packet.domain = 0;
+                    packet.synchronous = true;
+                }
             } else if (length >= 4 && bits[body+4] && bits[body+5]) {
                 const int domain = field(bits,body+9,3);
                 const int bytes = field(bits,body+12,8);

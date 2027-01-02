@@ -156,8 +156,8 @@ public:
             iUserAppIdent(0)
     {
     }
-    /* This function is needed to detect changes in the data service */
-    bool operator!=(const CDataParam& DataParam) const
+    // A sign-language label change must not interrupt a video sequence.
+    bool transportDiffersFrom(const CDataParam& DataParam) const
     {
         if (iStreamID != DataParam.iStreamID)
             return true;
@@ -172,8 +172,11 @@ public:
             if (iPacketLen != DataParam.iPacketLen)
                 return true;
         }
-        return eAppDomain != DataParam.eAppDomain || iUserAppIdent != DataParam.iUserAppIdent ||
-               signLanguage != DataParam.signLanguage;
+        return eAppDomain != DataParam.eAppDomain || iUserAppIdent != DataParam.iUserAppIdent;
+    }
+    bool operator!=(const CDataParam& other) const
+    {
+        return transportDiffersFrom(other) || signLanguage != other.signLanguage;
     }
 };
 

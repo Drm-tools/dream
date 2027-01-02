@@ -112,7 +112,7 @@ public:
                 }
             }
             const auto id = src.id < 0 ? uint32_t(SERV_ID_NOT_USED) : uint32_t(src.id);
-            if (dst.DataParam != data || dst.iServiceID != id) {
+            if (dst.DataParam.transportDiffersFrom(data) || dst.iServiceID != id) {
                 changed = true;
                 params.DataComponentStatus[i].SetStatus(NOT_PRESENT);
             }

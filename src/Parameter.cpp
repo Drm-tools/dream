@@ -414,6 +414,7 @@ void CParameter::ResetServicesStreams()
             Service[i].DataParam.iPacketLen = 0;
             Service[i].DataParam.eAppDomain = CDataParam::AD_DRM_SPEC_APP;
             Service[i].DataParam.iUserAppIdent = 0;
+            Service[i].DataParam.signLanguage.clear();
 
             Service[i].iServiceID = SERV_ID_NOT_USED;
             Service[i].eCAIndication = CService::CA_NOT_USED;
@@ -776,13 +777,10 @@ CAudioParam CParameter::GetAudioParam(const int iShortID) const
 
 void CParameter::SetDataParam(const int iShortID, const CDataParam& NewDataParam)
 {
-    /* Apply changes only if parameters have changed */
-    if (Service[iShortID].DataParam != NewDataParam)
-    {
-        Service[iShortID].DataParam = NewDataParam;
-        /* Set init flags */
-        if (pDRMRec) pDRMRec->InitsForDataParam();
-    }
+    auto& current = Service[iShortID].DataParam;
+    const bool reinit = current.transportDiffersFrom(NewDataParam);
+    current = NewDataParam;
+    if (reinit && pDRMRec) pDRMRec->InitsForDataParam();
 }
 
 CDataParam CParameter::GetDataParam(const int iShortID) const
