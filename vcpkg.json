@@ -5,7 +5,7 @@
   "dependencies": [
     {
       "name": "qtbase",
-      "features": ["windeployqt","gui","network","xml"]
+      "features": ["windeployqt","gui"]
     },
     "fftw3",
     "zlib",
