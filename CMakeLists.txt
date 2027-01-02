@@ -15,7 +15,7 @@ if (MSVC)
     add_compile_options(/utf-8)
 endif()
 if(USE_QT)
-    find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Xml)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Network Xml)
     if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND TARGET WrapOpenGL::WrapOpenGL)
         # Qt 6.8 can pick up the host's legacy AGL framework even when the
         # selected SDK no longer ships it. Keep the actual OpenGL dependency.
