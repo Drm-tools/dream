@@ -206,12 +206,14 @@ jobs:
     - name: prepare artifacts 
       run: |
         ls *.deb
+        ls build/*.deb
         mkdir artifacts
+        mv build/*.deb artifacts
         mv *.deb artifacts
 
     - name: Check that the package has fdk-aac
       run: |
-        dpkg-deb -x artifacts/*.deb check
+        dpkg-deb -x artifacts/dream_*${ARCH}.deb check
         grep -a -q "AAC Decoder Lib" check/usr/bin/dream
         grep -a -q "AAC Encoder" check/usr/bin/dream
 
