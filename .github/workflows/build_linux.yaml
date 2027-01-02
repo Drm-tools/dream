@@ -164,6 +164,7 @@ jobs:
         if [ "$GITHUB_REF_TYPE" = tag ]; then
           # the version is the tag of this release, 2.4.0pre1 as 2.4.0~pre1 so that 2.4.0 is newer
           VERSION=`echo "$GITHUB_REF_NAME" | sed -E 's/^v//; s/[-~]?(alpha|beta|pre|rc)/~\1/'`
+          echo tag $GITHUB_REF_NAME $VERSION
           echo RELEASE_TAG=$VERSION >> $GITHUB_ENV
           {
             echo "dream ($VERSION) unstable; urgency=medium"
@@ -173,6 +174,7 @@ jobs:
             git log -1 --format=' -- %an <%ae>  %aD'
           } > debian/changelog
         elif [ -n "$TAGS" ]; then
+          echo tags $TAGS
           echo RELEASE_TAG=`gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'` >> $GITHUB_ENV
           truncate -s 0 debian/changelog
           for r in $TAGS
@@ -184,9 +186,11 @@ jobs:
             git log -1 --format=' -- %an <%ae>  %aD' $r -- >> debian/changelog
           done
         else
+          echo keep
           # only pre-releases so far: keep debian/changelog as it is
           echo RELEASE_TAG=`dpkg-parsechangelog -S Version` >> $GITHUB_ENV
         fi
+        grep urgency debian/changelog
         echo ARCH=${{ matrix.arch }} >> $GITHUB_ENV
 
     - name: Package
